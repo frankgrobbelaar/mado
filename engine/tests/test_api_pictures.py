@@ -3,6 +3,7 @@ neighbours, and the copies the window shows."""
 
 import errno
 import io
+import time
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +43,20 @@ def library(client: TestClient, tmp_path: Path) -> Library:
     listed = client.get("/pictures").json()["pictures"]
     found["ids"] = {item["name"]: item["id"] for item in listed}
     return found
+
+
+def removed(path: Path, wait: float = 10) -> None:
+    """Deletes a test's picture, waiting while the engine's background readers (the scan's
+    follow-ups) still have it open: Windows refuses to delete an open file."""
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            path.unlink()
+            return
+        except PermissionError as error:
+            if getattr(error, "winerror", None) != 32 or time.monotonic() > deadline:
+                raise
+            time.sleep(0.05)
 
 
 def names(page: dict[str, Any]) -> list[str]:
@@ -352,7 +367,7 @@ def test_a_picture_that_wont_open_or_waits_for_its_reader_has_no_copies_and_says
 def test_a_picture_gone_from_its_folder_says_so_rather_than_that_its_damaged(
     client: TestClient, library: Library, tmp_path: Path
 ):
-    (tmp_path / "Phone" / "Snowfield.jpg").unlink()
+    removed(tmp_path / "Phone" / "Snowfield.jpg")
 
     response = client.get(f"/pictures/{library['ids']['Snowfield.jpg']}/view")
 
