@@ -8,6 +8,8 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+## 0.18.0 - 2026-11-29
+
 ### Added
 - Deleting pictures: Delete… on a picture's page, or on the pictures ticked in the Library, its
   search results or Favourites (the Delete key does it too). Mado always asks first, naming what
