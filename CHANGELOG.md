@@ -8,6 +8,8 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+## 0.15.0 - 2026-11-29
+
 ### Added
 - Renaming by date taken: Mado proposes a clear name for each picture from the moment its camera
   took it ("2026-11-14 18.42.07.jpg" in place of "IMG_4821.JPG"), for a folder (its menu), the
