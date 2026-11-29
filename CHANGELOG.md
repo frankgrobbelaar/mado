@@ -8,6 +8,22 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+### Added
+- Renaming by date taken: Mado proposes a clear name for each picture from the moment its camera
+  took it ("2026-11-14 18.42.07.jpg" in place of "IMG_4821.JPG"), for a folder (its menu), the
+  pictures ticked in the Library, or the whole library (All pictures' menu). The review shows
+  each old name and its new one with the moment it came from, a folder at a time; a tick leaves a
+  picture out, and two other patterns are a click away (with the old name kept, or compact). Shots
+  of one second are numbered "-2", "-3" in the order taken, a camera's RAW and its JPEG keep one
+  name, and the files beside a picture (XMP, AAE, a Live Photo's MOV) go with it. A picture
+  without a date taken keeps its name, unless you ask for its file's time, marked as a guess.
+  Nothing changes till you rename them; then Mado renames them in the background, checking each
+  first, and one open in another app, renamed since, or on a drive pulled out keeps its name with
+  a sentence saying why. Each picture keeps all that's its own (its heart, its History, what
+  search read of it, its duplicates), and History puts every name back, all at once or a picture
+  at a time (a RAW with its JPEG), never over a file that has taken a name since, and says which
+  pictures kept their names and why.
+
 ## 0.14.0 - 2026-11-24
 
 ### Added

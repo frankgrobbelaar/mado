@@ -4,22 +4,35 @@ Each picture made is a line: a new picture beside its original, which History ca
 (into quarantine, and put back from there till the clear-out), or an original replaced, which
 History puts back (the made picture going into quarantine in its place). A picture set aside
 from a group of duplicates or a burst is a line too, put back from there; a review's lines
-are put back together. Emptying a drive's quarantine by hand is a line too; that can't be
-undone. Clearing History forgets lines, never pictures: a line whose picture still waits in
-quarantine stays, so it can be put back.
+are put back together. A picture renamed by date taken is a line, under its change (one line
+for the change in the window), its name and the names of the files beside it put back, never
+over a file that has taken one since. Emptying a drive's quarantine by hand is a line too; that
+can't be undone. Clearing History forgets lines, never pictures: a line whose picture still
+waits in quarantine stays, so it can be put back, as does one whose files are moving.
+
+A line written before its files move says so (`moving`) till its records follow them: a stop in
+between is settled by what's on the disk (`settle`), as the engine starts and before each scan.
 """
 
+import json
+import logging
 import sqlite3
 import threading
+from collections.abc import Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path, PureWindowsPath
-from typing import Literal
+from typing import Literal, cast
 
+from mado.library import CHANGING, follow_file, holder
+from mado.moves import MovesError, denied, in_use, rename_together, taken
 from mado.quarantine import MoveError, Quarantine
 
-type Kind = Literal["made", "replaced", "emptied", "aside"]
+log = logging.getLogger(__name__)
+
+type Kind = Literal["made", "replaced", "emptied", "aside", "renamed"]
+type Moving = Literal["forth", "back"]
 
 DAYS_A_PAGE = 7
 # Held while a picture's line is written and its pictures move (mado/making.py), and while a
@@ -50,6 +63,23 @@ class Entry:
     fix: str | None = None  # what the fixes did: "took out noise"
     depth: str | None = None  # the depth tools: "portrait blur at f/2.8", or "into a 3D photo"
     restore: str | None = None  # what restoring did: "filled its scratches and dust"
+    change_id: int | None = None  # the change it was part of (renaming by date taken)
+    sidecars: tuple[tuple[str, str], ...] = ()  # 'renamed': files beside it, names before, after
+    moving: Moving | None = None  # its files are moving now: 'forth', or 'back' (put back)
+    picture_id: int | None = None  # 'renamed': the picture, by its number
+    size: int | None = None  # 'renamed': its file's size and last-written time (ns) as renamed:
+    modified: int | None = None  # its name goes back to that file
+
+
+@dataclass(frozen=True)
+class Moved:
+    """A picture Mado renames: where it was and where it goes, with the files beside it that go
+    with it (their names before and after, in its folder)."""
+
+    original: Path
+    result: Path
+    sidecars: tuple[tuple[str, str], ...] = ()
+    picture: int | None = None  # its record's number: its name is put back only on it
 
 
 @dataclass(frozen=True)
@@ -151,6 +181,84 @@ def forget(conn: sqlite3.Connection, entry_id: int) -> None:
         conn.execute("DELETE FROM history WHERE id = ?", (entry_id,))
 
 
+def renaming(
+    conn: sqlite3.Connection, *, now: datetime, change_id: int | None, pictures: Sequence[Moved]
+) -> list[int]:
+    """Lines for pictures about to be renamed together, each saying its files are moving
+    (`moved` says once they went and their records followed), written before they move so a stop
+    in between leaves lines to settle by."""
+    stamp = now.isoformat(timespec="seconds")
+    files = [_file(each.original) for each in pictures]  # as checked, just before they move
+    with conn:
+        return [
+            conn.execute(
+                """INSERT INTO history (at, kind, name, original, result, change_id, sidecars,
+                                        moving, picture_id, size, modified)
+                   VALUES (?, 'renamed', ?, ?, ?, ?, ?, 'forth', ?, ?, ?) RETURNING id""",
+                (
+                    stamp,
+                    each.original.name,
+                    str(each.original),
+                    str(each.result),
+                    change_id,
+                    json.dumps([list(pair) for pair in each.sidecars]),
+                    each.picture,
+                    *file,
+                ),
+            ).fetchone()["id"]
+            for each, file in zip(pictures, files, strict=True)
+        ]
+
+
+def _file(path: Path) -> tuple[int | None, int | None]:
+    """A file's size and last-written time (ns), by which its renamed line knows it."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return None, None
+    return stat.st_size, stat.st_mtime_ns
+
+
+def moved(conn: sqlite3.Connection, entry_ids: Sequence[int]) -> None:
+    """Their files went and their records followed: the lines stand. Within the caller's
+    transaction, with the records."""
+    conn.executemany("UPDATE history SET moving = NULL WHERE id = ?", [(i,) for i in entry_ids])
+
+
+def forget_all(conn: sqlite3.Connection, entry_ids: Sequence[int]) -> None:
+    """Forgets lines whose files didn't move after all."""
+    with conn:
+        conn.executemany("DELETE FROM history WHERE id = ?", [(i,) for i in entry_ids])
+
+
+def follow_lines(conn: sqlite3.Connection, old: Path, new: Path) -> None:
+    """The lines naming a file Mado renamed follow it, within the caller's transaction, so they
+    still find it: an original a picture was made from (its family, which duplicates never
+    group); a made picture still there, or an original put back, to take away or replace again;
+    a picture kept from its duplicates. A renamed line keeps its own: a picture's names are put
+    back newest first."""
+    was, now = str(old), str(new)
+    conn.execute(
+        "UPDATE history SET original = ? WHERE kind = 'made' AND original = ? COLLATE NOCASE",
+        (now, was),
+    )
+    conn.execute(
+        """UPDATE history SET result = ?
+           WHERE kind IN ('made', 'replaced') AND undone_at IS NULL
+             AND result = ? COLLATE NOCASE""",
+        (now, was),
+    )
+    conn.execute(
+        """UPDATE history SET original = ?
+           WHERE kind IN ('replaced', 'aside') AND undone_at IS NOT NULL
+             AND original = ? COLLATE NOCASE""",
+        (now, was),
+    )
+    conn.execute(
+        "UPDATE history SET kept = ? WHERE kind = 'aside' AND kept = ? COLLATE NOCASE", (now, was)
+    )
+
+
 def renamed(conn: sqlite3.Connection, entry_id: int, result: Path) -> None:
     """The picture a line made going to another name: the one it was to have was taken."""
     with conn:
@@ -181,6 +289,7 @@ def page(
         for row in conn.execute(
             "SELECT h.*, j.batch_id FROM history AS h LEFT JOIN jobs AS j ON j.id = h.job_id"
             " WHERE (?1 IS NULL OR substr(h.at, 1, 10) < ?1)"
+            " AND h.moving IS NULL"  # files moving: shown once they've gone, or come back
             " ORDER BY h.at DESC, h.id DESC",
             (before,),
         )
@@ -209,6 +318,9 @@ def _undo(conn: sqlite3.Connection, quarantine: Quarantine, entry_id: int, now: 
         raise UndoError("That's undone already.")
     if found.kind == "aside":
         _put_aside_back(conn, quarantine, found, now)
+        return entry(conn, entry_id) or found
+    if found.kind == "renamed":
+        _put_names_back(conn, found, now)
         return entry(conn, entry_id) or found
     if found.kind != "emptied":
         _first_newer(conn, found, found.result)
@@ -259,6 +371,202 @@ def _put_aside_back(
     _update(conn, found.id, aside=None, aside_at=None, undone_at=_stamp(now))
 
 
+def _put_names_back(conn: sqlite3.Connection, found: Entry, now: datetime) -> int:
+    """A renamed picture's name back, with the pictures renamed with it (a camera's RAW and its
+    JPEG: one name, so they go back together) and the files beside them that went with them:
+    each checked first (its drive there, the picture where its line says and the same picture,
+    not in the queue, every old name free) and never over a file that has taken one since; all
+    of them or none. Says how many pictures got their names back."""
+    unit = _renamed_with(conn, found)
+    if any(each.moving is not None or not each.original or not each.result for each in unit):
+        raise UndoError("Mado is still renaming it. Try again in a moment.")
+    old = Path(found.original or "")
+    if old.anchor and not Path(old.anchor).exists():
+        drive = PureWindowsPath(old).drive or old.anchor
+        raise UndoError(
+            f"{drive} isn't connected, so Mado can't put {found.name}'s name back. Connect it, "
+            "then try again."
+        )
+    checked = [_checked(conn, each) for each in unit]
+    pairs = [pair for each in checked for pair in each.pairs]
+    for there, back in pairs:
+        if back.exists():
+            raise UndoError(
+                f"A file named {back.name} is there now, so Mado left {there.name} as it is. "
+                "Rename or move that one, then try again."
+            )
+    with CHANGING:
+        ids = [each.id for each in unit]
+        with conn:
+            conn.executemany("UPDATE history SET moving = 'back' WHERE id = ?", [(i,) for i in ids])
+        try:
+            rename_together(pairs)
+        except MovesError as error:
+            if error.back:
+                with conn:
+                    conn.executemany(
+                        "UPDATE history SET moving = NULL WHERE id = ?", [(i,) for i in ids]
+                    )
+            raise UndoError(_could_not_put_back(Path(found.result or ""), error)) from None
+        with conn:
+            for each in checked:
+                if each.stale is not None:  # a record of a picture gone from that name: no file
+                    conn.execute("DELETE FROM pictures WHERE id = ?", (each.stale,))
+                follow_file(conn, each.new, each.old)
+                follow_lines(conn, each.new, each.old)
+            conn.executemany(
+                "UPDATE history SET undone_at = ?, moving = NULL WHERE id = ?",
+                [(_stamp(now), i) for i in ids],
+            )
+    return len(unit)
+
+
+@dataclass(frozen=True)
+class _Back:
+    """A renamed picture checked to get its name back: its files' names now and before (the
+    picture first), and the record of a picture gone from its old name, to forget."""
+
+    id: int
+    old: Path
+    new: Path
+    pairs: tuple[tuple[Path, Path], ...]
+    stale: int | None
+
+
+def _renamed_with(conn: sqlite3.Connection, found: Entry) -> list[Entry]:
+    """A renamed line and the lines of the pictures renamed with it, still to put back: one
+    change, one folder, one name before the extension."""
+    if found.change_id is None or not found.original:
+        return [found]
+    old = PureWindowsPath(found.original)
+    folder, stem = str(old.parent).casefold(), old.stem.casefold()
+    return [found] + [
+        each
+        for each in of_change(conn, found.change_id)
+        if each.kind == "renamed"
+        and each.id != found.id
+        and each.undone_at is None
+        and each.original
+        and str(PureWindowsPath(each.original).parent).casefold() == folder
+        and PureWindowsPath(each.original).stem.casefold() == stem
+    ]
+
+
+def _checked(conn: sqlite3.Connection, found: Entry) -> _Back:
+    """A renamed picture, checked before its name goes back. Raises UndoError."""
+    old, new = Path(found.original or ""), Path(found.result or "")
+    if not new.exists():
+        raise UndoError(_not_there(conn, found, new))
+    record = conn.execute(
+        "SELECT id, found_at, gone_at FROM pictures WHERE path = ?", (str(new),)
+    ).fetchone()
+    if not _renamed_one(found, new, record):
+        raise UndoError(
+            f"{new.name} isn't the picture Mado renamed: that one was moved or deleted since, and "
+            "another has its name now. Mado left it as it is."
+        )
+    if _in_the_queue(conn, new, record["id"] if record is not None else None):
+        raise UndoError(
+            f"{new.name} is waiting in the queue, so Mado left its name as it is: put its name "
+            "back once it's made."
+        )
+    folder = old.parent
+    beside = tuple(
+        (folder / after, folder / before)
+        for before, after in found.sidecars
+        if (folder / after).exists()  # one taken away since stays away
+    )
+    stale = holder(conn, old, record["id"] if record is not None else None)
+    if stale is not None and (stale["gone_at"] is None or _comes_back(conn, old)):
+        raise UndoError(
+            f"Mado keeps the name {old.name} for a picture set aside from its duplicates, which "
+            f"goes back to it, so it left {new.name} as it is. Put that one back first, or let "
+            "it be cleared out of quarantine."
+        )
+    return _Back(found.id, old, new, ((new, old), *beside), stale["id"] if stale else None)
+
+
+def _renamed_one(found: Entry, new: Path, record: sqlite3.Row | None) -> bool:
+    """Whether the file at a renamed line's new name is the picture it renamed: the file itself,
+    by its size and time as it was renamed (however its record went and came back since: set
+    aside and put back, its folder taken out of the library and added again); else, as an app
+    may have written it since, its record by its number, there since before the rename (a record
+    found again after it went is another file's now). With neither, there's none to tell by."""
+    if found.size is not None and _file(new) == (found.size, found.modified):
+        return True
+    if record is None or found.picture_id is None:
+        return True
+    if record["id"] != found.picture_id or record["gone_at"] is not None:
+        return False
+    try:  # History keeps whole seconds: a record found in the rename's second was there before
+        there = datetime.fromisoformat(record["found_at"]).replace(microsecond=0)
+        return there <= datetime.fromisoformat(found.at)
+    except TypeError, ValueError:  # a time it can't compare: its number says enough
+        return True
+
+
+def _in_the_queue(conn: sqlite3.Connection, path: Path, picture_id: int | None) -> bool:
+    """Whether the queue waits to make (or is making) a picture: it finds its file by its path."""
+    found = conn.execute(
+        """SELECT 1 FROM jobs WHERE state IN ('queued', 'running')
+           AND (source = ? COLLATE NOCASE OR picture_id IS ?) LIMIT 1""",
+        (str(path), picture_id if picture_id is not None else -1),
+    ).fetchone()
+    return found is not None
+
+
+def _comes_back(conn: sqlite3.Connection, path: Path) -> bool:
+    """Whether a picture set aside from its duplicates waits in quarantine to go back to `path`."""
+    found = conn.execute(
+        """SELECT 1 FROM history WHERE kind = 'aside' AND undone_at IS NULL
+           AND cleared_at IS NULL AND aside IS NOT NULL AND original = ? COLLATE NOCASE LIMIT 1""",
+        (str(path),),
+    ).fetchone()
+    return found is not None
+
+
+def _not_there(conn: sqlite3.Connection, found: Entry, new: Path) -> str:
+    """Why a renamed picture isn't where its line says: renamed again since (that's put back
+    first), or moved or deleted outside Mado."""
+    newer = conn.execute(
+        """SELECT 1 FROM history WHERE id > ? AND kind = 'renamed' AND undone_at IS NULL
+           AND original = ? COLLATE NOCASE""",
+        (found.id, str(new)),
+    ).fetchone()
+    if newer is not None:
+        return (
+            f"{new.name} was renamed again since. Put that name back first: History puts a "
+            "picture's names back newest first."
+        )
+    return (
+        f"{new.name} isn't there any more: it was moved, renamed or deleted since, so Mado can't "
+        "put its name back."
+    )
+
+
+def _could_not_put_back(new: Path, error: MovesError) -> str:
+    name = error.source.name
+    if in_use(error.error):
+        return (
+            f"{name} is open in another app, so Mado left {new.name} as it is. Close it there, "
+            "then try again."
+        )
+    if taken(error.error):
+        return (
+            f"A file named {error.target.name} is there now, so Mado left {new.name} as it is. "
+            "Rename or move that one, then try again."
+        )
+    if denied(error.error):
+        return f"Windows doesn't let Mado change names in {new.parent}, so {new.name} is as it was."
+    said = error.error.strerror or str(error.error)
+    if not error.back:
+        return (
+            f"Mado couldn't put {name}'s name back ({said}), and some of the files beside it "
+            "kept their old names: Mado sees to them as it next starts."
+        )
+    return f"Mado couldn't put {name}'s name back: {said}. {new.name} is as it was."
+
+
 def _stamp(now: datetime) -> str:
     return now.isoformat(timespec="seconds")
 
@@ -276,7 +584,7 @@ def _redo(conn: sqlite3.Connection, quarantine: Quarantine, entry_id: int, now: 
     if found is None:
         raise UndoError("History has no such line any more.")
     if (
-        found.kind in ("emptied", "aside")
+        found.kind in ("emptied", "aside", "renamed")
         or found.undone_at is None
         or not found.aside
         or not found.result
@@ -374,23 +682,188 @@ def undo_review(
     return done, problems
 
 
+def of_change(conn: sqlite3.Connection, change_id: int, limit: int = -1) -> list[Entry]:
+    """A change's lines, newest first; the newest `limit` of them, when it's given."""
+    return [
+        _entry(row)
+        for row in conn.execute(
+            "SELECT * FROM history WHERE change_id = ? ORDER BY id DESC LIMIT ?",
+            (change_id, limit),
+        )
+    ]
+
+
+def undo_change(
+    conn: sqlite3.Connection, quarantine: Quarantine, change_id: int, now: datetime
+) -> tuple[int, list[str]]:
+    """Puts back every picture of a change that can be, newest first (a renamed picture's name,
+    with the pictures renamed with it). Says how many were, and why any couldn't be, by each
+    picture's name now."""
+    done, problems = 0, list[str]()
+    tried: set[int] = set()  # lines put back (or not) with a picture renamed with them
+    for line in of_change(conn, change_id):
+        if line.id in tried or line.undone_at is not None or not _can_undo(line):
+            continue
+        try:
+            with MOVES:
+                if line.kind == "renamed":
+                    tried.update(each.id for each in _renamed_with(conn, line))
+                    done += _put_names_back(conn, line, now)
+                else:
+                    _undo(conn, quarantine, line.id, now)
+                    done += 1
+        except UndoError as error:
+            shown = PureWindowsPath(line.result).name if line.result else line.name
+            problems.append(f"{shown}: {error}")
+    return done, problems
+
+
 def _can_undo(line: Entry) -> bool:
     if line.kind == "made":
         return line.result is not None
+    if line.kind == "renamed":
+        return line.moving is None and line.result is not None
     return line.kind in ("replaced", "aside") and line.aside is not None and line.cleared_at is None
 
 
 def clear(conn: sqlite3.Connection, *, keep: timedelta | None, now: datetime) -> int:
     """Forgets the lines older than `keep` (None: all of them), except those whose picture still
-    waits in quarantine, so it can be put back. Pictures never change. Returns how many went."""
+    waits in quarantine, so it can be put back, and those whose files are moving now. Pictures
+    never change. Returns how many went."""
     rows = conn.execute(
-        "SELECT id, at FROM history WHERE aside IS NULL OR cleared_at IS NOT NULL"
+        """SELECT id, at FROM history
+           WHERE (aside IS NULL OR cleared_at IS NOT NULL) AND moving IS NULL"""
     ).fetchall()
     cutoff = now - keep if keep is not None else None
     gone = [row["id"] for row in rows if cutoff is None or _before(row["at"], cutoff)]
     with conn:
         conn.executemany("DELETE FROM history WHERE id = ?", [(each,) for each in gone])
+        conn.execute(  # a change with no line left goes with them
+            """DELETE FROM changes WHERE state <> 'running'
+               AND id NOT IN (SELECT change_id FROM history WHERE change_id IS NOT NULL)"""
+        )
     return len(gone)
+
+
+def settle(conn: sqlite3.Connection, now: datetime) -> int:
+    """Lines whose files were moving when Mado stopped (a crash, a power cut, a drive pulled out
+    halfway), each settled by what's on the disk now, so the library never takes a renamed
+    picture for one gone and another found: a rename whose picture went is finished, the files
+    beside it following where their names are free, its record following and its line keeping
+    exactly the files that went; one whose picture didn't go is forgotten, any file beside it
+    that went coming back; pictures renamed together (a RAW and its JPEG) finished together. A put
+    back likewise. One on a drive that isn't connected waits for it, and one whose records can't
+    follow now is left to try again, never stopping what comes after (a scan, the engine
+    starting). Returns how many were settled."""
+    settled = 0
+    with MOVES, CHANGING:
+        rows = conn.execute("SELECT * FROM history WHERE moving IS NOT NULL ORDER BY id").fetchall()
+        lines = [_entry(row) for row in rows]
+        _together(lines)
+        for found in lines:
+            try:
+                if found.kind == "renamed":
+                    settled += _settle_renamed(conn, found, now)
+                    continue
+                with conn:  # no other line's files move yet: nothing to settle but the mark
+                    conn.execute("UPDATE history SET moving = NULL WHERE id = ?", (found.id,))
+                settled += 1
+            except sqlite3.Error, OSError:
+                log.exception("Mado couldn't settle line %d of History yet", found.id)
+    return settled
+
+
+def _together(lines: Sequence[Entry]) -> None:
+    """Pictures renamed together (one change, one folder, one name before the extension) of which
+    a stop let one go and not another: the rest go too, where their names are free, so a RAW and
+    its JPEG keep one name."""
+    units: dict[tuple[int | None, str, str], list[Entry]] = {}
+    for each in lines:
+        if each.kind == "renamed" and each.moving == "forth" and each.original and each.result:
+            old = PureWindowsPath(each.original)
+            key = (each.change_id, str(old.parent).casefold(), old.stem.casefold())
+            units.setdefault(key, []).append(each)
+    for unit in units.values():
+        paths = [(Path(each.original or ""), Path(each.result or "")) for each in unit]
+        if len(unit) < 2 or not any(new.exists() and not old.exists() for old, new in paths):
+            continue
+        for old, new in paths:
+            if old.exists() and not new.exists():
+                with suppress(OSError):  # it stays as it is, and its line is forgotten
+                    old.rename(new)
+
+
+def _settle_renamed(conn: sqlite3.Connection, found: Entry, now: datetime) -> bool:
+    old, new = Path(found.original or ""), Path(found.result or "")
+    if old.anchor and not Path(old.anchor).exists():
+        return False  # its drive isn't connected: settled once it is
+    if found.picture_id is not None:
+        record = conn.execute(
+            "SELECT size, modified FROM pictures WHERE id = ?", (found.picture_id,)
+        ).fetchone()
+    else:
+        record = conn.execute(
+            "SELECT size, modified FROM pictures WHERE path = ?",
+            (str(old) if found.moving == "forth" else str(new),),
+        ).fetchone()
+    at_new, at_old = _ours(new, record), _ours(old, record)
+    if not at_new and not at_old:  # changed since, or gone: by its names alone
+        at_new = new.exists()
+        at_old = not at_new and old.exists()
+    folder = old.parent
+    if found.moving == "forth" and at_new:
+        _match(folder, found.sidecars, forth=True)
+        went = [
+            [before, after]
+            for before, after in found.sidecars
+            if (folder / after).exists() and not (folder / before).exists()
+        ]
+        with conn:
+            follow_file(conn, old, new)
+            follow_lines(conn, old, new)
+            conn.execute(
+                "UPDATE history SET sidecars = ?, moving = NULL WHERE id = ?",
+                (json.dumps(went), found.id),
+            )
+    elif found.moving == "forth":
+        _match(folder, found.sidecars, forth=False)
+        with conn:
+            conn.execute("DELETE FROM history WHERE id = ?", (found.id,))
+    elif at_old:
+        _match(folder, found.sidecars, forth=False)
+        with conn:
+            follow_file(conn, new, old)
+            follow_lines(conn, new, old)
+            conn.execute(
+                "UPDATE history SET undone_at = ?, moving = NULL WHERE id = ?",
+                (_stamp(now), found.id),
+            )
+    else:
+        _match(folder, found.sidecars, forth=True)
+        with conn:
+            conn.execute("UPDATE history SET moving = NULL WHERE id = ?", (found.id,))
+    return True
+
+
+def _ours(path: Path, record: sqlite3.Row | None) -> bool:
+    """Whether the file at `path` is the picture its record knows, by its size and time."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return False
+    if record is None:
+        return True
+    return (stat.st_size, stat.st_mtime_ns) == (record["size"], record["modified"])
+
+
+def _match(folder: Path, pairs: Sequence[tuple[str, str]], *, forth: bool) -> None:
+    """The files beside a picture whose move was cut short, named to match it: their new names,
+    or their old ones, each only where the name is free."""
+    for before, after in pairs:
+        source, target = (before, after) if forth else (after, before)
+        if (folder / source).exists() and not (folder / target).exists():
+            with suppress(OSError):  # it stays as it is: its line says so
+                (folder / source).rename(folder / target)
 
 
 def _put_original_back(
@@ -540,7 +1013,27 @@ def _entry(row: sqlite3.Row) -> Entry:
         fix=row["fix"],
         depth=row["depth"],
         restore=row["restore"],
+        change_id=row["change_id"],
+        sidecars=_pairs(row["sidecars"]),
+        moving=row["moving"],
+        picture_id=row["picture_id"],
+        size=row["size"],
+        modified=row["modified"],
     )
+
+
+def _pairs(kept: str | None) -> tuple[tuple[str, str], ...]:
+    """A line's files beside it, as kept: their names before and after."""
+    try:
+        found: object = json.loads(kept or "[]")
+    except ValueError:
+        return ()
+    pairs: list[tuple[str, str]] = []
+    for each in cast("list[object]", found) if isinstance(found, list) else []:
+        pair = cast("list[object]", each) if isinstance(each, list) else []
+        if len(pair) == 2 and isinstance(pair[0], str) and isinstance(pair[1], str):
+            pairs.append((pair[0], pair[1]))
+    return tuple(pairs)
 
 
 def _names(found: Entry, words: list[str]) -> bool:

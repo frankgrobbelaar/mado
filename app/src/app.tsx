@@ -11,6 +11,7 @@ import { LibraryPage } from "@/features/library/library-page";
 import { PicturePage } from "@/features/picture/picture-page";
 import { QueuePage } from "@/features/queue/queue-page";
 import { RecipesPage } from "@/features/recipes/recipes-page";
+import { RenamePage } from "@/features/rename/rename-page";
 import { SettingsPage } from "@/features/settings/settings-page";
 import { SetupPage } from "@/features/setup/setup-page";
 import { WallpaperPage } from "@/features/wallpaper/wallpaper-page";
@@ -43,6 +44,7 @@ export function App() {
               <Route path="/recipes" element={<RecipesPage />} />
               <Route path="/history" element={<HistoryPage />} />
               <Route path="/duplicates" element={<DuplicatesPage />} />
+              <Route path="/rename" element={<RenamePage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/settings/:section" element={<SettingsPage />} />
             </Route>

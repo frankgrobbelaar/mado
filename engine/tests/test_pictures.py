@@ -10,6 +10,7 @@ import pytest
 from PIL import Image, ImageOps
 
 from mado.core.icc import DISPLAY_P3
+from mado.core.renaming import Moment
 from mado.libraw import Reader
 from mado.pictures import (
     Facts,
@@ -20,6 +21,7 @@ from mado.pictures import (
     decode,
     read_exif,
     read_facts,
+    read_moment,
 )
 from tests.dng_files import alike, card, dng, truncated
 from tests.drawn import draw, exif, picture, scene
@@ -206,6 +208,32 @@ def test_a_heif_without_exif_still_says_its_size(tmp_path: Path):
     facts = read_facts(path, "heif")
 
     assert (facts.width, facts.height, facts.taken, facts.camera) == (640, 480, None, None)
+
+
+def test_a_cameras_sub_seconds_and_offset_are_read_as_it_wrote_them(tmp_path: Path):
+    described = exif(taken="2026:11:14 18:42:07", subsec="07", offset="+02:00")
+    path = draw(tmp_path / "IMG_4821.JPG", described=described)
+
+    assert read_moment(path, "picture") == Moment("07", 120)
+
+
+def test_a_heics_sub_seconds_and_offset_come_from_its_exif_too(tmp_path: Path):
+    described = exif(taken="2026:11:14 18:42:07", subsec="123", offset="-05:00")
+    path = tmp_path / "IMG_7000.HEIC"
+    path.write_bytes(heif(exif=exif_item(described)))
+
+    assert read_moment(path, "heif") == Moment("123", -300)
+
+
+def test_a_picture_without_them_or_that_wont_open_says_nothing_of_them(tmp_path: Path):
+    plain = draw(tmp_path / "plain.jpg", described=exif(taken="2026:11:14 18:42:07"))
+    broken = tmp_path / "broken.jpg"
+    broken.write_bytes(b"not a picture")
+
+    assert read_moment(plain, "picture") == Moment()
+    assert read_moment(broken, "picture") == Moment()
+    assert read_moment(tmp_path / "gone.jpg", "picture") == Moment()
+    assert read_moment(plain, "raw") == Moment()  # Mado's RAW reader says neither
 
 
 def test_a_file_named_heic_that_isnt_one_wont_open(tmp_path: Path):

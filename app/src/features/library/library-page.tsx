@@ -222,6 +222,11 @@ function Pictures(props: {
               };
               void navigate("/batch", { state: start });
             }}
+            onRename={() =>
+              void navigate("/rename?ticked", {
+                state: { ids: tickedPictures.map((picture) => picture.id) },
+              })
+            }
           />
         )}
       </div>
@@ -341,8 +346,14 @@ function Header(props: {
         )}
       </p>
       {props.chosen && (
-        <FolderMenu folder={props.chosen} dir={shown.dir} path={place?.path ?? props.chosen.path} />
+        <FolderMenu
+          folder={props.chosen}
+          dir={shown.dir}
+          path={place?.path ?? props.chosen.path}
+          searched={searched}
+        />
       )}
+      {!props.chosen && !loved && !searched && <LibraryMenu />}
       {(searched || loved) && (props.total ?? 0) > 0 && (
         <Button
           size="sm"
@@ -388,9 +399,43 @@ function Header(props: {
   );
 }
 
-/** A folder's own menu: make all its pictures many at once, show it in Explorer, or (a library
- * folder) take it out of the library. */
-function FolderMenu({ folder, dir, path }: { folder: LibraryFolder; dir: string; path: string }) {
+const MENU_ITEM =
+  "cursor-pointer rounded-6 px-3 py-2 font-semibold text-fg-soft outline-none data-disabled:opacity-50 data-highlighted:bg-tint/6 data-highlighted:text-fg";
+const MENU_TRIGGER =
+  "press inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-fg-muted hover:bg-tint/8 hover:text-fg";
+const MENU =
+  "z-60 flex min-w-52 flex-col rounded-8 border border-edge bg-dialog p-1.5 text-13 shadow-float";
+
+/** All pictures' own menu: rename the whole library by date taken (reviewed first). */
+function LibraryMenu() {
+  const navigate = useNavigate();
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger aria-label="More for your library" className={MENU_TRIGGER}>
+        <MoreVertical size={16} aria-hidden="true" />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="start" sideOffset={4} className={MENU}>
+          <DropdownMenu.Item onSelect={() => void navigate("/rename")} className={MENU_ITEM}>
+            Rename by date taken…
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
+/** A folder's own menu: make all its pictures many at once, rename them by date taken, show it
+ * in Explorer, or (a library folder) take it out of the library. */
+/** A folder's menu; while a search narrows it, nothing in it is for the whole folder's pictures
+ * but showing it (renaming the folder would rename more than the search shows). */
+function FolderMenu(props: {
+  folder: LibraryFolder;
+  dir: string;
+  path: string;
+  searched: boolean;
+}) {
+  const { folder, dir, path } = props;
   const [asking, setAsking] = useState(false);
   const explorer = useExplorer();
   const remove = useRemoveFolder();
@@ -420,6 +465,19 @@ function FolderMenu({ folder, dir, path }: { folder: LibraryFolder; dir: string;
             >
               Many at once…
             </DropdownMenu.Item>
+            {!props.searched && (
+              <DropdownMenu.Item
+                disabled={!folder.available}
+                onSelect={() => {
+                  const asked = new URLSearchParams({ folder: String(folder.id) });
+                  if (dir) asked.set("dir", dir);
+                  void navigate(`/rename?${asked}`);
+                }}
+                className={MENU_ITEM}
+              >
+                Rename by date taken…
+              </DropdownMenu.Item>
+            )}
             <DropdownMenu.Item
               disabled={!folder.available}
               onSelect={() => explorer.run(() => openFolder(path))}

@@ -3,6 +3,8 @@ import type {
   Backups,
   Batch,
   BatchPicture,
+  Change,
+  ChangeLine,
   DataSizes,
   DuplicateGroup,
   Duplicates,
@@ -25,6 +27,9 @@ import type {
   Plan,
   Queue,
   QueueRow,
+  RenameFile,
+  RenameProposal,
+  RenameRow,
   Samples,
   Scan,
   SearchGroup,
@@ -634,6 +639,8 @@ export function entry(overrides: Partial<HistoryEntry> = {}): HistoryEntry {
     batch: null,
     keptName: null,
     review: null,
+    change: null,
+    sidecars: [],
     ...overrides,
   };
 }
@@ -1301,6 +1308,89 @@ export function searchResults(
     english: true,
     unreadable: null,
     state: searchState(),
+    ...overrides,
+  };
+}
+
+/** New names proposed for a review: three pictures in Holiday, named as their camera took them. */
+export function renameProposal(overrides: Partial<RenameProposal> = {}): RenameProposal {
+  return {
+    id: "ab12",
+    pattern: "date",
+    guesses: false,
+    pictures: 3,
+    rows: 3,
+    sidecars: 0,
+    folders: 1,
+    named: 0,
+    guessed: 0,
+    left: [],
+    examples: {
+      date: "2026-11-14 18.42.07.jpg",
+      "date-name": "2026-11-14 18.42.07 IMG_4821.jpg",
+      compact: "20261114_184207.jpg",
+    },
+    keys: [],
+    sizes: {},
+    running: null,
+    ...overrides,
+  };
+}
+
+/** A picture's old name and new one in a review. */
+export function renameFile(old: string, renamed: string, id: number | null = 1): RenameFile {
+  return { id, old, new: renamed, raw: /\.(cr3|dng|nef|arw)$/i.test(old) };
+}
+
+/** A row of a review: a picture in Holiday, named from when its camera took it. */
+export function renameRow(key: number, overrides: Partial<RenameRow> = {}): RenameRow {
+  return {
+    key,
+    folder: "D:\\Pictures\\Holiday",
+    pictures: [renameFile(`IMG_48${key}.JPG`, "2026-11-14 18.42.07.jpg", key)],
+    sidecars: [],
+    takenAt: "2026-11-14T18:42:07",
+    guess: false,
+    subsec: null,
+    offset: null,
+    second: 1,
+    cameras: [],
+    held: null,
+    picture: { id: key, version: `v${key}` },
+    ...overrides,
+  };
+}
+
+/** A renaming as it goes, or went. */
+export function change(overrides: Partial<Change> = {}): Change {
+  return {
+    id: 7,
+    kind: "rename",
+    state: "done",
+    asked: 3,
+    done: 3,
+    left: [],
+    current: null,
+    at: "2026-11-24T10:00:00+02:00",
+    finishedAt: "2026-11-24T10:00:04+02:00",
+    ...overrides,
+  };
+}
+
+/** A renaming as History's one line for it. */
+export function changeLine(overrides: Partial<ChangeLine> = {}): ChangeLine {
+  return {
+    id: 7,
+    kind: "rename",
+    at: "2026-11-24T10:00:00+02:00",
+    state: "done",
+    asked: 3,
+    pictures: 3,
+    back: 0,
+    folders: 1,
+    canUndo: true,
+    picture: null,
+    left: [],
     ...overrides,
   };
 }

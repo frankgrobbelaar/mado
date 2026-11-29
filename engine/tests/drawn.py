@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 MAKE, MODEL, ORIENTATION, EXIF_IFD, GPS_IFD = 0x010F, 0x0110, 0x0112, 0x8769, 0x8825
 TAKEN = 0x9003  # DateTimeOriginal
+SUBSEC, OFFSET = 0x9291, 0x9011  # SubSecTimeOriginal, OffsetTimeOriginal
 
 
 def picture(size: tuple[int, int] = (64, 48), mode: str = "RGB") -> Image.Image:
@@ -92,6 +93,8 @@ def exif(
     model: str | None = None,
     orientation: int | None = None,
     where: bool = False,
+    subsec: str | None = None,
+    offset: str | None = None,
 ) -> Image.Exif:
     found = Image.Exif()
     if make is not None:
@@ -102,6 +105,10 @@ def exif(
         found[ORIENTATION] = orientation
     if taken is not None:
         found.get_ifd(EXIF_IFD)[TAKEN] = taken
+    if subsec is not None:
+        found.get_ifd(EXIF_IFD)[SUBSEC] = subsec
+    if offset is not None:
+        found.get_ifd(EXIF_IFD)[OFFSET] = offset
     if where:
         gps = found.get_ifd(GPS_IFD)
         gps.update({1: "S", 2: (33.0, 55.0, 0.0), 3: "E", 4: (18.0, 25.0, 0.0)})

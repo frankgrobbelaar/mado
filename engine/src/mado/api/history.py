@@ -12,8 +12,19 @@ from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import FileResponse
 
 from mado import batches, history
-from mado.api.common import ApiModel, Copies, Database, Finding, Paths, Scans, SetAside
+from mado.api.changes import LeftOut
+from mado.api.common import (
+    ApiModel,
+    Copies,
+    Database,
+    Finding,
+    Paths,
+    Renaming,
+    Scans,
+    SetAside,
+)
 from mado.api.jobs import PictureRef
+from mado.changes import left_of
 from mado.core.batch import at_night
 from mado.core.files import kind_of
 from mado.core.motion import MOTION_WORDS
@@ -42,8 +53,9 @@ KEEPS: dict[str, timedelta | None] = {
 class EntryOut(ApiModel):
     id: int
     at: str  # local time, with its offset
-    kind: Literal["made", "replaced", "emptied", "aside"]
-    name: str  # the original's file name; the drive, for a quarantine emptied; 'aside': its own
+    kind: Literal["made", "replaced", "emptied", "aside", "renamed"]
+    name: str  # the original's file name; the drive, for a quarantine emptied; 'aside': its own;
+    # 'renamed': its name before
     made_for: str | None  # what its size made it for: "TV 8K"
     look: str | None  # what it was made with: "Warm film at 60%"
     edit: str | None  # what was edited first: "erased a part"
@@ -65,6 +77,8 @@ class EntryOut(ApiModel):
     batch: int | None  # the batch it was made in, which History shows as one line
     kept_name: str | None  # 'aside': the picture of its group that was kept
     review: int | None  # 'aside': the review it was set aside in, which History shows as one line
+    change: int | None  # 'renamed': the change it was part of, which History shows as one line
+    sidecars: list[str]  # 'renamed': the files beside it renamed with it, by their names before
 
 
 class BatchLine(ApiModel):
@@ -114,11 +128,29 @@ class ReviewLine(ApiModel):
     picture: PictureRef | None  # a picture it kept
 
 
+class ChangeLine(ApiModel):
+    """A change the owner approved (renaming by date taken) as History's one line for it: what
+    it changed, and what puts all of it back."""
+
+    id: int
+    kind: Literal["rename", "delete", "shrink"]
+    at: str
+    state: Literal["running", "done", "stopped", "cut"]  # stopped by the owner; cut short by Mado
+    asked: int  # pictures it was to change
+    pictures: int  # pictures it changed
+    back: int  # put back since
+    folders: int  # the folders they're in
+    can_undo: bool  # "Put back"
+    picture: PictureRef | None
+    left: list[LeftOut]  # pictures it left as they were, each with a sentence saying why
+
+
 class HistoryOut(ApiModel):
     entries: list[EntryOut]  # newest first
     older: str | None  # the day the next page starts before; None: that's all
     batches: list[BatchLine]  # the batches its lines were made in
     reviews: list[ReviewLine]  # the reviews its lines were set aside in
+    changes: list[ChangeLine]  # the changes its lines were part of
 
 
 class BatchUndone(ApiModel):
@@ -171,11 +203,14 @@ def what_mado_did(
     lines = [_batch_line(conn, each) for each in batch_ids]
     review_ids = list(dict.fromkeys(each.review_id for each in found.entries if each.review_id))
     reviews = [_review_line(conn, each) for each in review_ids]
+    change_ids = list(dict.fromkeys(each.change_id for each in found.entries if each.change_id))
+    changes = [_change_line(conn, each) for each in change_ids]
     return HistoryOut(
         entries=[_out(conn, each) for each in found.entries],
         older=found.older,
         batches=[line for line in lines if line is not None],
         reviews=[line for line in reviews if line is not None],
+        changes=[line for line in changes if line is not None],
     )
 
 
@@ -207,6 +242,20 @@ def undo_review(
     if done:
         scanner.request()
         finder.wake()
+    return BatchUndone(done=done, problems=problems)
+
+
+@router.post("/history/changes/{change_id}/undo")
+def undo_change(
+    change_id: int, conn: Database, quarantine: SetAside, finder: Finding, renames: Renaming
+) -> BatchUndone:
+    """Puts back every picture of a change, newest first: a renamed picture's name and the names
+    of the files beside it, each checked first and never over a file that has taken one since.
+    Each picture's own line says why one couldn't be."""
+    done, problems = history.undo_change(conn, quarantine, change_id, _now())
+    if done:
+        finder.regroup(conn)  # duplicates find their pictures by their names again
+        renames.forget()  # and a review asked for next proposes from the names as they are
     return BatchUndone(done=done, problems=problems)
 
 
@@ -274,7 +323,12 @@ def made_thumbnail(entry_id: int, conn: Database, paths: Paths, copies: Copies) 
 
 @router.post("/history/{entry_id}/undo")
 def undo(
-    entry_id: int, conn: Database, quarantine: SetAside, scanner: Scans, finder: Finding
+    entry_id: int,
+    conn: Database,
+    quarantine: SetAside,
+    scanner: Scans,
+    finder: Finding,
+    renames: Renaming,
 ) -> EntryOut:
     """Takes a new picture away (into quarantine, put back from here), puts a replaced original
     back (the made picture going into quarantine in its place), or puts a picture set aside from
@@ -287,6 +341,9 @@ def undo(
         _keep_put_back(conn, done)
         scanner.request()
         finder.wake()
+    if done.kind == "renamed":
+        finder.regroup(conn)  # duplicates find it by its name again
+        renames.forget()  # and a review asked for next proposes from its name as it is
     return _out(conn, done)
 
 
@@ -347,6 +404,7 @@ def _out(conn: sqlite3.Connection, found: Entry) -> EntryOut:
     can_undo = found.undone_at is None and (
         (found.kind == "made" and found.result is not None)
         or (found.kind in ("replaced", "aside") and found.aside is not None and not gone)
+        or (found.kind == "renamed" and found.moving is None and found.result is not None)
     )
     can_redo = (
         found.kind not in ("emptied", "aside")
@@ -380,6 +438,8 @@ def _out(conn: sqlite3.Connection, found: Entry) -> EntryOut:
         batch=found.batch_id,
         kept_name=PureWindowsPath(found.kept).name if found.kept else None,
         review=found.review_id,
+        change=found.change_id,
+        sidecars=[before for before, _after in found.sidecars],
     )
 
 
@@ -503,6 +563,44 @@ def _review_line(conn: sqlite3.Connection, review_id: int) -> ReviewLine | None:
         picture=next(
             (found for each in lines[:10] if (found := _picture(conn, each)) is not None), None
         ),
+    )
+
+
+def _change_line(conn: sqlite3.Connection, change_id: int) -> ChangeLine | None:
+    """A change's one line in History, counted by SQLite: one can rename many thousands."""
+    row = conn.execute(
+        """SELECT c.*, COUNT(h.id) AS pictures,
+                  COUNT(h.id) FILTER (WHERE h.undone_at IS NOT NULL) AS back,
+                  COUNT(h.id) FILTER (WHERE h.undone_at IS NULL) AS standing
+           FROM changes AS c
+           LEFT JOIN history AS h ON h.change_id = c.id AND h.moving IS NULL
+           WHERE c.id = ? GROUP BY c.id""",
+        (change_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    folders = {
+        str(PureWindowsPath(each["original"]).parent).casefold()
+        for each in conn.execute(
+            "SELECT original FROM history WHERE change_id = ? AND moving IS NULL", (change_id,)
+        )
+        if each["original"]
+    }
+    newest = history.of_change(conn, change_id, limit=10)
+    return ChangeLine(
+        id=change_id,
+        kind=row["kind"],
+        at=row["at"],
+        state=row["state"],
+        asked=row["asked"],
+        pictures=row["pictures"],
+        back=row["back"],
+        folders=len(folders),
+        can_undo=row["standing"] > 0 and row["state"] != "running",
+        picture=next(
+            (found for each in newest if (found := _picture(conn, each)) is not None), None
+        ),
+        left=[LeftOut(name=each.name, why=each.why) for each in left_of(row["left"])],
     )
 
 

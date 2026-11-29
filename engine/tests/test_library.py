@@ -13,6 +13,7 @@ from mado.library import (
     file_time,
     find_pictures,
     folders,
+    follow_file,
     record,
     remove_folder,
     save_facts,
@@ -279,3 +280,65 @@ def test_a_files_time_is_written_in_local_time_to_the_second():
     moment = datetime(2026, 11, 12, 18, 42, 7)
 
     assert file_time(int(moment.timestamp() * 1e9)) == "2026-11-12T18:42:07"
+
+
+def test_mados_records_of_a_file_it_renamed_follow_it(conn: sqlite3.Connection, tmp_path: Path):
+    holiday = tmp_path / "Holiday"
+    old = draw(holiday / "2026" / "IMG_4821.JPG")
+    folder = add_folder(conn, holiday, now=NOW)
+    find_pictures(conn, folder, stamp=STAMP)
+    new = old.with_name("2026-11-14 18.42.07.jpg")
+    with conn:
+        conn.execute(
+            """INSERT INTO recipes (name, steps, saving, added_at)
+               VALUES ('To TV', '[]', '{}', 'x')"""
+        )
+        conn.execute(
+            """INSERT INTO watch_folders (path, recipe_id, results, added_at, since)
+               VALUES (?, 1, 'Done', 'x', 'x')""",
+            (str(holiday),),
+        )
+        conn.execute(
+            """INSERT INTO watched (watch_id, path, size, modified, taken, at)
+               VALUES (1, ?, 1, 1, 1, 'x')""",
+            (str(old).upper(),),  # however a watch folder wrote its name
+        )
+        conn.execute(  # and what it took of a file once by the new name, gone since
+            """INSERT INTO watched (watch_id, path, size, modified, taken, at)
+               VALUES (1, ?, 9, 9, 1, 'x')""",
+            (str(new),),
+        )
+        conn.execute(
+            "INSERT INTO desktop_yours (monitor, name, path, at) VALUES ('m', 'Studio', ?, 'x')",
+            (str(old),),
+        )
+
+    with conn:
+        follow_file(conn, old, new)
+
+    row = conn.execute("SELECT path, dir, name FROM pictures").fetchone()
+    assert tuple(row) == (str(new), "2026", new.name)
+    watched = conn.execute("SELECT path, size FROM watched").fetchall()
+    assert [tuple(each) for each in watched] == [(str(new), 1)]
+    assert conn.execute("SELECT path FROM desktop_yours").fetchone()[0] == str(new)
+
+
+def test_a_walk_leaves_a_rename_mado_hasnt_settled_yet_to_be_settled(
+    conn: sqlite3.Connection, tmp_path: Path
+):
+    from mado import history  # a rename whose record couldn't follow: its line still moving
+
+    old = draw(tmp_path / "Holiday" / "IMG_4821.JPG")
+    folder = add_folder(conn, tmp_path / "Holiday", now=NOW)
+    find_pictures(conn, folder, stamp="first")
+    (picture,) = [row["id"] for row in conn.execute("SELECT id FROM pictures")]
+    new = old.with_name("2026-11-14 18.42.07.jpg")
+    history.renaming(conn, now=NOW, change_id=None, pictures=[history.Moved(old, new, (), picture)])
+    old.rename(new)
+
+    find_pictures(conn, folder, stamp="second")
+
+    rows = conn.execute("SELECT id, name, gone_at FROM pictures").fetchall()
+    assert [tuple(row) for row in rows] == [(picture, "IMG_4821.JPG", None)]  # not gone, no new
+    history.settle(conn, NOW)
+    assert conn.execute("SELECT id, name FROM pictures").fetchall()[0]["name"] == new.name

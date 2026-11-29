@@ -4,7 +4,7 @@ from datetime import datetime
 
 import pytest
 
-from mado.core.facts import camera, located, shown_size, taken
+from mado.core.facts import camera, located, offset, shown_size, subseconds, taken
 
 
 def test_when_a_picture_was_taken_comes_from_exifs_own_way_of_writing_it():
@@ -72,3 +72,27 @@ def test_a_picture_carries_a_location_when_its_gps_has_both_halves():
     assert not located({1: "S", 2: (33.0, 55.0, 0.0)})  # half a location isn't one
     assert not located({0: b"\x02\x02\x00\x00"})  # only the GPS version, as some phones write
     assert not located({})
+
+
+def test_the_sub_seconds_a_camera_wrote_are_kept_as_written():
+    assert subseconds("07") == "07"
+    assert subseconds("123\x00") == "123"
+    assert subseconds(" 5 ") == "5"
+
+
+@pytest.mark.parametrize("written", [None, "", "   ", "1.5", "-2", "abc", "1234567890"])
+def test_sub_seconds_that_arent_digits_say_nothing(written: str | None):
+    assert subseconds(written) is None
+
+
+@pytest.mark.parametrize(
+    ("written", "minutes"),
+    [("+02:00", 120), ("-05:30", -330), ("+00:00", 0), ("+14:00", 840), ("+05:45\x00", 345)],
+)
+def test_a_clocks_offset_from_utc_is_read_in_minutes(written: str, minutes: int):
+    assert offset(written) == minutes
+
+
+@pytest.mark.parametrize("written", [None, "", "   :  ", "+2:00", "02:00", "+15:00", "+01:60"])
+def test_an_offset_that_isnt_one_says_nothing(written: str | None):
+    assert offset(written) is None

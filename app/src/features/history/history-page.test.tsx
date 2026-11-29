@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type BatchLine, EngineProvider, type HistoryEntry, type ReviewLine } from "@/lib/engine";
-import { entry, fakeEngine, READY } from "@/test/engine";
+import { changeLine, entry, fakeEngine, READY } from "@/test/engine";
 import { HistoryPage } from "./history-page";
 
 const shell = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -484,6 +484,195 @@ describe("History", () => {
 
     expect(await screen.findByText("Still being made")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Take them away" })).toBeNull();
+  });
+
+  it("shows a renaming as one line, Put back for every name, and each picture's own", async () => {
+    const renamings: [string, string, string[]][] = [
+      ["IMG_4822.CR3", "2026-11-14 18.42.07-2.cr3", ["IMG_4822.xmp"]],
+      ["IMG_4821.JPG", "2026-11-14 18.42.07.jpg", []],
+    ];
+    const lines = renamings.map(([name, renamed, sidecars], at) =>
+      entry({
+        id: 40 + at,
+        kind: "renamed",
+        name,
+        madeFor: null,
+        original: `D:\\Pictures\\Holiday\\${name}`,
+        result: `D:\\Pictures\\Holiday\\${renamed}`,
+        resultName: renamed,
+        change: 7,
+        sidecars,
+      }),
+    );
+    const fetch = fakeEngine({
+      "/history": {
+        entries: lines,
+        older: null,
+        batches: [],
+        reviews: [],
+        changes: [changeLine({ pictures: 2, asked: 2 })],
+      },
+      "POST /history/changes/7/undo": { done: 2, problems: [] },
+      "POST /history/40/undo": lines[0],
+    });
+    renderHistory();
+
+    const line = await screen.findByText("Renamed 2 pictures by date taken");
+    const row = line.closest("li") as HTMLElement;
+    expect(row).toHaveTextContent("In 1 folder.");
+    fireEvent.click(within(row).getByRole("button", { name: "Show the 2 pictures" }));
+    expect(screen.getByText("Renamed IMG_4822.CR3")).toBeInTheDocument();
+    expect(
+      screen.getByText("It's 2026-11-14 18.42.07-2.cr3 now, with the file beside it."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("It's 2026-11-14 18.42.07.jpg now.")).toBeInTheDocument();
+    const own = screen.getByText("Renamed IMG_4822.CR3").closest("li") as HTMLElement;
+    fireEvent.click(within(own).getByRole("button", { name: "Put back" }));
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.filter(([input]) => String(input).endsWith("/history/40/undo")),
+      ).toHaveLength(1),
+    );
+
+    fireEvent.click(within(row).getByRole("button", { name: "Put back all 2 names" }));
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.filter(([input]) => String(input).endsWith("/history/changes/7/undo")),
+      ).toHaveLength(1),
+    );
+  });
+
+  it("says how far a renaming got when it was stopped, and when every name is back", async () => {
+    const back = entry({
+      id: 44,
+      kind: "renamed",
+      name: "IMG_4821.JPG",
+      madeFor: null,
+      resultName: "2026-11-14 18.42.07.jpg",
+      change: 8,
+      undoneAt: new Date().toISOString(),
+      canUndo: false,
+    });
+    const stopped = entry({
+      id: 45,
+      kind: "renamed",
+      name: "IMG_4825.JPG",
+      madeFor: null,
+      resultName: "2026-11-14 18.42.09.jpg",
+      change: 9,
+    });
+    const some = entry({
+      id: 46,
+      kind: "renamed",
+      name: "IMG_4826.JPG",
+      madeFor: null,
+      resultName: "2026-11-14 18.42.11.jpg",
+      change: 10,
+    });
+    fakeEngine({
+      "/history": {
+        entries: [back, stopped, some],
+        older: null,
+        batches: [],
+        reviews: [],
+        changes: [
+          changeLine({ id: 8, pictures: 1, asked: 1, back: 1, canUndo: false }),
+          changeLine({ id: 9, state: "stopped", asked: 40, pictures: 1 }),
+          changeLine({ id: 10, asked: 3, pictures: 1 }), // two were open in another app
+        ],
+      },
+    });
+    renderHistory();
+
+    expect(await screen.findByText("Put back the names of 1 picture")).toBeInTheDocument();
+    expect(screen.getByText("Renamed 1 of 40 pictures by date taken")).toBeInTheDocument();
+    expect(screen.getByText(/You stopped it; the rest kept their names/)).toBeInTheDocument();
+    expect(screen.getByText("Renamed 1 picture by date taken")).toBeInTheDocument();
+  });
+});
+
+describe("History's renamings, as the second review found them", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function renamed(id: number, name: string, renamedTo: string, sidecars: string[] = []) {
+    return entry({
+      id,
+      kind: "renamed",
+      name,
+      madeFor: null,
+      original: `D:\\Pictures\\Holiday\\${name}`,
+      result: `D:\\Pictures\\Holiday\\${renamedTo}`,
+      resultName: renamedTo,
+      change: 7,
+      sidecars,
+    });
+  }
+
+  function history(lines: HistoryEntry[], line = changeLine({ pictures: lines.length })) {
+    return fakeEngine({
+      "/history": { entries: lines, older: null, batches: [], reviews: [], changes: [line] },
+      "POST /history/40/undo": lines[0],
+    });
+  }
+
+  it("shows a RAW and its JPEG as one line, put back together", async () => {
+    const fetch = history([
+      renamed(40, "IMG_4821.CR3", "2026-11-14 18.42.07.cr3", ["IMG_4821.xmp"]),
+      renamed(41, "IMG_4821.JPG", "2026-11-14 18.42.07.jpg"),
+    ]);
+    renderHistory();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Show the 2 pictures" }));
+    const pair = screen.getByText("Renamed IMG_4821.CR3 and IMG_4821.JPG").closest("li");
+    expect(pair).toHaveTextContent(
+      "They're 2026-11-14 18.42.07.cr3 and 2026-11-14 18.42.07.jpg now, with the file beside them.",
+    );
+    fireEvent.click(within(pair as HTMLElement).getByRole("button", { name: "Put back" }));
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.filter(([input]) => String(input).endsWith("/history/40/undo")),
+      ).toHaveLength(1),
+    );
+    expect(screen.queryByText("Renamed IMG_4821.JPG")).not.toBeInTheDocument();
+  });
+
+  it("says which pictures kept their names, and why", async () => {
+    history(
+      [renamed(40, "IMG_4821.JPG", "2026-11-14 18.42.07.jpg")],
+      changeLine({
+        asked: 2,
+        pictures: 1,
+        left: [
+          {
+            name: "IMG_4822.JPG",
+            why: "IMG_4822.JPG is open in another app, so Mado left it as it is. Close it there, then rename it again.",
+          },
+        ],
+      }),
+    );
+    renderHistory();
+
+    const line = (await screen.findByText("Renamed 1 picture by date taken")).closest("li");
+    expect(line).toHaveTextContent("One kept its name.");
+    fireEvent.click(within(line as HTMLElement).getByRole("button", { name: "Show the picture" }));
+    expect(screen.getByText(/IMG_4822.JPG is open in another app/)).toBeInTheDocument();
+  });
+
+  it("shows a big renaming's pictures 30 at a time", async () => {
+    const lines = Array.from({ length: 45 }, (_, at) =>
+      renamed(
+        100 + at,
+        `IMG_${5000 + at}.JPG`,
+        `2026-11-14 18.${String(at).padStart(2, "0")}.00.jpg`,
+      ),
+    );
+    history(lines);
+    renderHistory();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Show the 45 pictures" }));
+    expect(screen.getAllByRole("button", { name: "Put back" })).toHaveLength(30);
+    fireEvent.click(screen.getByRole("button", { name: "Show 15 more" }));
+    expect(screen.getAllByRole("button", { name: "Put back" })).toHaveLength(45);
   });
 });
 

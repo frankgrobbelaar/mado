@@ -27,7 +27,7 @@ flowchart LR
 | --- | --- | --- |
 | Shell | `app/src-tauri` | The window and its title bar, one instance at a time, the engine's lifetime, updates, the tray; the paths Windows hands Mado, the files copied in File Explorer, and File Explorer's "Open in Mado" |
 | UI | `app/src` | Every screen. Reads and changes things only through the engine's API |
-| Engine | `engine/src/mado` | The library (its folders, the scan, the watcher, the copies the window shows, duplicates and bursts, favourites, search: the library read for what each picture shows and the words in it), editing pictures by clicking, fixing them (noise, blur, JPEG blocks, dark photos) and restoring old photos (scratches and dust, colour, faded colours), making them right for a screen (the AI models on the graphics card), giving them depth (portrait blur, fog, tilt-shift) and a look, and saving them (an HDR photo with its gain map, or a picture as it is), 3D photos (a video of a picture moving by its depth), many at once in the queue with recipes and watch folders, the wallpaper studio (the monitors and Windows' wallpaper, every day if wanted), History and the quarantine, this PC's check, Setup's downloads, settings, backups, the export, the database |
+| Engine | `engine/src/mado` | The library (its folders, the scan, the watcher, the copies the window shows, duplicates and bursts, favourites, search: the library read for what each picture shows and the words in it), editing pictures by clicking, fixing them (noise, blur, JPEG blocks, dark photos) and restoring old photos (scratches and dust, colour, faded colours), making them right for a screen (the AI models on the graphics card), giving them depth (portrait blur, fog, tilt-shift) and a look, and saving them (an HDR photo with its gain map, or a picture as it is), 3D photos (a video of a picture moving by its depth), many at once in the queue with recipes and watch folders, renaming by date taken (reviewed, then a picture at a time, the library following), the wallpaper studio (the monitors and Windows' wallpaper, every day if wanted), History and the quarantine, this PC's check, Setup's downloads, settings, backups, the export, the database |
 
 The shell stays small on purpose: logic that isn't about the window or the process belongs in the
 engine, where it is easy to test.
@@ -112,6 +112,35 @@ flowchart LR
 | Won't open | `mado/api/library.py`, `mado/api/pictures.py` | The pictures that won't open, but those marked as damaged; marking one (`pictures.damaged`, cleared once its file changes) |
 | Space | `mado/api/library.py` | Each drive the library's folders are on: free, the pictures, quarantine, what the queue wants there |
 | In use | `mado/jobs.py` | A picture open in another app waits and is tried again by itself (docs/stack/queue.md) |
+
+## Renaming by date taken
+
+Mado proposes a name for each picture from the moment it was taken (`2026-11-14 18.42.07.jpg`),
+for a folder, the pictures ticked or the whole library; the owner reviews the names on a page of
+their own, and Mado renames the files in the background, a picture at a time, each checked first,
+its History line written before it moves, its records following it. It's the first of the
+checked changes (`mado/changes.py`): deleting pictures and shrinking the library are to use the
+same runner. docs/stack/renaming.md has the names, the checks and what was measured.
+
+```mermaid
+flowchart LR
+    library["the Library: a folder's menu, the ticked bar, All pictures' menu"] -- "/renames" --> proposal["a proposal (mado/renaming.py): the library's facts and each folder's files"]
+    proposal -- "/renames/{id}, 30 rows a page" --> review["the review"]
+    review -- "/renames/{id}/rename" --> runner["the change (mado/changes.py), a unit at a time"]
+    runner -- "checked; lines first; files renamed together; records follow" --> records[("pictures, History, watched")]
+    runner -- "/changes/{id}" --> review
+    history["History: Put back"] -- "names back, never over a file" --> records
+```
+
+| Part | File | Does |
+| --- | --- | --- |
+| The rules | `mado/core/renaming.py` | Pure: the patterns, named so already, the units that rename together and their sidecars, names for one second, a path too long, the checks' sentences |
+| Proposals and renaming | `mado/renaming.py` | Gathering what a review is made from, the review's rows, renaming a unit under History's `MOVES` and the library's `CHANGING` |
+| The runner | `mado/changes.py` | One checked change at a time on its own thread: progress, Stop after the unit it's on, cut short by Mado closing |
+| Files as one | `mado/moves.py` | Renaming a unit's files never over another, all of them or none |
+| The library following | `mado/library.py`, `mado/history.py` | `follow_file` (the picture's row, what a watch folder took, the owner's own wallpaper), `follow_lines` (the History lines naming the file), `settle` (a rename a stop caught halfway, as the engine starts and before each scan) |
+| The API | `mado/api/renames.py`, `mado/api/changes.py` | `/renames`, `/changes`; History's `/history/changes/{id}/undo` |
+| The UI | `features/rename/` | The review, its notes and rows, the renaming going on and what it left |
 
 ## Search
 
@@ -488,9 +517,13 @@ Change a contract on both sides in the same commit.
 | `POST /queue/pause`, `/resume`, `/cancel`, `/fit`, `/next`, `/last`, `/remove`, `/clear`, `POST /queue/{job}/retry` | Pause and resume; cancel all; make what fits on a drive without room; ticked pictures next, to the end, or out of the queue; what didn't work of the batches done cleared from the Queue; a picture that didn't work tried again |
 | `GET /recipes`, `POST /recipes`, `PUT /recipes/{id}`, `DELETE /recipes/{id}` | The owner's recipes, each with its steps in words and how often and when it was used; keeping, changing and deleting one (not while a watch folder runs it) |
 | `GET /watch-folders`, `POST /watch-folders`, `PUT /watch-folders/{id}`, `DELETE /watch-folders/{id}` | The watch folders: each one's recipe, where its new pictures go, on or off, connected, when it last took pictures, and why its pictures couldn't go in the queue lately; adding (what's there already left alone), changing, turning off and on, and stopping watching one |
-| `GET /history`, `POST /history/{id}/undo`, `POST /history/{id}/redo`, `POST /history/clear` | History a week of days at a time (`before`, `q`), with the batches its lines were made in (a batch that was just Save with the format it saved as, `savedAs`); taking a new picture away or putting a replaced original back, newest first; putting a picture taken away back, or replacing an original again; clearing History |
+| `GET /history`, `POST /history/{id}/undo`, `POST /history/{id}/redo`, `POST /history/clear` | History a week of days at a time (`before`, `q`), with the batches its lines were made in (a batch that was just Save with the format it saved as, `savedAs`), the reviews and the changes (a renaming by date taken) they were part of; a renamed picture's name put back; taking a new picture away or putting a replaced original back, newest first; putting a picture taken away back, or replacing an original again; clearing History |
 | `POST /history/batches/{id}/undo`, `/redo`, `GET /history/today`, `GET /history/{id}/thumbnail` | A whole batch taken away or its originals put back, and done again, once nothing of it waits (409 till then); what was made today, for Home; a thumbnail of a picture a line made, in the library or not |
 | `POST /history/reviews/{id}/undo` | Every picture a review of duplicates and bursts set aside put back, each where it was |
+| `POST /renames`, `GET /renames/{id}` | New names for the pictures picked (`pick`: the library, a folder and the folders in it, or ticked numbers, a RAW and its JPEG taken together), by `pattern`, `guesses` naming a picture without a date taken by its file's time; nothing renamed. The review's counts, examples, what's left out and why, a change running now; its rows 30 a page (folders by their paths, each oldest first), each its old and new names, sidecars, the moment, its second shared and by which cameras, a name another file holds. 404 once Mado let the review go |
+| `POST /renames/{id}/rename` | Renames the review's rows but those ticked off (`leaveOut`), in the background, each checked first (202); 409 while another change runs, or for a review let go |
+| `GET /changes/running`, `GET /changes/{id}`, `POST /changes/{id}/stop` | A checked change as it goes: pictures asked and done, the one it's on, those left with why; stopping it after the picture it's on |
+| `POST /history/changes/{id}/undo` | Every name a renaming gave put back, newest first, each checked first and never over a file that has taken one since |
 | `GET /quarantine`, `POST /quarantine/empty` | What waits in quarantine on each drive; emptying one now |
 | `GET /pc`, `POST /pc/test` | This PC: its card, processor and memory, where the models run (and each editing model now), each kind at each quality with its time, what each starts on; testing it again |
 | `GET /wallpaper`, `PUT /wallpaper` | The studio: the monitors as Windows arranges them, the pictures chosen and where they're cut, each part as it'll be made, the latest set or saved, the owner's own and the daily change; one for each or one across all, and the gap |
@@ -537,7 +570,7 @@ Change a contract on both sides in the same commit.
   with `mado export`): the database, its settings, the library's folders (`folders.json`), every
   picture with what Mado read of it (`pictures.csv`, marked as damaged when it is, and
   whether it's an HDR photo), the words read
-  in each for search (`words.csv`), History (`history.csv`, with what each picture was made for and with, what was edited, what restoring, the fixes and the depth tools did, each picture set aside, the one kept and its review), the owner's looks (`looks.json`, and each as a `.cube` file in `looks/`), their painting styles (`styles.json`, each style's numbers, and the small copy it's known by in `styles/`), their recipes (`recipes.json`) and watch folders (`watch-folders.json`), what they decided of duplicates and bursts (`duplicates.json`: pictures not the same, which they keep, each setting aside), their favourites (`favourites.json`) and the wallpaper studio (`wallpaper.json`), and a manifest. It grows with the
+  in each for search (`words.csv`), History (`history.csv`, with what each picture was made for and with, what was edited, what restoring, the fixes and the depth tools did, each picture set aside, the one kept and its review, each picture renamed, its change and the files beside it that went with it), the changes the owner approved (`changes.json`: renaming by date taken, what they chose and how it ended), the owner's looks (`looks.json`, and each as a `.cube` file in `looks/`), their painting styles (`styles.json`, each style's numbers, and the small copy it's known by in `styles/`), their recipes (`recipes.json`) and watch folders (`watch-folders.json`), what they decided of duplicates and bursts (`duplicates.json`: pictures not the same, which they keep, each setting aside), their favourites (`favourites.json`) and the wallpaper studio (`wallpaper.json`), and a manifest. It grows with the
   schema. Settings imports one too: the database it holds
   is restored like a backup as the engine starts again, and what Mado knew till then is backed up
   first. An export from a newer Mado waits for an update.

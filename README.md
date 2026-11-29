@@ -19,7 +19,7 @@ on your own Windows PC. Nothing is uploaded, and nothing changes until you say.
   <br>
   <sub>Free and open source · No account · Windows 10 and 11</sub>
   <br>
-  <sub><b>Early days.</b> Mado keeps your library, camera RAW and HDR photos and all, finds its duplicates and bursts, and finds a picture from a few words describing it or the words it shows; it makes pictures right for any screen or print, gives them looks, paints them after a painter or in any picture's style, erases or cuts out what you click, takes out noise, blur, JPEG blocks and darkness, restores old photos' scratches and colour, blurs a picture as a lens would by its depth or makes it a moving 3D photo, saves any picture as it is in another format, works on many at once, and makes wallpapers to fit your monitors exactly.</sub>
+  <sub><b>Early days.</b> Mado keeps your library, camera RAW and HDR photos and all, finds its duplicates and bursts, renames pictures by when they were taken, and finds a picture from a few words describing it or the words it shows; it makes pictures right for any screen or print, gives them looks, paints them after a painter or in any picture's style, erases or cuts out what you click, takes out noise, blur, JPEG blocks and darkness, restores old photos' scratches and colour, blurs a picture as a lens would by its depth or makes it a moving 3D photo, saves any picture as it is in another format, works on many at once, and makes wallpapers to fit your monitors exactly.</sub>
   <br>
   <br>
 </p>
@@ -113,9 +113,11 @@ photos and of a camera's RAW, which it develops with the camera's own white bala
 writes over. A phone's HDR photo stays HDR: Mado shows it in HDR on a screen where Windows has HDR
 on, keeps its HDR through every tool, and saves it in JPEG or AVIF. Any picture can be saved just
 as it is, too: a RAW as a full-size JPEG, a HEIC as a JPEG, always as a new picture. It shows them by the day they were taken, watches the folders for new ones, and finds
-duplicates and bursts: you keep the sharpest, and the rest wait in quarantine. A picture doesn't
-have to be in the library: drop it on the window, paste it, or right-click it in File Explorer (on
-Windows 11, under Show more options).
+duplicates and bursts: you keep the sharpest, and the rest wait in quarantine. It can rename
+them by the moment each was taken, `2026-11-14 18.42.07.jpg` in place of `IMG_4821.JPG`, once you
+have looked the names over, a RAW and its JPEG keeping one name; History puts every name back.
+A picture doesn't have to be in the library: drop it on the window, paste it, or right-click it in
+File Explorer (on Windows 11, under Show more options).
 
 ![The Library: your folders, and their pictures by the day they were taken](docs/readme/library.png)
 

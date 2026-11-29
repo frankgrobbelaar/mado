@@ -54,6 +54,7 @@ function renderLibrary(at = "/library", picked: string | null = null) {
               <Route path="/library" element={<LibraryPage />} />
               <Route path="/library/pictures/:id" element={<p>A picture</p>} />
               <Route path="/batch" element={<p>Many at once</p>} />
+              <Route path="/rename" element={<p>Renaming by date taken</p>} />
               <Route path="/settings/general" element={<p>Settings</p>} />
             </Routes>
             <Address />
@@ -495,6 +496,70 @@ describe("LibraryPage", () => {
     expect(JSON.parse(screen.getByTestId("state").textContent ?? "null")).toEqual({
       pick: { how: "folder", folder: 1, dir: "2026" },
     });
+  });
+
+  it("asks for a folder's new names by date taken from its menu, to review first", async () => {
+    library();
+    renderLibrary("/library?folder=1&dir=2026");
+
+    fireEvent.pointerDown(await screen.findByRole("button", { name: "More for 2026" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    (await screen.findByRole("menuitem", { name: "Rename by date taken…" })).click();
+
+    expect(await screen.findByText("Renaming by date taken")).toBeInTheDocument();
+    expect(screen.getByTestId("address")).toHaveTextContent("/rename?folder=1&dir=2026");
+  });
+
+  it("asks for the ticked pictures' new names by date taken", async () => {
+    library();
+    renderLibrary("/library?folder=1");
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Tick Harbour at dusk" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Tick Little sail" }));
+    const bar = screen.getByRole("toolbar", { name: "Ticked pictures" });
+    fireEvent.click(within(bar).getByRole("button", { name: "Rename by date taken…" }));
+
+    expect(await screen.findByText("Renaming by date taken")).toBeInTheDocument();
+    expect(screen.getByTestId("address")).toHaveTextContent("/rename?ticked");
+    expect(JSON.parse(screen.getByTestId("state").textContent ?? "null")).toEqual({
+      ids: [11, 12],
+    });
+  });
+
+  it("asks for the whole library's new names by date taken from All pictures' menu", async () => {
+    library();
+    renderLibrary("/library");
+
+    fireEvent.pointerDown(await screen.findByRole("button", { name: "More for your library" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    (await screen.findByRole("menuitem", { name: "Rename by date taken…" })).click();
+
+    expect(await screen.findByText("Renaming by date taken")).toBeInTheDocument();
+    expect(screen.getByTestId("address")).toHaveTextContent(/^\/rename$/);
+  });
+
+  it("never offers to rename a whole folder or the library while a search narrows it", async () => {
+    library();
+    renderLibrary("/library?folder=1&q=sail");
+
+    fireEvent.pointerDown(await screen.findByRole("button", { name: "More for Phone" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    expect(await screen.findByRole("menuitem", { name: "Show in folder" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Rename by date taken…" })).toBeNull();
+  });
+
+  it("hides All pictures' menu while a search narrows the library", async () => {
+    library();
+    renderLibrary("/library?q=sail");
+
+    expect(await screen.findByRole("heading", { name: "Library", level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "More for your library" })).toBeNull();
   });
 });
 

@@ -4,15 +4,18 @@ import errno
 import itertools
 import sqlite3
 import threading
+import time
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from PIL import Image
 
+from mado import db
 from mado.config import DataPaths
 from mado.core.files import Kind
-from mado.library import add_folder, find_pictures
+from mado.library import CHANGING, add_folder, find_pictures, follow_file
 from mado.libraw import SESSION, Reader
 from mado.outside import open_picture
 from mado.pictures import Facts, InUseError, read_facts
@@ -454,3 +457,54 @@ def test_the_scan_looks_for_gain_maps_in_the_librarys_pictures_alone(
 
     rows = {row["name"]: row["hdr"] for row in conn.execute("SELECT name, hdr FROM pictures")}
     assert rows == {"beach.png": 0, "PXL_1300.jpg": None}
+
+
+# A picture Mado renames is followed by its record: never one picture gone and another found.
+
+
+def test_a_scan_waits_for_a_rename_so_it_never_sees_one_picture_gone_and_another_found(
+    scanner: Scanner, conn: sqlite3.Connection, paths: DataPaths, tmp_path: Path
+):
+    holiday = tmp_path / "Holiday"
+    old = draw(holiday / "IMG_4821.JPG")
+    add_folder(conn, holiday, now=NOW)
+    scanned(scanner)
+    (picture,) = [row["id"] for row in conn.execute("SELECT id FROM pictures")]
+    new = holiday / "2026-11-14 18.42.07.jpg"
+    later = Scanner(paths, Previews(paths, ffmpeg=lambda: None), now=lambda: NOW + timedelta(1))
+
+    with CHANGING:  # as a rename holds it, from its file's move till its record follows
+        old.rename(new)
+        later.start()
+        time.sleep(0.3)  # the scan has begun, and waits at the folder
+        with conn:
+            follow_file(conn, old, new)
+    later.wait(timeout=30)
+
+    status = later.status()
+    assert (status.added, status.gone) == (0, 0)
+    rows = conn.execute("SELECT id, name, gone_at FROM pictures").fetchall()
+    assert [tuple(row) for row in rows] == [(picture, new.name, None)]
+
+
+def test_a_picture_renamed_while_the_scan_reads_is_read_where_it_went_never_marked_gone(
+    paths: DataPaths, conn: sqlite3.Connection, tmp_path: Path
+):
+    holiday = tmp_path / "Holiday"
+    first = draw(holiday / "a.jpg", modified=datetime(2026, 11, 2))  # read first: newest first
+    second = draw(holiday / "b.jpg", modified=datetime(2026, 11, 1))
+    add_folder(conn, holiday, now=NOW)
+    moved = holiday / "2026-11-01 00.00.00.jpg"
+
+    def read(path: Path, kind: Kind) -> Facts:
+        if path == first and second.exists():  # Mado renames b.jpg as a.jpg is read
+            with CHANGING, closing(db.connect(paths.database)) as other, other:
+                second.rename(moved)
+                follow_file(other, second, moved)
+        return read_facts(path, kind)
+
+    scanned(Scanner(paths, Previews(paths, ffmpeg=lambda: None), now=lambda: NOW, read=read))
+
+    rows = pictures(conn)
+    assert set(rows) == {"a.jpg", moved.name}
+    assert (rows[moved.name]["gone_at"], rows[moved.name]["read_at"] is not None) == (None, True)

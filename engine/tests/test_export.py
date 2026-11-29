@@ -44,6 +44,7 @@ def test_export_writes_one_zip_with_the_database_settings_and_manifest(
     assert archive == expected
     with zipfile.ZipFile(expected) as zipped:
         assert sorted(zipped.namelist()) == [
+            "changes.json",
             "duplicates.json",
             "favourites.json",
             "folders.json",
@@ -332,3 +333,51 @@ def test_what_looking_after_the_library_keeps_is_in_the_export(paths: DataPaths,
     assert states[str(folder / "Old pier.jpg")] == (
         "won't open, marked as damaged: The file is damaged."
     )
+
+
+def test_a_renaming_by_date_taken_is_in_the_export(paths: DataPaths, tmp_path: Path):
+    _records_with_one_setting(paths)
+    folder = tmp_path / "Holiday"
+    with closing(db.connect(paths.database)) as conn:
+        with conn:
+            conn.execute(
+                """INSERT INTO changes (kind, at, how, asked, state, finished_at, left)
+                   VALUES ('rename', '2026-11-22T14:00:00+00:00', '{"pattern": "date"}', 2,
+                           'stopped', '2026-11-22T14:00:05+00:00',
+                           '[["IMG_4822.JPG", "IMG_4822.JPG is open in another app."]]')"""
+            )
+        (line,) = history.renaming(
+            conn,
+            now=NOW,
+            change_id=1,
+            pictures=[
+                history.Moved(
+                    folder / "IMG_4821.CR3",
+                    folder / "2026-11-14 18.42.07.cr3",
+                    (("IMG_4821.xmp", "2026-11-14 18.42.07.xmp"),),
+                )
+            ],
+        )
+        with conn:
+            history.moved(conn, [line])
+
+    archive = export_data(paths, tmp_path / "exports", now=NOW)
+
+    assert archive is not None
+    with zipfile.ZipFile(archive) as zipped:
+        [row] = list(csv.DictReader(io.StringIO(zipped.read("history.csv").decode("utf-8"))))
+        changes = json.loads(zipped.read("changes.json"))
+    assert (row["kind"], row["name"], row["change"]) == ("renamed", "IMG_4821.CR3", "1")
+    assert json.loads(row["sidecars"]) == [["IMG_4821.xmp", "2026-11-14 18.42.07.xmp"]]
+    assert changes == [
+        {
+            "id": 1,
+            "kind": "rename",
+            "at": "2026-11-22T14:00:00+00:00",
+            "how": {"pattern": "date"},
+            "asked": 2,
+            "state": "stopped",
+            "finishedAt": "2026-11-22T14:00:05+00:00",
+            "left": [{"name": "IMG_4822.JPG", "why": "IMG_4822.JPG is open in another app."}],
+        }
+    ]

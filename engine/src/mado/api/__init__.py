@@ -48,12 +48,15 @@ from mado.api import (
     tools,
 )
 from mado.api import batches as batches_api
+from mado.api import changes as changes_api
 from mado.api import recipes as recipes_api
+from mado.api import renames as renames_api
 from mado.api import search as search_api
 from mado.api import wallpaper as wallpaper_api
 from mado.backups import restore_asked
 from mado.batches import Picture
 from mado.care import Care
+from mado.changes import Changes, Run, cut_short
 from mado.config import DataPaths
 from mado.core.files import kind_of
 from mado.core.hardware import Place
@@ -67,6 +70,7 @@ from mado.duplicates import Finder
 from mado.editing import Editor
 from mado.events import Notify
 from mado.hardware import Here
+from mado.history import settle
 from mado.jobs import Jobs
 from mado.libraw import Reader
 from mado.making import Maker, Sight
@@ -77,6 +81,7 @@ from mado.pc_check import Check, PcCheck, check_in_own_process
 from mado.pictures import Command
 from mado.previews import Previews
 from mado.quarantine import Quarantine
+from mado.renaming import Renames, told
 from mado.rescue import Damage, damage
 from mado.samples import Samples
 from mado.scan import RAW_NOTES, Scanner, stopped_on
@@ -196,6 +201,14 @@ def create_app(
         with closing(db.connect(paths.database)) as conn:
             db.migrate(conn)
             stopped_on(conn, reader_, now=_now())  # RAWs an earlier engine stopped on, first
+            try:
+                settle(conn, _now())  # a rename a stop caught halfway, before any scan looks
+            except sqlite3.Error:  # the engine still starts: the next scan settles it
+                log.exception("Mado couldn't settle a rename a stop caught halfway")
+            try:
+                cut_short(conn, _now())  # and the change it was part of, said as cut short
+            except sqlite3.Error:
+                log.exception("Mado couldn't say a change was cut short")
         scanner: Scanner = running.state.scanner
         watcher = Watcher(paths, scanner) if watch else None
         running.state.watcher = watcher
@@ -225,6 +238,7 @@ def create_app(
             studio.start()  # the daily wallpaper, and Mado's own wallpapers tidied
             running.state.pc.refresh()  # what this PC can do, checked when it needs to be
         yield
+        running.state.changes.shutdown()  # after the picture it's on, the change cut short
         if work:
             care.stop()
             studio.stop()
@@ -302,9 +316,31 @@ def create_app(
             log.exception("Mado couldn't look for favourites that moved")
         app.state.finder.wake()
         app.state.search.wake(again=True)  # what couldn't be read is tried once more
+        app.state.renames.forget()  # a review asked for next looks at the folders again
 
-    app.state.scanner = Scanner(paths, app.state.previews, ended=scan_ended)
+    def settled(conn: sqlite3.Connection) -> None:
+        """A rename a stop caught halfway, its drive back since, settled before a scan looks."""
+        settle(conn, _now())
+
+    app.state.scanner = Scanner(paths, app.state.previews, ended=scan_ended, settle=settled)
     app.state.watcher = None  # set while it watches
+
+    # Checked changes the owner approves, made a picture at a time: renaming by date taken.
+    app.state.changes = Changes(paths, now=_now)
+
+    def renamed(run: Run) -> None:
+        """A renaming ended: duplicates find their pictures by their new names, and one that
+        finished by itself is told of."""
+        try:
+            with closing(db.connect(paths.database)) as conn:
+                app.state.finder.regroup(conn)
+        except sqlite3.Error:
+            log.exception("Mado couldn't group duplicates again after renaming")
+        if run.state == "done" and run.done:
+            title, body = told(run)
+            notify(title, body, link="/history")
+
+    app.state.renames = Renames(app.state.changes, now=_now, ended=renamed)
     app.state.quarantine = quarantine or Quarantine()
     app.state.care = Care(
         paths, app.state.quarantine, now=_now, forget=lambda ids: app.state.previews.forget(ids)
@@ -453,6 +489,8 @@ def create_app(
         queue,
         recipes_api,
         duplicates,
+        renames_api,
+        changes_api,
         search_api,
         wallpaper_api,
         history,

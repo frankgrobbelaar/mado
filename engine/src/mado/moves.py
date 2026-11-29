@@ -1,0 +1,63 @@
+"""Renaming files as one, for a change the owner approved (mado/renaming.py) and for History
+putting it back (mado/history.py): each file never over another (Windows refuses a rename onto a
+name that's taken, rather than replace that file), and all of them or none: when one can't be
+renamed, those renamed before it go back as they were."""
+
+import errno
+from collections.abc import Sequence
+from pathlib import Path
+
+_IN_USE = (32, 33)  # Windows' sharing and lock violations: another app has the file open
+_DENIED = 5  # Windows' "access is denied": a folder Mado may not change, say
+
+
+class MovesError(Exception):
+    """A file that couldn't be renamed, and why; `back` says those renamed before it went back
+    as they were."""
+
+    def __init__(self, source: Path, target: Path, error: OSError, *, back: bool) -> None:
+        super().__init__(str(error))
+        self.source = source
+        self.target = target
+        self.error = error
+        self.back = back
+
+
+def rename_together(pairs: Sequence[tuple[Path, Path]]) -> None:
+    """Renames each file to its new name in turn. Raises MovesError, having put back the ones
+    renamed before it (or as many as would go)."""
+    done: list[tuple[Path, Path]] = []
+    for source, target in pairs:
+        try:
+            source.rename(target)  # refused, never replacing, when the name is taken
+        except OSError as error:
+            raise MovesError(source, target, error, back=_back(done)) from error
+        done.append((source, target))
+
+
+def in_use(error: OSError) -> bool:
+    """Whether a file couldn't be renamed because another app has it open."""
+    return getattr(error, "winerror", None) in _IN_USE
+
+
+def denied(error: OSError) -> bool:
+    """Whether Windows doesn't let Mado change names there (the folder's permissions)."""
+    return getattr(error, "winerror", None) == _DENIED or (
+        error.errno == errno.EACCES and not in_use(error)
+    )
+
+
+def taken(error: OSError) -> bool:
+    """Whether another file has the name already."""
+    return isinstance(error, FileExistsError)
+
+
+def _back(done: list[tuple[Path, Path]]) -> bool:
+    """Puts back each file renamed, every one tried though another won't go."""
+    whole = True
+    for source, target in reversed(done):
+        try:
+            target.rename(source)
+        except OSError:
+            whole = False
+    return whole

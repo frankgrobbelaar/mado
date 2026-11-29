@@ -78,8 +78,12 @@ model downloaded the first time); and HDR photos with saving as it is, the fifte
 promise to keep phones' HDR (gain maps read from Ultra HDR and ISO 21496-1 JPEGs, Apple's and ISO's
 HEICs and AVIFs, from their headers as the scan reads them; an "HDR" tag on the tile and the page;
 the page in HDR where Windows has HDR on; the gain map kept through every tool and written again in
-JPEG and AVIF; and Save with nothing made, always a new picture, a batch or a recipe just Save too).
-Next: the rest of 1.2, by [What's next](#whats-next).
+JPEG and AVIF; and Save with nothing made, always a new picture, a batch or a recipe just Save too);
+and renaming by date taken, the first of the Later list (a name from the moment each picture was
+taken, proposed for a folder, the pictures ticked or the whole library and reviewed on a page of
+its own; renamed in the background a picture at a time, each checked first, the library following
+every picture renamed; History puts every name back).
+Next: the rest of the Later list, by [What's next](#whats-next).
 
 ## Ground rules
 
@@ -1139,6 +1143,99 @@ Everything decided so far. Don't ask again; change only with the owner.
   the MPF was wrong; the AVIF claiming AV1's baseline profile; `cache/hdr` not emptied at start; and
   dead code: all mended, each with its test. Left as it is: the facts' tooltip shows on hover only,
   as Mado's other titles (paths, folders) do.
+- Renaming by date taken, as built (2026-11-26, Claude's calls while the owner is away;
+  docs/stack/renaming.md): a name from the moment each picture was taken, proposed, reviewed and
+  then given. The moment is what the scan already read, in order: EXIF's DateTimeOriginal as the
+  camera wrote it (a HEIC's from its own Exif item), a camera RAW's as Mado's RAW reader read it (a
+  RAW and its JPEG of one moment take the JPEG's), and EXIF's sub-seconds and offset, read from the
+  file only for shots sharing a second, which they put in the order taken; a name is never moved to
+  another time zone. A picture without a date taken keeps its name; "Name them by their files'
+  times" offers its file's time (last written, kept by a copy in File Explorer), each such row
+  marked with a hollow dot and "File's time, a guess", as a screenshot's file time is right but a
+  scan's or a download's is the day it was scanned or saved. Three patterns, the board-less page's
+  segmented choice showing each as the first picture's own name: "2026-11-14 18.42.07" (the
+  default), the same with the old name kept, and compact ("20261114_184207"); dots where a time's
+  colons would be, each picture's own extension in lower case. Shots of one second are numbered
+  "-2", "-3" in the order taken (offsets, when every shot has one and they differ, then sub-seconds,
+  when every shot has them, else old names as the camera counted them), never "(2)", which Windows
+  gives a copy and Mado's duplicates take for one (a renamed burst would stop being a burst). A name
+  is taken by any file in the folder that has it or starts with it and a dot, or a name given to
+  another row or kept by Mado's record of a picture (one set aside comes back to it), and the row
+  says which file held it; Windows refuses a rename onto a taken name, so nothing is ever written
+  over. Pictures in one folder with one name before the extension and one moment (within 2 s, or a
+  clock on one only) rename together, ticking one in the Library taking the other and one not ready
+  (not read, in the queue) holding the other back; sidecars go with their picture, by its stem or
+  its whole name: XMP, AAE, a Live Photo's MOV, PP3 and DOP (Google Takeout's JSON left alone, its
+  names cut short past matching); a sidecar two units could claim stays. Named so already is left
+  out and counted; a path that would grow past 259 letters (and past what it was) keeps its name.
+  Names only, in the same folder: folders by year or month are left out, as the owner's folders are
+  their own way of keeping pictures and the Library already shows them by day. Asked for in the
+  Library's menus, so it still reads simply: a folder's ⋮ (with the folders in it), All pictures'
+  own ⋮ ("More for your library") and the ticked bar; the review is `/rename`, the Library's place
+  lit, in the duplicates review's patterns: the one primary action at the top ("Rename 1,284
+  pictures"), folders as panels, a row each (its picture, old name, new name, the moment, notes on
+  its second, its cameras and a name held), 30 at a time, a tick leaving a row out, what keeps its
+  name and why above the rows (no date, not read, won't open, in the queue, a drive away, a folder
+  Mado couldn't look in, from outside the library, too long; named so). Its choices (pattern,
+  guesses, rows ticked off) are one plain value for the shared Undo to wrap; the proposal lives in
+  the engine (four at once, made again from what was gathered for up to 5 minutes; what was gathered
+  let go when a scan ends or a name is put back, the reviews once a renaming ends) and is asked
+  afresh on every change; it says every row's key and the pictures of each pair, so the primary
+  action's count is exact, and Rename waits for the rows of the review it renames. Renaming is the
+  first checked change (`mado/changes.py`, which deleting pictures and shrinking the library are to
+  use): one at a time on a thread, a unit at a time, progress and the picture it's on, Stop after
+  it, cut short by Mado closing. Each unit, under History's MOVES and the library's new CHANGING:
+  checked (its record where the review showed it, its file there as it was, its drive connected, not
+  in the queue, not open in another app, every new name free; a drive found away or a folder Windows
+  won't let Mado change leaving the rest there at once), its History lines written saying its files
+  are `moving`, its files renamed as one (`mado/moves.py`, all or none), then its records following
+  in one transaction: the picture's row (same number, so favourites, search's words and vectors,
+  prints, choices and "not the same" stay its own; duplicates regroup once the renaming ends), the
+  History lines naming the file (a made picture still taken away, an original's family still found,
+  a picture kept from its duplicates still named), what a watch folder took of it (never taken again
+  as newly arrived) and the owner's own wallpaper. The caches keyed by a picture's path (edits'
+  masks, depth, restoring's mask) are made again when needed; a picture the queue waits to make is
+  never renamed. The scan holds CHANGING while it lists a folder and records what's there, and its
+  read stage looks each picture's path up as it comes to it, so a scan never sees a renamed file
+  before its record follows. A stop between a file's move and its record is settled by what's on the
+  disk as the engine starts and before each scan (`history.settle`): a unit whose picture went
+  finished (its sidecars following where free), one whose picture didn't forgotten (a sidecar that
+  went coming back), a put back likewise, one on a drive away waiting for it. Migration 16:
+  `changes` (kinds rename, delete and shrink), History made again with 'renamed', `change_id`,
+  `sidecars`, `moving` and `picture_id`, and indexes on History's paths and `watched.path` so a
+  renamed file's lines are found at once. History shows a renaming as one line with Put back for all
+  and each picture's own; putting a name back checks first (the picture where its line says, renamed
+  again since put back first, the same picture by its record's number, History's new `picture_id`,
+  found before the rename, not in the queue, every old name free, its sidecars' too) and never
+  writes over a file that took a name since; a gone record keeping an old name is forgotten as it
+  goes back, one set aside to come back keeps the line. A watch folder never renames what arrives
+  and renaming isn't a recipe's step: arrivals come mid-copy from apps that may track them by name,
+  and a standing choice to rename unseen pictures is what the ground rule says no to. The export has
+  `changes.json` and History's new columns. An agent's review found, and Claude mended, each with
+  its test first: a name kept by a gone or set-aside picture's record proposed and the rename then
+  stopped by the unique path (now taken, said if it was taken since, and settled per line so the
+  engine always starts); a RAW renamed apart from its JPEG when one wasn't read; putting a name back
+  onto a picture in the queue or onto another file that took the new name; a review gathered before
+  a scan or a put back; the primary action's count for ticked rows of the review before; a follow
+  that failed said as not renamed; a stopped pair settled apart; and "Renamed 1 pictures". A second,
+  fresh review found more, mended the same way: a name not put back to a picture set aside and put
+  back since, or whose folder left the library and came back (now the file itself is known by its
+  size and time, kept on the line); a RAW and its JPEG put back apart (now together, as one line in
+  History, all or none); a RAW's XMP left behind where Mado kept a gone JPEG's record (sidecars now
+  go by the files there); a review made while a scan ended let go before its rows came; why pictures
+  kept their names lost once the review closed (now kept with the change, `changes.left`, and said
+  under its line in History); a big renaming's pictures all drawn at once in History (now 30 at a
+  time, each thumbnail as it nears); a scan recording the files of a rename not yet settled as new
+  pictures (now left to `settle`); putting files back stopping at the first that wouldn't go; asking
+  again while a renaming ran wiping its notes on drives away; one failed start step hiding the
+  other; any pair called "a RAW and its JPEG"; the JPEG of an unread RAW counted as unread (now
+  "waits for the picture it shares its name with"); the whole library's or a folder's renaming
+  offered while a search narrowed it; "· 50 beside them"; and the progress read aloud every half
+  second. Left as it is: putting back a whole renaming, and History's page, work in one request
+  (about 6 s for 1,000 pictures). Measured on the owner's PC with made-up pictures and 20,000 other
+  History lines: a review of 10,501 pictures in 2.2 s (another pattern 1.1 s), renaming 1,052 with
+  their XMPs in 6.3 s (6 ms a picture, the records following 0.12 ms of it), the scan after 0.9 s,
+  putting them back 6.4 s.
 - The name (the owner, 2026-11-22: "Go with Mado"), the pick of six (Mado, Akari, Kagami, Iro,
   Sumi, Gaku): Kura the storehouse, Maku the curtain, Tansu the chest of drawers, Mado the window
   you see your pictures through. The only namesake found was an obscure "MadoPhoto" listing.
@@ -1282,7 +1379,10 @@ Everything decided so far. Don't ask again; change only with the owner.
    filled, colour, faded colours, at the top of the Fix tab; faces left as they are, as no face
    model may ship).
 5. Later: people (faces grouped, on the PC only), renaming by date taken, shrinking the library
-   (AVIF or JPEG XL, originals to quarantine), and captions.
+   (AVIF or JPEG XL, originals to quarantine), and captions. Built: renaming by date taken (a
+   folder, the pictures ticked or the whole library, reviewed first; renamed in the background
+   with the library following; History puts every name back), and with it the checked changes
+   that deleting pictures and shrinking the library are to use.
 
 The owner, 2026-11-22, going AFK: "you can develop, review & test mado ... release all when you
 want, it does not have to be a v1.0.0 release when you are done ... I saw you had some other 1.1

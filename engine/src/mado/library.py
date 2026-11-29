@@ -2,11 +2,13 @@
 
 A scan (mado/scan.py) fills this in: `find_pictures` walks a folder and records each picture with
 its size and time, then `save_facts` keeps what reading it found (mado/pictures.py). Pictures
-never change here: this only looks.
+never change here: this only looks. When Mado renames a picture itself (mado/renaming.py), its
+record follows it (`follow_file`) under `CHANGING`, which the walk holds a folder at a time.
 """
 
 import os
 import sqlite3
+import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -17,6 +19,13 @@ from mado.core.library import Covered, Holds, fits, inner_folder
 from mado.pictures import Facts
 
 _COMMIT_EVERY = 200  # pictures recorded between commits while walking a folder
+
+# Held while Mado renames a picture, from its file's move till its record follows it, and while
+# the scan looks through a folder and records what's there (or marks what isn't gone): so a scan
+# never finds a renamed file whose record hasn't followed it, which it would take for one picture
+# gone and another found, the picture losing all that's its own. Taken after History's MOVES,
+# never before it.
+CHANGING = threading.RLock()
 
 
 class FolderError(Exception):
@@ -135,55 +144,65 @@ def find_pictures(
     waiting = [folder.path]
     while waiting:
         current = waiting.pop()
-        try:
-            with os.scandir(current) as entries:
-                listed = sorted(entries, key=lambda entry: entry.name.casefold())
-        except OSError as error:
-            problems.append(f"Mado couldn't look in {current}: {error.strerror or error}.")
-            unopened.append(PureWindowsPath(current))
-            continue
-        inside = [
-            Path(entry.path) for entry in listed if _walks_into(entry) and not _is(entry, away)
-        ]
-        waiting.extend(reversed(inside))  # so folders come off the stack in name order too
-        for entry in listed:
-            kind = kind_of(entry.name)
-            if kind is None or not entry.is_file(follow_symlinks=False):
-                continue
-            if stop():
-                conn.commit()
-                return None
-            path = Path(entry.path)
-            on_file(path)
-            stat = entry.stat(follow_symlinks=False)
-            place = inner_folder(root, PureWindowsPath(path))
+        with CHANGING:  # what's listed is what's recorded: no rename comes between
             try:
-                outcome, picture_id = record(
-                    conn, folder.id, path, place, kind, stat.st_size, stat.st_mtime_ns, stamp
-                )
-            except sqlite3.IntegrityError:  # the folder left the library during the walk
-                conn.rollback()
-                return None
-            pictures += 1
-            added += outcome == "added"
-            if outcome == "changed":
-                changed.append(picture_id)
-            if pictures % _COMMIT_EVERY == 0:
-                conn.commit()
-        conn.commit()  # after each folder, so the database is never held up for long
-    unseen = conn.execute(
-        "SELECT id, path FROM pictures WHERE folder_id = ? AND gone_at IS NULL AND seen_at <> ?",
-        (folder.id, stamp),
-    ).fetchall()
-    gone = [
-        row["id"]
-        for row in unseen
-        if not any(PureWindowsPath(row["path"]).is_relative_to(away) for away in unopened)
-        and not Path(row["path"]).exists()  # recorded meanwhile (opened, say): not seen, there
-    ]
-    with conn:
-        conn.executemany("UPDATE pictures SET gone_at = ? WHERE id = ?", [(stamp, i) for i in gone])
-        conn.execute("UPDATE folders SET walked_at = ? WHERE id = ?", (stamp, folder.id))
+                with os.scandir(current) as entries:
+                    listed = sorted(entries, key=lambda entry: entry.name.casefold())
+            except OSError as error:
+                problems.append(f"Mado couldn't look in {current}: {error.strerror or error}.")
+                unopened.append(PureWindowsPath(current))
+                continue
+            inside = [
+                Path(entry.path) for entry in listed if _walks_into(entry) and not _is(entry, away)
+            ]
+            waiting.extend(reversed(inside))  # so folders come off the stack in name order too
+            moving = _moving(conn)
+            for entry in listed:
+                kind = kind_of(entry.name)
+                if kind is None or not entry.is_file(follow_symlinks=False):
+                    continue
+                if entry.path.casefold() in moving:  # a rename to settle first: never a new one
+                    continue
+                if stop():
+                    conn.commit()
+                    return None
+                path = Path(entry.path)
+                on_file(path)
+                stat = entry.stat(follow_symlinks=False)
+                place = inner_folder(root, PureWindowsPath(path))
+                try:
+                    outcome, picture_id = record(
+                        conn, folder.id, path, place, kind, stat.st_size, stat.st_mtime_ns, stamp
+                    )
+                except sqlite3.IntegrityError:  # the folder left the library during the walk
+                    conn.rollback()
+                    return None
+                pictures += 1
+                added += outcome == "added"
+                if outcome == "changed":
+                    changed.append(picture_id)
+                if pictures % _COMMIT_EVERY == 0:
+                    conn.commit()
+            conn.commit()  # after each folder, so the database is never held up for long
+    with CHANGING:  # a picture renamed meanwhile is where its record says, not gone
+        unseen = conn.execute(
+            """SELECT id, path FROM pictures
+               WHERE folder_id = ? AND gone_at IS NULL AND seen_at <> ?""",
+            (folder.id, stamp),
+        ).fetchall()
+        moving = _moving(conn)
+        gone = [
+            row["id"]
+            for row in unseen
+            if not any(PureWindowsPath(row["path"]).is_relative_to(away) for away in unopened)
+            and not Path(row["path"]).exists()  # recorded meanwhile (opened, say): not seen, there
+            and str(row["path"]).casefold() not in moving  # renamed, its record still to follow
+        ]
+        with conn:
+            conn.executemany(
+                "UPDATE pictures SET gone_at = ? WHERE id = ?", [(stamp, i) for i in gone]
+            )
+            conn.execute("UPDATE folders SET walked_at = ? WHERE id = ?", (stamp, folder.id))
     return Found(pictures, added, tuple(changed), len(gone), tuple(problems))
 
 
@@ -309,6 +328,39 @@ def save_problem(conn: sqlite3.Connection, picture_id: int, problem: str, *, now
         )
 
 
+def _moving(conn: sqlite3.Connection) -> set[str]:
+    """The paths of files History says are moving (renamed, or a name put back, its records not
+    yet following): a walk leaves them to be settled, so a picture never goes from its record."""
+    rows = conn.execute(
+        "SELECT original, result FROM history WHERE moving IS NOT NULL AND kind = 'renamed'"
+    ).fetchall()
+    return {str(path).casefold() for row in rows for path in row if path}
+
+
+def follow_file(conn: sqlite3.Connection, old: Path, new: Path) -> None:
+    """Mado's records of a file it renamed follow it to its new name, within the caller's
+    transaction (under CHANGING): its picture, by its number, so all that's its own stays its own;
+    what a watch folder took of it, so it isn't taken again as newly arrived; and the owner's own
+    wallpaper, should that be it. History's lines follow by mado/history.py."""
+    conn.execute(
+        "UPDATE pictures SET path = ?, name = ? WHERE path = ?", (str(new), new.name, str(old))
+    )
+    # What a watch folder took of a file once at the new name is of no file now: it gives way.
+    conn.execute("UPDATE OR REPLACE watched SET path = ? WHERE path = ?", (str(new), str(old)))
+    conn.execute(
+        "UPDATE desktop_yours SET path = ? WHERE path = ? COLLATE NOCASE", (str(new), str(old))
+    )
+
+
+def holder(conn: sqlite3.Connection, path: Path, but: int | None = None) -> sqlite3.Row | None:
+    """Mado's record of another picture than `but` at `path`, should one hold it: its number and
+    whether it's gone (a picture set aside or deleted keeps its record, and its path, till then)."""
+    row: sqlite3.Row | None = conn.execute(
+        "SELECT id, gone_at FROM pictures WHERE path = ? AND id IS NOT ?", (str(path), but)
+    ).fetchone()
+    return row
+
+
 def file_time(modified: int) -> str:
     """A file's time (nanoseconds since 1970) in local time, to the second, as
     "2026-11-12T18:42:07"."""
@@ -348,7 +400,22 @@ def record(
     Returns "added", "changed" or "same", and its number. A picture found gone before and here
     again counts as found now (`found_at`): it's new to the library once more; so does one that
     was outside the library till its folder was added, keeping its number, so its jobs stay its
-    own. A camera RAW is read as any picture is, by Mado's RAW reader."""
+    own. A camera RAW is read as any picture is, by Mado's RAW reader. Under CHANGING, so a
+    picture Mado renames meanwhile is never recorded again by its old name."""
+    with CHANGING:
+        return _record(conn, folder_id, path, place, kind, size, modified, stamp)
+
+
+def _record(
+    conn: sqlite3.Connection,
+    folder_id: int | None,
+    path: Path,
+    place: str,
+    kind: Kind,
+    size: int,
+    modified: int,
+    stamp: str,
+) -> tuple[str, int]:
     raw = kind == "raw"
     format_ = path.suffix[1:].upper() if raw else None
     read = None

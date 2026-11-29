@@ -20,7 +20,9 @@ putting back; it takes what's dropped or pasted through `components/shell/claim.
 (the heart, `components/heart.tsx`, on a picture's page and its tile; the Library's Favourites),
 the review of duplicates and bursts
 (`features/duplicates/`: the groups, keeping another or more than one, Not the same, setting the
-rest aside, a picture big beside the one kept), the Library (the folders as a tree, the pictures by
+rest aside, a picture big beside the one kept), renaming by date taken (`features/rename/`: the review of new names a folder at a
+time, opened from a folder's menu, the ticked bar or All pictures' menu, its choices one plain
+value a shared Undo can wrap; the renaming going on, Stop, what kept its name and why), the Library (the folders as a tree, the pictures by
 the day they were taken, ticks, and Many at once from the ticks, a folder's menu or a search; a
 search's results in groups, by the words in the pictures, what they show and their names, with
 what search is doing above them, and More like this: `features/library/search-results.tsx`), Many
@@ -47,7 +49,9 @@ and the 3D photo, made, played on the stage and saved); one Save for all five (a
 own), which with nothing chosen saves the picture as it is, always as a new picture (the plan's
 `asIs`: a tab's own plan state ignores it), the save dialog keeping an HDR photo's gain map ("Its
 HDR (the gain map)", greyed with why where the format or the recipe can't keep it), and the job
-making it; an HDR photo's "HDR" tag on its tile and in its page's facts, as "RAW" is), History (a week at a time, a batch or a review as one line with
+making it; an HDR photo's "HDR" tag on its tile and in its page's facts, as "RAW" is), History
+(a week at a time, a batch, a review or a renaming as one line (a renaming's pictures 30 at a
+time, a RAW and its JPEG one line, what it left and why) with
 Take them away or Put them back, take away and put back, replace again), Settings (General with
 Saving and Search, Your data with Set aside, Updates, About with This PC and the downloads), the
 update card, the notes at the window's foot (a picture open in another app among them,

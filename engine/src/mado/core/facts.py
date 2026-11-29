@@ -1,10 +1,12 @@
 """What a picture's EXIF says about it, in Mado's words: when it was taken, which camera took it,
 which way up it goes and whether it carries a location. mado/pictures.py reads the EXIF."""
 
+import re
 from collections.abc import Mapping
 from datetime import datetime
 
 _FIRST_YEAR = 1826  # the oldest surviving photograph: anything before is a clock never set
+_FURTHEST = 14 * 60  # minutes: no clock on Earth is further from UTC
 _SIDEWAYS = frozenset({5, 6, 7, 8})  # orientations that turn a picture a quarter round
 _GPS_LATITUDE, _GPS_LONGITUDE = 2, 4
 
@@ -24,6 +26,26 @@ def taken(written: str | None) -> datetime | None:
     except ValueError:
         return None
     return moment if moment.year >= _FIRST_YEAR else None
+
+
+def subseconds(written: str | None) -> str | None:
+    """The sub-seconds of when a picture was taken (EXIF's SubSecTimeOriginal: "07", "123"), its
+    digits as written; None when it has none."""
+    text = (written or "").strip("\x00 ")
+    return text if re.fullmatch(r"[0-9]{1,9}", text) else None
+
+
+def offset(written: str | None) -> int | None:
+    """How far the camera's clock was from UTC (EXIF's OffsetTimeOriginal: "+02:00", "-05:30"),
+    in minutes; None when it doesn't say, or it isn't an offset."""
+    text = (written or "").strip("\x00 ")
+    found = re.fullmatch(r"([+-])([0-9]{2}):([0-9]{2})", text)
+    if found is None:
+        return None
+    minutes = int(found[2]) * 60 + int(found[3])
+    if int(found[3]) > 59 or minutes > _FURTHEST:
+        return None
+    return -minutes if found[1] == "-" else minutes
 
 
 def camera(make: str | None, model: str | None) -> str | None:

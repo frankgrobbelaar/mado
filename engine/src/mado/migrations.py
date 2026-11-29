@@ -432,4 +432,74 @@ MIGRATIONS: Final[tuple[str, ...]] = (
     """
     ALTER TABLE pictures ADD COLUMN hdr INTEGER CHECK (hdr IN (0, 1, 2));
     """,
+    # 16. Renaming by date taken, the first of the checked changes (deleting pictures and
+    # shrinking the library are to follow): a change the owner approved, made a picture at a time
+    # (`changes`), each picture's line of History under it. History learns 'renamed' (a picture
+    # given a new name, with the files beside it that went with it), the change a line is part
+    # of, and `moving`: its files are moving now, so a stop between a file's move and its record
+    # is settled by what's on the disk as the engine next starts. SQLite can't change a CHECK, so
+    # History's table is made again; the lines naming a file are found by it at once, as a
+    # renamed picture's lines follow it, as are what the watch folders took.
+    """
+    CREATE TABLE changes (
+        id          INTEGER PRIMARY KEY,
+        kind        TEXT NOT NULL CHECK (kind IN ('rename', 'delete', 'shrink')),
+        at          TEXT NOT NULL,     -- when the owner approved it
+        how         TEXT,              -- JSON: what they chose ('rename': the pattern, guesses)
+        asked       INTEGER NOT NULL,  -- pictures it was to change
+        state       TEXT NOT NULL CHECK (state IN ('running', 'done', 'stopped', 'cut')),
+        finished_at TEXT,              -- 'stopped' by the owner, 'cut' short by Mado closing
+        left        TEXT               -- JSON: [name, why] of each picture it left as it was
+    ) STRICT;
+
+    CREATE TABLE history_16 (
+        id          INTEGER PRIMARY KEY,
+        at          TEXT NOT NULL,
+        kind        TEXT NOT NULL
+                    CHECK (kind IN ('made', 'replaced', 'emptied', 'aside', 'renamed')),
+        job_id      INTEGER REFERENCES jobs (id) ON DELETE SET NULL,
+        name        TEXT NOT NULL,     -- 'renamed': its name before
+        made_for    TEXT,
+        original    TEXT,              -- 'renamed': where it was, by its name before
+        result      TEXT,              -- 'renamed': where it went, by its new name
+        aside       TEXT,
+        aside_at    TEXT,
+        cleared_at  TEXT,
+        cleared_by  TEXT CHECK (cleared_by IN ('days', 'owner')),
+        undone_at   TEXT,              -- 'renamed': its name put back
+        bytes       INTEGER,
+        look        TEXT,
+        kept        TEXT,
+        review_id   INTEGER REFERENCES reviews (id) ON DELETE SET NULL,
+        edit        TEXT,
+        fix         TEXT,
+        depth       TEXT,
+        restore     TEXT,
+        change_id   INTEGER REFERENCES changes (id) ON DELETE SET NULL,
+        sidecars    TEXT,              -- 'renamed': JSON, the files beside it renamed with it
+        moving      TEXT CHECK (moving IN ('forth', 'back')),  -- its files moving, put back or not
+        picture_id  INTEGER,           -- 'renamed': the picture, by its number (no reference: the
+                                       -- line outlives its record)
+        size        INTEGER,           -- 'renamed': its file's size and last-written time (ns)
+        modified    INTEGER            -- as it was renamed: its name goes back only to that file
+    ) STRICT;
+    INSERT INTO history_16 (id, at, kind, job_id, name, made_for, original, result, aside,
+                            aside_at, cleared_at, cleared_by, undone_at, bytes, look, kept,
+                            review_id, edit, fix, depth, restore)
+        SELECT id, at, kind, job_id, name, made_for, original, result, aside, aside_at,
+               cleared_at, cleared_by, undone_at, bytes, look, kept, review_id, edit, fix, depth,
+               restore
+        FROM history;
+    DROP TABLE history;
+    ALTER TABLE history_16 RENAME TO history;
+    CREATE INDEX history_by_time ON history (at, id);
+    CREATE INDEX history_by_review ON history (review_id) WHERE review_id IS NOT NULL;
+    CREATE INDEX history_by_change ON history (change_id) WHERE change_id IS NOT NULL;
+    CREATE INDEX history_moving ON history (moving) WHERE moving IS NOT NULL;
+    CREATE INDEX history_by_original ON history (original COLLATE NOCASE)
+        WHERE original IS NOT NULL;
+    CREATE INDEX history_by_result ON history (result COLLATE NOCASE) WHERE result IS NOT NULL;
+    CREATE INDEX history_by_kept ON history (kept COLLATE NOCASE) WHERE kept IS NOT NULL;
+    CREATE INDEX watched_by_path ON watched (path);
+    """,
 )

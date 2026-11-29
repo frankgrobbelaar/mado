@@ -20,6 +20,7 @@ from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
 
 from mado.core import facts, heif, raw
 from mado.core.files import Kind
+from mado.core.renaming import Moment
 from mado.libraw import (
     LibRaw,
     NeedsReaderError,
@@ -44,6 +45,7 @@ _LAYOUT_LIMIT = 16 << 20  # a HEIF layout (its meta box) bigger than this isn't 
 _EXIF_LIMIT = 4 << 20
 _ORIENTATION, _EXIF_IFD, _GPS_IFD = 0x0112, 0x8769, 0x8825
 _MAKE, _MODEL, _TAKEN = 0x010F, 0x0110, 0x9003
+_SUBSEC, _OFFSET = 0x9291, 0x9011  # SubSecTimeOriginal, OffsetTimeOriginal
 _EXPOSURE, _F_NUMBER, _ISO, _FOCAL, _LENS = 0x829A, 0x829D, 0x8827, 0x920A, 0xA434
 _NAMES = {"MPO": "JPEG", "WEBP": "WebP", "DIB": "BMP"}  # Pillow's names, as people know them
 _TURNS = {
@@ -278,6 +280,26 @@ def _heif_layout(path: Path) -> tuple[heif.Layout, Image.Exif]:
         except OSError, SyntaxError, ValueError:
             found = Image.Exif()  # damaged Exif: the picture is still the picture
     return layout, found
+
+
+def read_moment(path: Path, kind: Kind) -> Moment:
+    """What a picture's EXIF says of when it was taken besides the second: its sub-seconds and
+    its clock's offset from UTC, as the camera wrote them, which put shots of one second in the
+    order taken. Nothing when it doesn't say, can't be read, or is a camera RAW (whose reader says
+    neither)."""
+    if kind == "raw":
+        return Moment()
+    try:
+        if kind == "heif":
+            inner = _heif_layout(path)[1].get_ifd(_EXIF_IFD)
+        else:
+            with Image.open(path) as image:
+                inner = _exif_of(image).get_ifd(_EXIF_IFD)  # read in while the file is open
+    except Exception:  # gone, in use, not a picture, damaged EXIF: nothing to order it by
+        return Moment()
+    return Moment(
+        facts.subseconds(_text(inner.get(_SUBSEC))), facts.offset(_text(inner.get(_OFFSET)))
+    )
 
 
 def read_exif(path: Path, kind: Kind, reader: Reader | None = None) -> Image.Exif | None:

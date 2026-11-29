@@ -309,3 +309,96 @@ def test_records_from_mado_0_6_keep_every_picture_and_learn_favourites_and_the_w
         conn.execute("DELETE FROM folders")  # a picture forgotten takes its heart with it
         assert conn.execute("SELECT COUNT(*) FROM favourites").fetchone()[0] == 0
         assert conn.execute("SELECT COUNT(*) FROM studio_pictures").fetchone()[0] == 0
+
+
+def test_records_from_mado_0_14_keep_every_line_of_history_and_learn_renaming(tmp_path: Path):
+    pier, aside = r"D:\Pier.jpg", r"D:\Mado quarantine\2026-11-22\Pier.jpg"
+    columns = (
+        "at", "kind", "job_id", "name", "made_for", "original", "result", "aside", "aside_at",
+        "cleared_at", "cleared_by", "undone_at", "bytes", "look", "kept", "review_id", "edit",
+        "fix", "depth", "restore",
+    )  # fmt: skip
+    lines = [
+        (
+            "2026-11-22T14:02:00+02:00", "replaced", 1, "Pier.jpg", "TV 8K", pier, pier, aside,
+            "2026-11-22T14:02:00+02:00", None, None, None, None, "Warm film at 60%", None, None,
+            "erased a part", "took out noise", "portrait blur at f/2.8", "coloured it",
+        ),
+        (
+            "2026-11-22T15:00:00+02:00", "aside", None, "Pier (2).jpg", None, r"D:\Pier (2).jpg",
+            None, r"D:\Mado quarantine\2026-11-22\Pier (2).jpg", "2026-11-22T15:00:00+02:00",
+            None, None, None, 1400, None, pier, 1, None, None, None, None,
+        ),
+        (
+            "2026-11-22T16:00:00+02:00", "emptied", None, "D:", None, None, None, None, None,
+            None, None, None, 1400, None, None, None, None, None, None, None,
+        ),
+    ]  # fmt: skip
+    with closing(db.connect(tmp_path / "mado.db")) as conn:
+        for number, sql in enumerate(MIGRATIONS[:15], start=1):
+            conn.executescript(f"BEGIN;\n{sql}\nPRAGMA user_version = {number};\nCOMMIT;")
+        conn.execute(
+            """INSERT INTO jobs (kind, source, recipe, state, queued_at)
+               VALUES ('make', ?, '{}', 'done', '2026-11-22T14:02:00+02:00')""",
+            (pier,),
+        )
+        conn.execute("INSERT INTO reviews (at, duplicates, bursts) VALUES ('x', 1, 0)")
+        marks = ", ".join("?" for _ in columns)
+        conn.executemany(
+            f"INSERT INTO history ({', '.join(columns)}) VALUES ({marks})",  # noqa: S608 - fixed
+            lines,
+        )
+        conn.commit()
+
+        assert db.migrate(conn) == len(MIGRATIONS)
+
+        kept = conn.execute("SELECT * FROM history ORDER BY id").fetchall()
+        assert [tuple(row[column] for column in columns) for row in kept] == lines
+        assert all(
+            tuple(row[each] for each in ("change_id", "sidecars", "moving", "picture_id", "size"))
+            == (None,) * 5
+            for row in kept
+        )
+        conn.execute(
+            """INSERT INTO changes (kind, at, how, asked, state, left)
+               VALUES ('rename', 'x', '{"pattern": "date"}', 2, 'running', '[]')"""
+        )
+        conn.execute(
+            """INSERT INTO history (at, kind, name, original, result, change_id, sidecars, moving,
+                                    picture_id, size, modified)
+               VALUES ('x', 'renamed', 'IMG_4821.JPG', ?, ?, 1, '[]', 'forth', 7, 10, 1)""",
+            (r"D:\IMG_4821.JPG", r"D:\2026-11-14 18.42.07.jpg"),
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("INSERT INTO history (at, kind, name) VALUES ('x', 'deleted', 'x')")
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO history (at, kind, name, moving) VALUES ('x', 'made', 'x', 'x')"
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO changes (kind, at, asked, state) VALUES ('rename', 'x', 1, 'paused')"
+            )
+        conn.execute("DELETE FROM changes")  # its lines stay: History forgets them, not pictures
+        assert (
+            conn.execute("SELECT change_id FROM history WHERE kind = 'renamed'").fetchone()[0]
+            is None
+        )
+        names = {row["name"] for row in conn.execute("SELECT name FROM sqlite_master")}
+        assert {
+            "history_by_time",
+            "history_by_review",
+            "history_by_change",
+            "history_moving",
+            "history_by_original",
+            "history_by_result",
+            "history_by_kept",
+            "watched_by_path",
+        } <= names
+        plan = " ".join(
+            str(row[3])
+            for row in conn.execute(
+                "EXPLAIN QUERY PLAN SELECT id FROM history WHERE result = ? COLLATE NOCASE", ("x",)
+            )
+        )
+        assert "history_by_result" in plan  # a rename finds the lines naming its file at once

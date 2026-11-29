@@ -1841,9 +1841,10 @@ export interface HistoryEntry {
   id: number;
   /** Local time, with its offset. */
   at: string;
-  /** "aside": set aside from a group of duplicates or a burst. */
-  kind: "made" | "replaced" | "emptied" | "aside";
-  /** The original's file name; the drive, for a quarantine emptied; a picture set aside's own. */
+  /** "aside": set aside from a group of duplicates or a burst; "renamed": by date taken. */
+  kind: "made" | "replaced" | "emptied" | "aside" | "renamed";
+  /** The original's file name; the drive, for a quarantine emptied; a picture set aside's own;
+   * a picture renamed, its name before. */
   name: string;
   /** What its size made it for: "TV 8K". */
   madeFor: string | null;
@@ -1878,6 +1879,30 @@ export interface HistoryEntry {
   keptName: string | null;
   /** A picture set aside: the review it was set aside in, which History shows as one line. */
   review: number | null;
+  /** A picture renamed: the change it was part of, which History shows as one line. */
+  change: number | null;
+  /** A picture renamed: the files beside it renamed with it, by their names before. */
+  sidecars: string[];
+}
+
+/** A change the owner approved (renaming by date taken) as History's one line for it. */
+export interface ChangeLine {
+  id: number;
+  kind: ChangeKind;
+  at: string;
+  /** "stopped" by the owner; "cut" short by Mado closing. */
+  state: ChangeState;
+  /** Pictures it was to change, and those it changed. */
+  asked: number;
+  pictures: number;
+  /** Put back since. */
+  back: number;
+  /** The folders they're in. */
+  folders: number;
+  canUndo: boolean;
+  picture: PictureRef | null;
+  /** Pictures it left as they were, each with a sentence saying why. */
+  left: { name: string; why: string }[];
 }
 
 /** A review of duplicates and bursts as History's one line for it. */
@@ -1911,6 +1936,8 @@ export interface HistoryPage {
   batches: BatchLine[];
   /** The reviews its lines were set aside in. */
   reviews: ReviewLine[];
+  /** The changes its lines were part of. */
+  changes: ChangeLine[];
 }
 
 /** History, a week of days at a time: `fetchNextPage()` brings the week before. */
@@ -1932,7 +1959,7 @@ export function useHistory(query: string) {
 
 /** Undoes a line: `undo.mutate({ path: "/history/3/undo" })` (or `/redo`). */
 export const useHistoryAction = () =>
-  useEngineAction<HistoryEntry>([...JOBS, "/duplicates", "/space"]);
+  useEngineAction<HistoryEntry>([...JOBS, "/duplicates", "/space", "/pictures", "/folders"]);
 /** Clears History: `clear.mutate({ path: "/history/clear", body: { keep } })`. */
 export const useClearHistory = () => useEngineAction<{ cleared: number }>(["/history"]);
 
@@ -2601,6 +2628,177 @@ export const useSetAside = () => useEngineAction<AsideDone>(DUPLICATES);
 /** Puts back all a review set aside: `undo.mutate({ path: "/history/reviews/3/undo" })`. */
 export const useReviewUndo = () =>
   useEngineAction<{ done: number; problems: string[] }>(DUPLICATES);
+
+/** The checked changes the owner approves: renaming by date taken. */
+export type ChangeKind = "rename" | "delete" | "shrink";
+/** "stopped" by the owner; "cut" short by Mado closing. */
+export type ChangeState = "running" | "done" | "stopped" | "cut";
+
+/** A change as it goes, or went. */
+export interface Change {
+  id: number;
+  kind: ChangeKind;
+  state: ChangeState;
+  /** Pictures it was to change, and those changed so far. */
+  asked: number;
+  done: number;
+  /** Left as they were, each with a sentence saying why (while the engine that made it runs). */
+  left: { name: string; why: string }[];
+  /** The picture it's on. */
+  current: string | null;
+  at: string;
+  finishedAt: string | null;
+}
+
+/** How renaming names a picture: "2026-11-14 18.42.07", with the old name kept after it, or
+ * compact ("20261114_184207"). */
+export type RenamePattern = "date" | "date-name" | "compact";
+
+/** The pictures a review of new names is for: the whole library, a folder with the folders in
+ * it, or those ticked in the Library. */
+export type RenamePick =
+  | { how: "library" }
+  | { how: "folder"; folder: number; dir: string }
+  | { how: "ticked"; ids: number[] };
+
+/** Why a picture keeps its name in a review. */
+export type RenameLeftWhy =
+  | "undated"
+  | "unread"
+  | "broken"
+  | "queued"
+  | "paired"
+  | "away"
+  | "outside"
+  | "long"
+  | "unlisted";
+
+/** New names proposed for the review: nothing is renamed till the owner says. */
+export interface RenameProposal {
+  id: string;
+  pattern: RenamePattern;
+  /** Pictures without a date taken named by their files' times. */
+  guesses: boolean;
+  /** Pictures renaming renames (the files beside them apart), rows, those files, folders. */
+  pictures: number;
+  rows: number;
+  sidecars: number;
+  folders: number;
+  /** Pictures named so already, left as they are. */
+  named: number;
+  /** Pictures named by their files' times, a guess. */
+  guessed: number;
+  /** Pictures left as they are, by why, with the first few names. */
+  left: { why: RenameLeftWhy; count: number; names: string[] }[];
+  /** What each pattern names the first picture. */
+  examples: Record<RenamePattern, string>;
+  /** Every row's key, in the review's order: ticks are counted by them. */
+  keys: number[];
+  /** The pictures of each row with more than one (a camera's RAW and its JPEG), by its key. */
+  sizes: Record<string, number>;
+  /** A change Mado is making now: renaming waits for it. */
+  running: Change | null;
+}
+
+export interface RenameFile {
+  /** The picture; null for a file beside it. */
+  id: number | null;
+  old: string;
+  new: string;
+  raw: boolean;
+}
+
+/** A row of the review: a picture, or a camera's RAW and its JPEG, with the files beside them. */
+export interface RenameRow {
+  /** Its first picture's number: a tick leaves the row out by this. */
+  key: number;
+  folder: string;
+  pictures: RenameFile[];
+  sidecars: RenameFile[];
+  /** The moment its name comes from: "2026-11-14T18:42:07". */
+  takenAt: string;
+  /** Its file's time, as it has no date taken. */
+  guess: boolean;
+  /** When its second is shared: its sub-seconds and its clock's offset, as the camera wrote them. */
+  subsec: string | null;
+  offset: string | null;
+  /** The rows of its folder taken in its second. */
+  second: number;
+  /** The cameras of its second, when there's more than one. */
+  cameras: string[];
+  /** A file in its folder with its name, so it's numbered. */
+  held: string | null;
+  picture: PictureRef;
+}
+
+export interface RenamePage {
+  rows: RenameRow[];
+  /** Where the next page starts; null on the last. */
+  next: number | null;
+}
+
+const RENAMING = ["/renames", "/changes", "/history", "/pictures", "/folders", "/duplicates"];
+
+/** New names for the pictures picked, by a pattern (null: nothing to ask yet). Asked afresh each
+ * time, never from what was asked before: the engine keeps a review only a while (a few at once,
+ * let go once a renaming ends). The last answer stays while the next is asked. */
+export function useRenameProposal(
+  ask: { pick: RenamePick; pattern: RenamePattern; guesses: boolean } | null,
+) {
+  const engine = useEngine();
+  const sent = JSON.stringify(ask);
+  return useQuery({
+    queryKey: [...engineKey(engine, "/renames"), sent],
+    queryFn: () => {
+      if (engine.state !== "ready") throw new EngineError("The engine isn't ready yet.");
+      return callEngine<RenameProposal>(engine, "/renames", {
+        method: "POST",
+        body: sent,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+    enabled: engine.state === "ready" && ask !== null,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: false,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** A review's rows, a page at a time: `fetchNextPage()` brings the next. */
+export function useRenameRows(id: string | null) {
+  const engine = useEngine();
+  const path = `/renames/${id ?? ""}`;
+  return useInfiniteQuery({
+    queryKey: engineKey(engine, path),
+    queryFn: ({ pageParam }) => {
+      if (engine.state !== "ready") throw new EngineError("The engine isn't ready yet.");
+      return callEngine<RenamePage>(engine, `${path}?offset=${pageParam}`);
+    },
+    initialPageParam: 0,
+    getNextPageParam: (last) => last.next,
+    enabled: engine.state === "ready" && id !== null,
+    retry: false, // a review let go says so at once
+    staleTime: Number.POSITIVE_INFINITY,
+    refetchOnWindowFocus: false,
+    placeholderData: keepPreviousData, // the last review's rows stay while the next one's come
+  });
+}
+
+/** Renames what a review proposed but the rows ticked off:
+ * `rename.mutate({ path: "/renames/ab12/rename", body: { leaveOut } })`. */
+export const useRename = () => useEngineAction<Change>([]);
+/** A change as it goes, asked again twice a second while it runs. */
+export const useChange = (id: number | null) =>
+  useEngineQuery<Change>(
+    `/changes/${id ?? ""}`,
+    (change) => (change?.state === "running" ? 500 : false),
+    id !== null,
+  );
+/** Stops a change after the picture it's on: `stop.mutate({ path: "/changes/3/stop" })`. */
+export const useStopChange = () => useEngineAction<Change>(["/changes"]);
+/** Puts back every picture of a change: `undo.mutate({ path: "/history/changes/3/undo" })`. */
+export const useChangeUndo = () => useEngineAction<{ done: number; problems: string[] }>(RENAMING);
 
 /** A picture that won't open. */
 export interface Unopened {

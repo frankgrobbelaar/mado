@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from mado import db
 from mado.config import DataPaths
+from mado.duplicates import Finder
 from tests.conftest import add
 from tests.dng_files import dng
 from tests.drawn import draw, exif, scene
@@ -68,6 +69,9 @@ def test_forgetting_a_folder_leaves_its_pictures_where_they_are(
 ):
     picture = draw(tmp_path / "Phone" / "IMG.jpg")
     folder = add(client, tmp_path / "Phone")
+    app: Any = client.app
+    finder: Finder = app.state.finder
+    finder.wait(30)  # it opens the thumbnail as the scan ends: Windows won't delete it meanwhile
 
     response = client.delete(f"/folders/{folder['id']}")
 

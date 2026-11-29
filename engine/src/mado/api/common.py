@@ -11,6 +11,7 @@ from pydantic.alias_generators import to_camel
 
 from mado import db
 from mado.ai import Ai
+from mado.changes import Changes
 from mado.config import DataPaths
 from mado.depth import Depths
 from mado.duplicates import Finder
@@ -20,6 +21,7 @@ from mado.making import Sight
 from mado.pc_check import PcCheck
 from mado.previews import Previews
 from mado.quarantine import Quarantine
+from mado.renaming import Renames
 from mado.samples import Samples
 from mado.scan import Scanner
 from mado.search import Search
@@ -117,6 +119,16 @@ def _search(request: Request) -> Search:
     return found
 
 
+def _changes(request: Request) -> Changes:
+    found: Changes = request.app.state.changes
+    return found
+
+
+def _renames(request: Request) -> Renames:
+    found: Renames = request.app.state.renames
+    return found
+
+
 # Use these as parameter types in routes, e.g. `def route(conn: Database) -> ...`.
 Paths = Annotated[DataPaths, Depends(_paths)]
 Database = Annotated[sqlite3.Connection, Depends(_database)]
@@ -134,3 +146,5 @@ Finding = Annotated[Finder, Depends(_finder)]  # duplicates and bursts, found in
 Editors = Annotated[Editor, Depends(_editor)]  # editing by clicking: parts picked, edits made
 Searching = Annotated[Search, Depends(_search)]  # the library read for search, and finding in it
 Depthing = Annotated[Depths, Depends(_depths)]  # each picture's depth, read once and kept
+Changing = Annotated[Changes, Depends(_changes)]  # checked changes the owner approved
+Renaming = Annotated[Renames, Depends(_renames)]  # renaming by date taken: proposals, renaming

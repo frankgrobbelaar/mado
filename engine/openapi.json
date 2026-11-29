@@ -4123,6 +4123,295 @@
         ]
       }
     },
+    "/renames": {
+      "post": {
+        "summary": "Propose",
+        "description": "New names for the pictures picked, from the moment each was taken, for the review: nothing\nis renamed till the owner says. A picture from outside the library is left out, as is one\nwithout a date taken (unless `guesses`), named so already, still to read, that won't open,\nwaiting in the queue, on a drive that isn't connected, or whose path would grow too long.",
+        "operationId": "propose_renames_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/renames/{proposal_id}": {
+      "get": {
+        "summary": "Page",
+        "description": "A page of a review's rows: folders by their paths, each folder's oldest first.",
+        "operationId": "page_renames__proposal_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Proposal Id"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenamePage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/renames/{proposal_id}/rename": {
+      "post": {
+        "summary": "Rename",
+        "description": "Renames what the review proposed but the rows ticked off, in the background, a picture at\na time, each checked first: `/changes/{id}` says how it goes. 409 while another change runs.",
+        "operationId": "rename_renames__proposal_id__rename_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/changes/running": {
+      "get": {
+        "summary": "Running",
+        "description": "The change running now, if one is.",
+        "operationId": "running_changes_running_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ChangeOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Running Changes Running Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/changes/{change_id}": {
+      "get": {
+        "summary": "Change",
+        "description": "How a change is going, or went.",
+        "operationId": "change_changes__change_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Change Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/changes/{change_id}/stop": {
+      "post": {
+        "summary": "Stop",
+        "description": "Stops a change after the picture it's on: what's done stays done, and History has it.",
+        "operationId": "stop_changes__change_id__stop_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Change Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/search": {
       "get": {
         "summary": "Search",
@@ -4905,6 +5194,51 @@
             "schema": {
               "type": "integer",
               "title": "Review Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchUndone"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/history/changes/{change_id}/undo": {
+      "post": {
+        "summary": "Undo Change",
+        "description": "Puts back every picture of a change, newest first: a renamed picture's name and the names\nof the files beside it, each checked first and never over a file that has taken one since.\nEach picture's own line says why one couldn't be.",
+        "operationId": "undo_change_history_changes__change_id__undo_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Change Id"
             }
           }
         ],
@@ -6532,6 +6866,171 @@
         ],
         "title": "CardOut"
       },
+      "ChangeLine": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "rename",
+              "delete",
+              "shrink"
+            ],
+            "title": "Kind"
+          },
+          "at": {
+            "type": "string",
+            "title": "At"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "done",
+              "stopped",
+              "cut"
+            ],
+            "title": "State"
+          },
+          "asked": {
+            "type": "integer",
+            "title": "Asked"
+          },
+          "pictures": {
+            "type": "integer",
+            "title": "Pictures"
+          },
+          "back": {
+            "type": "integer",
+            "title": "Back"
+          },
+          "folders": {
+            "type": "integer",
+            "title": "Folders"
+          },
+          "canUndo": {
+            "type": "boolean",
+            "title": "Canundo"
+          },
+          "picture": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PictureRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "left": {
+            "items": {
+              "$ref": "#/components/schemas/LeftOut"
+            },
+            "type": "array",
+            "title": "Left"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "at",
+          "state",
+          "asked",
+          "pictures",
+          "back",
+          "folders",
+          "canUndo",
+          "picture",
+          "left"
+        ],
+        "title": "ChangeLine",
+        "description": "A change the owner approved (renaming by date taken) as History's one line for it: what\nit changed, and what puts all of it back."
+      },
+      "ChangeOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "rename",
+              "delete",
+              "shrink"
+            ],
+            "title": "Kind"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "done",
+              "stopped",
+              "cut"
+            ],
+            "title": "State"
+          },
+          "asked": {
+            "type": "integer",
+            "title": "Asked"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done"
+          },
+          "left": {
+            "items": {
+              "$ref": "#/components/schemas/LeftOut"
+            },
+            "type": "array",
+            "title": "Left"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current"
+          },
+          "at": {
+            "type": "string",
+            "title": "At"
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finishedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "asked",
+          "done",
+          "left",
+          "current",
+          "at",
+          "finishedAt"
+        ],
+        "title": "ChangeOut"
+      },
       "Choice": {
         "type": "string",
         "enum": [
@@ -7662,7 +8161,8 @@
               "made",
               "replaced",
               "emptied",
-              "aside"
+              "aside",
+              "renamed"
             ],
             "title": "Kind"
           },
@@ -7889,6 +8389,24 @@
               }
             ],
             "title": "Review"
+          },
+          "change": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change"
+          },
+          "sidecars": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sidecars"
           }
         },
         "type": "object",
@@ -7917,7 +8435,9 @@
           "canRedo",
           "batch",
           "keptName",
-          "review"
+          "review",
+          "change",
+          "sidecars"
         ],
         "title": "EntryOut"
       },
@@ -8716,6 +9236,13 @@
             },
             "type": "array",
             "title": "Reviews"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeLine"
+            },
+            "type": "array",
+            "title": "Changes"
           }
         },
         "type": "object",
@@ -8723,7 +9250,8 @@
           "entries",
           "older",
           "batches",
-          "reviews"
+          "reviews",
+          "changes"
         ],
         "title": "HistoryOut"
       },
@@ -9145,6 +9673,44 @@
           "each",
           "across"
         ]
+      },
+      "LeftGroup": {
+        "properties": {
+          "why": {
+            "type": "string",
+            "enum": [
+              "undated",
+              "unread",
+              "broken",
+              "queued",
+              "paired",
+              "away",
+              "outside",
+              "long",
+              "unlisted"
+            ],
+            "title": "Why"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Names"
+          }
+        },
+        "type": "object",
+        "required": [
+          "why",
+          "count",
+          "names"
+        ],
+        "title": "LeftGroup",
+        "description": "Pictures the review leaves as they are, for one reason."
       },
       "LeftOut": {
         "properties": {
@@ -10496,6 +11062,14 @@
         ],
         "title": "PartPlan"
       },
+      "PatternIn": {
+        "type": "string",
+        "enum": [
+          "date",
+          "date-name",
+          "compact"
+        ]
+      },
       "Pc": {
         "properties": {
           "card": {
@@ -11767,6 +12341,122 @@
         ],
         "title": "PreviewIn"
       },
+      "ProposalOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "pattern": {
+            "$ref": "#/components/schemas/PatternIn"
+          },
+          "guesses": {
+            "type": "boolean",
+            "title": "Guesses"
+          },
+          "pictures": {
+            "type": "integer",
+            "title": "Pictures"
+          },
+          "rows": {
+            "type": "integer",
+            "title": "Rows"
+          },
+          "sidecars": {
+            "type": "integer",
+            "title": "Sidecars"
+          },
+          "folders": {
+            "type": "integer",
+            "title": "Folders"
+          },
+          "named": {
+            "type": "integer",
+            "title": "Named"
+          },
+          "guessed": {
+            "type": "integer",
+            "title": "Guessed"
+          },
+          "left": {
+            "items": {
+              "$ref": "#/components/schemas/LeftGroup"
+            },
+            "type": "array",
+            "title": "Left"
+          },
+          "examples": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Examples"
+          },
+          "keys": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Keys"
+          },
+          "sizes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Sizes"
+          },
+          "running": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "pattern",
+          "guesses",
+          "pictures",
+          "rows",
+          "sidecars",
+          "folders",
+          "named",
+          "guessed",
+          "left",
+          "examples",
+          "keys",
+          "sizes",
+          "running"
+        ],
+        "title": "ProposalOut"
+      },
+      "ProposeIn": {
+        "properties": {
+          "pick": {
+            "$ref": "#/components/schemas/RenamePickIn"
+          },
+          "pattern": {
+            "$ref": "#/components/schemas/PatternIn",
+            "default": "date"
+          },
+          "guesses": {
+            "type": "boolean",
+            "title": "Guesses",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "pick"
+        ],
+        "title": "ProposeIn"
+      },
       "PutBack": {
         "properties": {
           "at": {
@@ -12099,6 +12789,55 @@
         "title": "Region",
         "description": "A part of the picture made, in its pixels."
       },
+      "RenameAsk": {
+        "properties": {
+          "leaveOut": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 100000,
+            "title": "Leaveout"
+          }
+        },
+        "type": "object",
+        "title": "RenameAsk"
+      },
+      "RenameFile": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "old": {
+            "type": "string",
+            "title": "Old"
+          },
+          "new": {
+            "type": "string",
+            "title": "New"
+          },
+          "raw": {
+            "type": "boolean",
+            "title": "Raw"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "old",
+          "new",
+          "raw"
+        ],
+        "title": "RenameFile"
+      },
       "RenameIn": {
         "properties": {
           "name": {
@@ -12112,6 +12851,174 @@
           "name"
         ],
         "title": "RenameIn"
+      },
+      "RenamePage": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RenameRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "next"
+        ],
+        "title": "RenamePage"
+      },
+      "RenamePickIn": {
+        "properties": {
+          "how": {
+            "type": "string",
+            "enum": [
+              "library",
+              "folder",
+              "ticked"
+            ],
+            "title": "How"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "dir": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Dir",
+            "default": ""
+          },
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 100000,
+            "title": "Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "how"
+        ],
+        "title": "RenamePickIn"
+      },
+      "RenameRow": {
+        "properties": {
+          "key": {
+            "type": "integer",
+            "title": "Key"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder"
+          },
+          "pictures": {
+            "items": {
+              "$ref": "#/components/schemas/RenameFile"
+            },
+            "type": "array",
+            "title": "Pictures"
+          },
+          "sidecars": {
+            "items": {
+              "$ref": "#/components/schemas/RenameFile"
+            },
+            "type": "array",
+            "title": "Sidecars"
+          },
+          "takenAt": {
+            "type": "string",
+            "title": "Takenat"
+          },
+          "guess": {
+            "type": "boolean",
+            "title": "Guess"
+          },
+          "subsec": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subsec"
+          },
+          "offset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offset"
+          },
+          "second": {
+            "type": "integer",
+            "title": "Second"
+          },
+          "cameras": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cameras"
+          },
+          "held": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Held"
+          },
+          "picture": {
+            "$ref": "#/components/schemas/PictureRef"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "folder",
+          "pictures",
+          "sidecars",
+          "takenAt",
+          "guess",
+          "subsec",
+          "offset",
+          "second",
+          "cameras",
+          "held",
+          "picture"
+        ],
+        "title": "RenameRow"
       },
       "RestoreStep": {
         "properties": {

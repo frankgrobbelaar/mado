@@ -30,6 +30,7 @@ from mado.config import DataPaths
 from mado.core.files import Kind
 from mado.core.library import time_left
 from mado.library import (
+    CHANGING,
     Unread,
     any_waiting,
     find_pictures,
@@ -121,14 +122,18 @@ class Scanner:
         read: Callable[[Path, Kind], Facts] | None = None,
         ended: Callable[[], None] = lambda: None,
         again_after: float = 60.0,
+        settle: Callable[[sqlite3.Connection], None] = lambda _conn: None,
     ) -> None:
         """`ended` hears when a scan ends, however it ends: what it read is looked at next for
         duplicates (mado/duplicates.py). A scan that left a picture open in another app scans
         again `again_after` seconds on, nothing else telling it the app let go. A camera RAW is
-        read by the previews' RAW reader."""
+        read by the previews' RAW reader. `settle` is asked first: a rename a stop caught halfway
+        (its drive back, say) is settled by what's on the disk before the scan looks
+        (mado/history.py), so it never takes it for one picture gone and another found."""
         self._paths = paths
         self._previews = previews
         self._now = now
+        self._settle = settle
 
         def with_reader(path: Path, kind: Kind) -> Facts:
             return read_facts(path, kind, previews.reader)
@@ -212,6 +217,7 @@ class Scanner:
     def _run(self, scan_id: int, started: str) -> None:
         with closing(db.connect(self._paths.database)) as conn:
             try:
+                self._settle(conn)
                 if not self._find(conn, started):
                     return
                 _set(conn, scan_id, stage="reading")
@@ -287,13 +293,9 @@ class Scanner:
         for each in todo:
             if self._stopping.is_set():
                 return False
-            self._looking_at(each.path)
-            if each.path.is_file():
-                self._read_one(conn, each)
-            elif each.path.parent.is_dir():  # its folder is there and it isn't: it's gone
-                with conn:  # gone in this scan, which counts it so
-                    conn.execute("UPDATE pictures SET gone_at = ? WHERE id = ?", (started, each.id))
-            # else its folder went too (a drive dropping out, say): the next scan looks again
+            there = self._where_now(conn, each, started)
+            if there is not None:
+                self._read_one(conn, there)
             self._read_live += 1
         # Pictures read before Mado looked for gain maps: their headers alone, looked at once
         # (about a millisecond each), kept a few hundred at a time.
@@ -308,6 +310,26 @@ class Scanner:
                 looked = []
         save_hdrs(conn, looked)
         return not self._stopping.is_set()
+
+    def _where_now(self, conn: sqlite3.Connection, each: Unread, started: str) -> Unread | None:
+        """A picture still to read where its record says it is now (Mado may have renamed it
+        since the list was made): None when it isn't there, marked gone when its folder is there
+        and it isn't, which this scan counts."""
+        with CHANGING:
+            row = conn.execute(
+                "SELECT path FROM pictures WHERE id = ? AND gone_at IS NULL", (each.id,)
+            ).fetchone()
+            if row is None:
+                return None  # its folder left the library, or it was set aside, meanwhile
+            path = Path(row["path"])
+            self._looking_at(path)
+            if path.is_file():
+                return Unread(each.id, path, each.kind)
+            if path.parent.is_dir():  # its folder is there and it isn't: it's gone
+                with conn:  # gone in this scan, which counts it so
+                    conn.execute("UPDATE pictures SET gone_at = ? WHERE id = ?", (started, each.id))
+            # else its folder went too (a drive dropping out, say): the next scan looks again
+            return None
 
     def _read_one(self, conn: sqlite3.Connection, each: Unread) -> None:
         """Reads one picture's facts and makes its thumbnail, which shows it decodes: a picture

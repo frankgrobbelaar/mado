@@ -10,19 +10,22 @@ const MOST_FOLDERS = 3; // Explorer opens a window for each folder: more than th
 
 /**
  * What can be done with the ticked pictures now: make them many at once, show them in Explorer,
- * copy their paths, or clear the ticks. A toolbar: Tab reaches it once, and the arrow keys go
- * along its buttons.
+ * copy their paths, rename them by date taken (reviewed first), or clear the ticks. A toolbar:
+ * Tab reaches it once, and the arrow keys go along its buttons.
  */
 export function TickedBar({
   ticked,
   onClear,
   onBatch,
+  onRename,
 }: {
   ticked: PictureItem[];
   onClear: () => void;
   /** Many at once with them: only those that can be made (not broken, nor a RAW still waiting
    * for its reader). */
   onBatch: () => void;
+  /** Their new names by date taken, to review. */
+  onRename: () => void;
 }) {
   const [note, setNote] = useState<{ text: string; problem: boolean } | null>(null);
   const days = new Set(ticked.map((picture) => picture.takenAt.slice(0, 10))).size;
@@ -77,6 +80,11 @@ export function TickedBar({
         <Toolbar.Button asChild>
           <Button size="sm" className="font-medium" onClick={copy}>
             {ticked.length === 1 ? "Copy path" : "Copy paths"}
+          </Button>
+        </Toolbar.Button>
+        <Toolbar.Button asChild>
+          <Button size="sm" className="font-medium" onClick={onRename}>
+            Rename by date taken…
           </Button>
         </Toolbar.Button>
         <Toolbar.Button asChild>

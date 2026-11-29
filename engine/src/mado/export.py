@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from mado import __version__, db, own_looks, own_styles
+from mado.changes import left_of
 from mado.config import DataPaths
 
 _UNSAFE = str.maketrans(dict.fromkeys('<>:"/\\|?*', "-"))
@@ -24,7 +25,8 @@ def export_data(paths: DataPaths, folder: Path, now: datetime | None = None) -> 
     in JSON, each a .cube file any app opens), their painting styles (listed in JSON with each
     one's numbers, and the small copy each keeps of its picture), their recipes and watch folders
     as JSON, what they decided of duplicates and bursts as JSON, their favourites and the
-    wallpaper studio as JSON, and a manifest saying which Mado wrote it.
+    wallpaper studio as JSON, the changes they approved (renaming by date taken) as JSON, and a
+    manifest saying which Mado wrote it.
 
     Returns None when Mado has no data yet. Never overwrites a file: a second
     export on the same day becomes `Mado export <date> (2).zip`.
@@ -55,6 +57,7 @@ def export_data(paths: DataPaths, folder: Path, now: datetime | None = None) -> 
             duplicates = _duplicates(source)
             favourite = _favourites(source)
             studio = _studio(source)
+            approved = _changes(source)
             schema_version = db.schema_version(source)
 
         manifest = {
@@ -81,8 +84,30 @@ def export_data(paths: DataPaths, folder: Path, now: datetime | None = None) -> 
             archive.writestr("duplicates.json", json.dumps(duplicates, indent=2))
             archive.writestr("favourites.json", json.dumps(favourite, indent=2))
             archive.writestr("wallpaper.json", json.dumps(studio, indent=2))
+            archive.writestr("changes.json", json.dumps(approved, indent=2))
             archive.writestr("manifest.json", json.dumps(manifest, indent=2))
     return target
+
+
+def _changes(conn: sqlite3.Connection) -> list[dict[str, object]]:
+    """The changes the owner approved (renaming by date taken), oldest first: what each was, what
+    they chose, how many pictures it was to change and how it ended. Its pictures are History's
+    lines, by their change."""
+    if not _has_table(conn, "changes"):
+        return []
+    return [
+        {
+            "id": row["id"],
+            "kind": row["kind"],
+            "at": row["at"],
+            "how": json.loads(row["how"] or "{}"),
+            "asked": row["asked"],
+            "state": row["state"],
+            "finishedAt": row["finished_at"],
+            "left": [{"name": each.name, "why": each.why} for each in left_of(row["left"])],
+        }
+        for row in conn.execute("SELECT * FROM changes ORDER BY id")
+    ]
 
 
 def _favourites(conn: sqlite3.Connection) -> list[dict[str, object]]:
@@ -343,13 +368,16 @@ _HISTORY_COLUMNS = (
     ("undoneAt", "undone_at"),
     ("kept", "kept"),
     ("review", "review_id"),
+    ("change", "change_id"),
+    ("sidecars", "sidecars"),
 )
 
 
 def _history(conn: sqlite3.Connection) -> str:
-    """What Mado did, oldest first, as CSV: each picture made, replaced or set aside, what it was
-    made for and with, what was edited and fixed (or the picture kept in its place), what waits in
-    quarantine, and what was undone."""
+    """What Mado did, oldest first, as CSV: each picture made, replaced, set aside or renamed, what
+    it was made for and with, what was edited and fixed (or the picture kept in its place), what
+    waits in quarantine, the change a renamed picture was part of and the files beside it that went
+    with it, and what was undone."""
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(name for name, _column in _HISTORY_COLUMNS)

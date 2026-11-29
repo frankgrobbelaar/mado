@@ -1,5 +1,5 @@
 import { Folder, Search, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { EmptyState, WindowIllustration } from "@/components/empty-state";
 import { EngineProblem } from "@/components/engine-problem";
 import { Loading, PanelSkeleton } from "@/components/skeleton";
@@ -12,12 +12,15 @@ import {
   DialogHeader,
 } from "@/components/ui/dialog";
 import { Segmented } from "@/components/ui/segmented";
+import { useNear } from "@/features/library/near";
 import {
   type BatchLine,
+  type ChangeLine,
   type HistoryEntry,
   pictureAddress,
   type ReviewLine,
   useBatchUndo,
+  useChangeUndo,
   useClearHistory,
   useHistory,
   useHistoryAction,
@@ -39,7 +42,8 @@ type Keep = (typeof KEEP)[number]["value"];
 /**
  * History, as the History board draws it: what Mado did, a week of days at a time, newest
  * first. A new picture can be taken away (into quarantine) and put back; a replaced original
- * put back; a review of duplicates and bursts put back whole, or a picture of it; and History
+ * put back; a review of duplicates and bursts put back whole, or a picture of it; pictures
+ * renamed by date taken given their names back, all of a renaming or a picture of it; and History
  * cleared of what's older than a day, a week or a month.
  */
 export function HistoryPage() {
@@ -58,8 +62,15 @@ export function HistoryPage() {
   );
   const undoBatch = useBatchUndo();
   const undoReview = useReviewUndo();
+  const undoChange = useChangeUndo();
   const reviews = new Map(
     (history.data?.pages.flatMap((page) => page.reviews ?? []) ?? []).map((line) => [
+      line.id,
+      line,
+    ]),
+  );
+  const changes = new Map(
+    (history.data?.pages.flatMap((page) => page.changes ?? []) ?? []).map((line) => [
       line.id,
       line,
     ]),
@@ -108,9 +119,12 @@ export function HistoryPage() {
           <PanelSkeleton rows={2} />
         </Loading>
       )}
-      {(act.isError || undoBatch.isError || undoReview.isError) && (
+      {(act.isError || undoBatch.isError || undoReview.isError || undoChange.isError) && (
         <p role="alert" className="text-13 text-broken-fg">
-          {act.error?.message ?? undoBatch.error?.message ?? undoReview.error?.message}
+          {act.error?.message ??
+            undoBatch.error?.message ??
+            undoReview.error?.message ??
+            undoChange.error?.message}
         </p>
       )}
       {undone.length > 0 && (
@@ -143,7 +157,21 @@ export function HistoryPage() {
           </h2>
           <ul>
             {grouped(onDay).map((each) =>
-              "lines" in each && !("batch" in each) ? (
+              "lines" in each && "change" in each ? (
+                <Changed
+                  key={`change-${each.change}`}
+                  line={changes.get(each.change)}
+                  lines={each.lines}
+                  busy={act.isPending || undoChange.isPending}
+                  onPutBack={() =>
+                    undoChange.mutate(
+                      { path: `/history/changes/${each.change}/undo` },
+                      { onSuccess: (done) => setUndone(done.problems) },
+                    )
+                  }
+                  onUndo={(id) => act.mutate({ path: `/history/${id}/undo` })}
+                />
+              ) : "lines" in each && "review" in each ? (
                 <Reviewed
                   key={`review-${each.review}`}
                   line={reviews.get(each.review)}
@@ -211,25 +239,30 @@ export function HistoryPage() {
 
 function Line(props: {
   entry: HistoryEntry;
+  /** What it says, when it isn't the line's own words (a RAW and its JPEG as one line). */
+  said?: [string, string];
   busy: boolean;
   onUndo: () => void;
   onRedo: () => void;
 }) {
   const { entry } = props;
-  const [title, detail] = words(entry);
+  const [title, detail] = props.said ?? words(entry);
+  const box = useRef<HTMLLIElement>(null);
+  const near = useNear(box); // a renaming's lines can be thousands: each picture comes as it nears
   return (
-    <li className="flex items-center gap-3.5 border-edge border-t px-4.5 py-3">
+    <li ref={box} className="flex items-center gap-3.5 border-edge border-t px-4.5 py-3">
       <span className="w-11 shrink-0 font-mono text-13 text-fg-faint">{clock(entry.at)}</span>
-      <Thumbnail entry={entry} />
+      <Thumbnail entry={entry} near={near} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="font-semibold text-14">{title}</span>
         <span className="text-13 text-fg-muted">{detail}</span>
       </span>
-      {entry.canUndo && (entry.kind === "replaced" || entry.kind === "aside") && (
-        <Button size="sm" disabled={props.busy} onClick={props.onUndo}>
-          Put back
-        </Button>
-      )}
+      {entry.canUndo &&
+        (entry.kind === "replaced" || entry.kind === "aside" || entry.kind === "renamed") && (
+          <Button size="sm" disabled={props.busy} onClick={props.onUndo}>
+            Put back
+          </Button>
+        )}
       {entry.canUndo && entry.kind === "made" && (
         <Button size="sm" disabled={props.busy} onClick={props.onUndo}>
           Take it away
@@ -247,19 +280,25 @@ function Line(props: {
 type Folded =
   | HistoryEntry
   | { batch: number; lines: HistoryEntry[] }
-  | { review: number; lines: HistoryEntry[] };
+  | { review: number; lines: HistoryEntry[] }
+  | { change: number; lines: HistoryEntry[] };
 
-/** A day's lines with each batch's, and each review's, folded into one where its newest line is. */
+/** The one line a batch's, a review's or a change's lines fold into, by its key; null for a
+ * line of its own. */
+function foldKey(line: HistoryEntry): string | null {
+  if (line.batch !== null) return `batch-${line.batch}`;
+  if (line.review !== null) return `review-${line.review}`;
+  if (line.change !== null) return `change-${line.change}`;
+  return null;
+}
+
+/** A day's lines with each batch's, each review's and each change's folded into one where its
+ * newest line is. */
 function grouped(lines: HistoryEntry[]): Folded[] {
   const found: Folded[] = [];
   const seen = new Map<string, { lines: HistoryEntry[] }>();
   for (const line of lines) {
-    const key =
-      line.batch !== null
-        ? `batch-${line.batch}`
-        : line.review !== null
-          ? `review-${line.review}`
-          : null;
+    const key = foldKey(line);
     if (key === null) {
       found.push(line);
       continue;
@@ -272,11 +311,161 @@ function grouped(lines: HistoryEntry[]): Folded[] {
     const made =
       line.batch !== null
         ? { batch: line.batch, lines: [line] }
-        : { review: line.review ?? 0, lines: [line] };
+        : line.review !== null
+          ? { review: line.review, lines: [line] }
+          : { change: line.change ?? 0, lines: [line] };
     seen.set(key, made);
     found.push(made);
   }
   return found;
+}
+
+/** A renaming by date taken as one line, in the pattern of a review's: how many it renamed, Put
+ * back for all of it, and each picture's own line under it when asked. */
+function Changed(props: {
+  line: ChangeLine | undefined;
+  lines: HistoryEntry[];
+  busy: boolean;
+  onPutBack: () => void;
+  onUndo: (id: number) => void;
+}) {
+  const { line, lines } = props;
+  const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState(PICTURES_AT_ONCE);
+  const first = lines[0];
+  if (!line || !first) return null;
+  const [title, detail] = changeWords(line);
+  const units = renamedTogether(lines);
+  const left = line.left.length;
+  return (
+    <li className="border-edge border-t">
+      <div className="flex items-center gap-3.5 px-4.5 py-3">
+        <span className="w-11 shrink-0 font-mono text-13 text-fg-faint">{clock(first.at)}</span>
+        <Thumbnail entry={{ ...first, picture: line.picture ?? first.picture }} />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="font-semibold text-14">{title}</span>
+          <span className="text-13 text-fg-muted">
+            {detail}
+            {left > 0 && (left === 1 ? " One kept its name." : ` ${count(left)} kept their names.`)}{" "}
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpen((was) => !was)}
+              className="cursor-pointer text-accent-fg underline-offset-3 hover:underline"
+            >
+              {open
+                ? lines.length === 1
+                  ? "Hide the picture"
+                  : "Hide the pictures"
+                : lines.length === 1
+                  ? "Show the picture"
+                  : `Show the ${count(lines.length)} pictures`}
+            </button>
+          </span>
+        </span>
+        {line.canUndo && (
+          <Button
+            size="sm"
+            disabled={props.busy}
+            onClick={props.onPutBack}
+            aria-label={`Put back all ${count(line.pictures - line.back)} names`}
+          >
+            Put back
+          </Button>
+        )}
+      </div>
+      {open && left > 0 && (
+        <div className="flex flex-col gap-1 border-edge border-t bg-tint/3 py-3 pr-4.5 pl-10.5 text-13 text-broken-fg">
+          {line.left.slice(0, LEFT_SHOWN).map((each, at) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: two pictures can be left for one reason
+            <span key={at}>{each.why}</span>
+          ))}
+          {left > LEFT_SHOWN && <span>And {count(left - LEFT_SHOWN)} more like them.</span>}
+        </div>
+      )}
+      {open && (
+        <ul className="border-edge border-t bg-tint/3 pl-6">
+          {units.slice(0, shown).map((unit) => {
+            const [one] = unit;
+            if (!one) return null;
+            return (
+              <Line
+                key={one.id}
+                entry={one}
+                said={unit.length > 1 ? togetherWords(unit) : undefined}
+                busy={props.busy}
+                onUndo={() => props.onUndo(one.id)}
+                onRedo={() => undefined}
+              />
+            );
+          })}
+          {units.length > shown && (
+            <li className="border-edge border-t px-4.5 py-2.5">
+              <Button size="sm" onClick={() => setShown((was) => was + PICTURES_AT_ONCE)}>
+                Show {count(Math.min(PICTURES_AT_ONCE, units.length - shown))} more
+              </Button>
+            </li>
+          )}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+const PICTURES_AT_ONCE = 30; // a renaming's pictures shown at a time
+const LEFT_SHOWN = 5; // the sentences on what kept its name shown, the rest counted
+
+/** A renaming's lines as the pictures went: a camera's RAW and its JPEG (one folder, one name
+ * before the extension) one line, as they're put back together. */
+function renamedTogether(lines: HistoryEntry[]): HistoryEntry[][] {
+  const units = new Map<string, HistoryEntry[]>();
+  for (const each of lines) {
+    const path = (each.original ?? each.name).toLowerCase();
+    const cut = path.lastIndexOf(".");
+    const key = cut > path.lastIndexOf("\\") ? path.slice(0, cut) : path;
+    const unit = units.get(key);
+    if (unit) unit.push(each);
+    else units.set(key, [each]);
+  }
+  return [...units.values()];
+}
+
+/** What a RAW and its JPEG's one line says. */
+function togetherWords(unit: HistoryEntry[]): [string, string] {
+  const names = unit.map((each) => each.name).join(" and ");
+  const beside = unit.reduce((n, each) => n + each.sidecars.length, 0);
+  const files = beside ? `, with ${beside === 1 ? "the file" : "the files"} beside them` : "";
+  if (unit.every((each) => each.undoneAt)) {
+    return [`Put back the names of ${names}`, `They're called ${names} again${files}.`];
+  }
+  const now = unit.map((each) => each.resultName ?? each.name).join(" and ");
+  return [`Renamed ${names}`, `They're ${now} now${files}.`];
+}
+
+/** What a renaming's line says: "Renamed 1,284 pictures by date taken", "In 12 folders, 3 since
+ * put back"; cut short or stopped, how far it got; once every name is back, so. */
+function changeWords(line: ChangeLine): [string, string] {
+  const n = line.pictures;
+  const pictures = `${count(n)} ${n === 1 ? "picture" : "pictures"}`;
+  if (n > 0 && line.back === n) {
+    return [
+      `Put back the names of ${pictures}`,
+      "Every picture renamed by date taken has its name back.",
+    ];
+  }
+  const short = line.state === "cut" || line.state === "stopped";
+  const of = short ? ` of ${count(line.asked)}` : "";
+  const word = (short ? line.asked : n) === 1 ? "picture" : "pictures"; // the number beside it
+  const title = `Renamed ${count(n)}${of} ${word} by date taken`;
+  const where = `In ${count(line.folders)} ${line.folders === 1 ? "folder" : "folders"}`;
+  const since = line.back ? `, ${count(line.back)} since put back` : "";
+  const why =
+    line.state === "cut"
+      ? ". Mado closed before the rest, which kept their names."
+      : line.state === "stopped"
+        ? ". You stopped it; the rest kept their names."
+        : ".";
+  return [title, `${where}${since}${why}`];
 }
 
 /** A review of duplicates and bursts as one line, as the History board draws it: how many it set
@@ -516,8 +705,10 @@ function batchWords(line: BatchLine): [string, string] {
   return [title, `${line.name}, as new pictures ${where}${taken}${failed}`];
 }
 
-function Thumbnail({ entry }: { entry: HistoryEntry }) {
-  const image = usePictureImage(entry.picture ? pictureAddress(entry.picture, "thumbnail") : null);
+function Thumbnail({ entry, near = true }: { entry: HistoryEntry; near?: boolean }) {
+  const image = usePictureImage(
+    near && entry.picture ? pictureAddress(entry.picture, "thumbnail") : null,
+  );
   if (image.address) {
     return (
       <img
@@ -542,6 +733,15 @@ function words(entry: HistoryEntry): [string, string] {
   const until = entry.asideUntil ? shortDay(entry.asideUntil) : null;
   const drive = entry.aside ? entry.aside.slice(0, 2) : "its drive";
   switch (entry.kind) {
+    case "renamed": {
+      const beside = entry.sidecars.length
+        ? `, with ${entry.sidecars.length === 1 ? "the file" : "the files"} beside it`
+        : "";
+      if (entry.undoneAt) {
+        return [`Put ${entry.name}'s name back`, `It's called ${entry.name} again${beside}.`];
+      }
+      return [`Renamed ${entry.name}`, `It's ${entry.resultName ?? "named anew"} now${beside}.`];
+    }
     case "emptied":
       return [
         `Emptied ${entry.name}'s quarantine${entry.bytes ? `, ${size(entry.bytes)}` : ""}`,
@@ -661,12 +861,7 @@ function days(entries: HistoryEntry[]): [string, HistoryEntry[]][] {
   const groupDays = new Map<string, string>();
   for (const each of entries) {
     let day = localDay(each.at);
-    const key =
-      each.batch !== null
-        ? `batch-${each.batch}`
-        : each.review !== null
-          ? `review-${each.review}`
-          : null;
+    const key = foldKey(each);
     if (key !== null) {
       day = groupDays.get(key) ?? day;
       groupDays.set(key, day);
