@@ -8,6 +8,8 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+## 0.16.0 - 2026-11-29
+
 ### Added
 - Undo and Redo before you save: a picture's page has Undo and Redo in its header on every tab,
   with Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z. Every choice that changes what Save makes is a step
