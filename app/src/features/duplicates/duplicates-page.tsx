@@ -1,25 +1,39 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { EmptyState, WindowIllustration } from "@/components/empty-state";
 import { EngineProblem } from "@/components/engine-problem";
 import { Loading, PanelSkeleton } from "@/components/skeleton";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
+import { UndoButtons, useUndoKeys } from "@/components/undo";
 import {
   type AsideDone,
   type DuplicateGroup,
   type DuplicateKind,
   type GroupPicture,
+  type SameAgain,
   type ShownGroup,
   useDuplicates,
+  useForgetKeep,
   useKeep,
   useLibrary,
   useNotSame,
+  useSameAgain,
   useSetAside,
 } from "@/lib/engine";
 import { count, size } from "@/lib/format";
+import { useHistory } from "@/lib/history";
 import { Compare } from "./compare";
 import { GroupCard } from "./group-card";
+import {
+  type Before,
+  beforeOf,
+  type Review,
+  reviewSaid,
+  type Said,
+  saidOf,
+  writes,
+} from "./review";
 
 /**
  * The review of duplicates and bursts, drawn from the Queue, History and Library pages: the
@@ -37,11 +51,24 @@ export function DuplicatesPage() {
   const found = useDuplicates(kind, at);
   const library = useLibrary();
   const keep = useKeep();
+  const forget = useForgetKeep();
   const notSame = useNotSame();
+  const sameAgain = useSameAgain();
   const aside = useSetAside();
   const [done, setDone] = useState<AsideDone | null>(null);
   const [letGo, setLetGo] = useState(false);
   const [open, setOpen] = useState<{ group: DuplicateGroup; picture: GroupPicture } | null>(null);
+  // The owner's choices, which to keep and Not the same, are steps of the review's history till
+  // the rest is set aside; each is written to the engine as it's made, and written back as it's
+  // undone. `before` holds each group as it was before this visit's first choice about it.
+  const before = useRef(new Map<number, Before>());
+  const history = useHistory<Review>(
+    {},
+    {
+      describe: (was, now) => reviewSaid(was, now, before.current),
+    },
+  );
+  const written = useRef<Review>(history.value);
   const first = found.data?.pages[0];
   // A group once only, though the list may shift between pages while Mado looks.
   const groups = [
@@ -49,8 +76,14 @@ export function DuplicatesPage() {
       (found.data?.pages.flatMap((page) => page.groups) ?? []).map((group) => [group.key, group]),
     ).values(),
   ];
-  const busy = keep.isPending || notSame.isPending || aside.isPending;
+  const busy =
+    keep.isPending ||
+    forget.isPending ||
+    notSame.isPending ||
+    sameAgain.isPending ||
+    aside.isPending;
   const reached = at !== null && groups.some((group) => group.key === at);
+  useUndoKeys(history, { dialogs: true, disabled: busy });
 
   // Opened at a group: it comes into view once it's here.
   useEffect(() => {
@@ -58,8 +91,59 @@ export function DuplicatesPage() {
   }, [reached, at]);
   const total = first ? first.duplicates + first.bursts : 0;
 
+  // What changed in the owner's choices, a choice made or a step undone or redone, is written.
+  const choices = history.value;
+  const { mutate: keepThese } = keep;
+  const { mutate: toMados } = forget;
+  const { mutate: apart } = notSame;
+  const { mutate: together } = sameAgain;
+  useEffect(() => {
+    if (written.current === choices) return;
+    const was = written.current;
+    written.current = choices;
+    for (const write of writes(was, choices, before.current)) {
+      if (write.kind === "keep") {
+        keepThese({
+          path: `/duplicates/${write.key}/keep`,
+          body: { keep: write.keep, members: write.members },
+        });
+      } else if (write.kind === "mados") {
+        toMados({ path: `/duplicates/${write.key}/keep` });
+      } else if (write.kind === "apart") {
+        apart(
+          { path: `/duplicates/${write.key}/not-same` },
+          {
+            onSuccess: () => {
+              setDone(null);
+              setLetGo(true);
+            },
+          },
+        );
+      } else {
+        const body: SameAgain = { members: write.members, keep: write.keep };
+        together({ path: "/duplicates/same", body }, { onSuccess: () => setLetGo(false) });
+      }
+    }
+  }, [choices, keepThese, toMados, apart, together]);
+
+  /** A choice about a group, as it's shown now: a step of the review's history. */
+  function choose(group: DuplicateGroup, said: Said) {
+    // As it was before the first choice about it; its pictures as they're shown now.
+    const shown = beforeOf(group);
+    const known = before.current.get(group.key);
+    before.current.set(
+      group.key,
+      known
+        ? { ...known, members: shown.members, names: { ...known.names, ...shown.names } }
+        : shown,
+    );
+    history.set((was) => ({ ...was, [group.key]: said }));
+  }
+
   /** Sets aside the rest of these groups as shown, or of every group of the kind shown (as the
-   * review last saw them: the engine sets nothing aside when they changed since). */
+   * review last saw them: the engine sets nothing aside when they changed since). That's
+   * applied: the choices about the groups set aside leave the history, and History's Put back
+   * takes them back. */
   function setAside(shown: ShownGroup[] | null) {
     setLetGo(false);
     aside.mutate(
@@ -67,17 +151,30 @@ export function DuplicatesPage() {
         path: "/duplicates/aside",
         body: shown ? { groups: shown } : { groups: null, kind, version: first?.version },
       },
-      { onSuccess: setDone },
+      {
+        onSuccess: (made) => {
+          setDone(made);
+          const gone = [...before.current]
+            .filter(([key, group]) =>
+              shown
+                ? shown.some((each) => each.key === key)
+                : kind === "all" || group.kind === kind,
+            )
+            .map(([key]) => key);
+          for (const key of gone) before.current.delete(key);
+          history.rewrite((was) => {
+            const left = { ...was };
+            for (const key of gone) delete left[key];
+            return gone.some((key) => key in was) ? left : was;
+          });
+        },
+      },
     );
   }
 
   function keepIn(group: DuplicateGroup, ids: number[]) {
-    keep.mutate({
-      path: `/duplicates/${group.key}/keep`,
-      body: { keep: ids, members: group.pictures.map((each) => each.id) },
-    });
+    choose(group, { keep: ids, apart: false });
   }
-
   return (
     <>
       <header className="page-top flex animate-fade-up flex-wrap items-center gap-x-4 gap-y-2.5">
@@ -89,13 +186,9 @@ export function DuplicatesPage() {
             <Figure value={size(first.bytes)} />
           </p>
         )}
+        {first && <UndoButtons history={history} disabled={busy} className="ml-auto" />}
         {first && first.pictures > 0 && (
-          <Button
-            variant="primary"
-            className="ml-auto"
-            disabled={busy}
-            onClick={() => setAside(null)}
-          >
+          <Button variant="primary" disabled={busy} onClick={() => setAside(null)}>
             Set aside {count(first.pictures)}, freeing {size(first.bytes)}
           </Button>
         )}
@@ -124,9 +217,17 @@ export function DuplicatesPage() {
           Mado won't ask about those again, unless one of them changes.
         </p>
       )}
-      {(keep.isError || notSame.isError || aside.isError) && (
+      {(keep.isError ||
+        forget.isError ||
+        notSame.isError ||
+        sameAgain.isError ||
+        aside.isError) && (
         <p role="alert" className="text-13 text-broken-fg">
-          {keep.error?.message ?? notSame.error?.message ?? aside.error?.message}
+          {keep.error?.message ??
+            forget.error?.message ??
+            notSame.error?.message ??
+            sameAgain.error?.message ??
+            aside.error?.message}
         </p>
       )}
       {first && first.away > 0 && (
@@ -182,15 +283,7 @@ export function DuplicatesPage() {
           busy={busy}
           onKeep={(ids) => keepIn(group, ids)}
           onNotSame={() =>
-            notSame.mutate(
-              { path: `/duplicates/${group.key}/not-same` },
-              {
-                onSuccess: () => {
-                  setDone(null);
-                  setLetGo(true);
-                },
-              },
-            )
+            choose(group, { keep: (history.value[group.key] ?? saidOf(group)).keep, apart: true })
           }
           onSetAside={() => setAside([shownOf(group)])}
           onOpen={(picture) => setOpen({ group, picture })}

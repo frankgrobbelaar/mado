@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EngineProvider } from "@/lib/engine";
@@ -160,5 +160,31 @@ describe("RecipesPage", () => {
 
     await waitFor(() => expect(sent(fetch, "PUT", "/recipes/1")).toHaveLength(1));
     expect(sent(fetch, "PUT", "/recipes/1")[0].saving.how).toBe("new");
+  });
+
+  it("takes back a step changed or taken out before the recipe is kept", async () => {
+    const fetch = fakeEngine({ ...ENGINE, "PUT /recipes/1": RECIPE });
+    renderRecipes();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    const card = await screen.findByRole("dialog", { name: "Edit Holiday prints" });
+    const undo = () => within(card).getByRole("button", { name: "Undo", hidden: true });
+    expect(undo()).toBeDisabled();
+    fireEvent.click(within(card).getByRole("button", { name: /^Change make it for a screen/ }));
+    const sizes = await screen.findByRole("dialog", { name: "Make them for a screen" });
+    fireEvent.click(within(sizes).getByRole("button", { name: "Take this step out" }));
+    await act(async () => undefined);
+    expect(undo()).toHaveAttribute("title", "Undo: Took out the size");
+    // The name is a text field: Ctrl+Z there is its own.
+    const name = within(card).getByLabelText("Its name");
+    fireEvent.keyDown(name, { key: "z", ctrlKey: true });
+    expect(undo()).toBeEnabled();
+
+    fireEvent.keyDown(card, { key: "z", ctrlKey: true });
+    await act(async () => undefined);
+    expect(undo()).toBeDisabled();
+    fireEvent.click(within(card).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(sent(fetch, "PUT", "/recipes/1")).toHaveLength(1));
+    expect(sent(fetch, "PUT", "/recipes/1")[0].steps).toEqual(RECIPE.steps);
   });
 });

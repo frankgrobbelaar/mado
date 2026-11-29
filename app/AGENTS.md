@@ -38,7 +38,7 @@ own styles as small copies, a picture of the owner's as the style and "Keep as a
 the picture's own colours, a classic one's setting, each model downloaded the first time), the
 finishing touches, "Only on a part", the owner's own looks, and "Hold to see the original"; the Edit tab
 (`edit-tab.tsx`, `edit-stage.tsx`, `editing.ts`: Select, Erase and Cut out, what's picked and what
-to do with it, the brush, undo and Start again, each model downloaded the first time); the Fix tab
+to do with it, the brush and Start again, each model downloaded the first time); the Fix tab
 (`fix-tab.tsx`, `fix-stage.tsx`, `fixes.ts`: noise, blur, JPEG blocks and dark photos, each with its
 one setting, what Mado suggests, before and after fitted or at full detail, each model downloaded
 the first time; restoring an old photo at its top, `restore-section.tsx`, `scratch-stage.tsx`,
@@ -53,7 +53,9 @@ making it; an HDR photo's "HDR" tag on its tile and in its page's facts, as "RAW
 (a week at a time, a batch, a review or a renaming as one line (a renaming's pictures 30 at a
 time, a RAW and its JPEG one line, what it left and why) with
 Take them away or Put them back, take away and put back, replace again), Settings (General with
-Saving and Search, Your data with Set aside, Updates, About with This PC and the downloads), the
+Saving and Search, Your data with Set aside, Updates, About with This PC and the downloads), Undo
+and Redo before anything's applied (a picture's page on every tab, Many at once, a recipe's card,
+the duplicates review and the renaming review: `lib/history.ts`, `components/undo.tsx`), the
 update card, the notes at the window's foot (a picture open in another app among them,
 `components/shell/in-use.tsx`), and the way back from damaged records. Mado's own screens come from
 its design canvas.
@@ -138,6 +140,32 @@ its design canvas.
   comes in another font.
 - No real pictures, titles or people in the UI, its tests or its examples: made-up names, and
   pictures drawn by code.
+
+## Undo before applying
+
+A page whose choices wait for an action that applies them (Save, "Put 48 in the queue", Keep it,
+Set aside, Rename) has Undo and Redo, all of them one way, so a new page gets them by doing the same:
+
+- Hold the choices in `useHistory` (`lib/history.ts`) instead of `useState`: one snapshot of
+  everything the action would apply, `history.value`. A choice is `history.set(next)`; a change
+  that isn't the owner's (an outline drawn again, a card closing on a step that does nothing) is
+  `history.quietly(next)`; what can't come back (a version that's gone, a look deleted) is
+  `history.rewrite(each)`, taking it out of every step; another subject (another picture) is
+  `history.reset(start)`. Keep what's only how the page is used (a tab, the zoom, a brush's size)
+  out of it.
+- Give it `describe(before, after)`: the step in plain words for the buttons ("Warm film at 60%",
+  "Kept IMG_2043.jpg"), and a `merge` key for a drag or a held key, so a slider's drag is one
+  step. Everything changed in one handler is one step by itself; a result that arrives on its own
+  (an edit made, a part picked) is set with `merge: null`.
+- Put `UndoButtons` (`components/undo.tsx`) in the page's header, before its primary action, and
+  call `useUndoKeys(history, { disabled })`: Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, text fields keeping
+  their own. Pass `dialogs: true` when the page's cards change its choices (a batch's step cards),
+  and `disabled` while something on its way would land as a step of its own.
+- Where a choice is written to the engine as it's made (the duplicates review), write the
+  difference between the last snapshot written and the one shown, in an effect, so Undo and Redo
+  write it back as a choice does (`features/duplicates/review.ts`'s `writes`).
+- Never undo what's applied: once the action runs, take its subject out of the history (the review
+  rewrites the groups set aside away) or let the page go.
 
 ## Pictures of a screen
 

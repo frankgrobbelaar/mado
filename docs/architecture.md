@@ -388,6 +388,39 @@ flowchart LR
 The window's drag and drop is Tauri's (`lib/drop.ts`), which gives the files' paths; Home's Pick
 pictures uses the shell's `pick_pictures` (`src-tauri/src/dialogs.rs`).
 
+## Undo before applying
+
+What the owner chooses before it's applied (a picture's page before Save, a batch before it goes
+to the queue, a recipe before it's kept, the duplicates review before Set aside, the renaming review
+before Rename) has Undo and Redo.
+It's the UI's alone: one small hook, `useHistory` in `lib/history.ts`, holds a page's choices as
+snapshots, one a step, and `components/undo.tsx` gives every page the same Undo and Redo buttons
+and the same keys (Ctrl+Z; Ctrl+Y or Ctrl+Shift+Z). Nothing applied is ever undone by it: a Save,
+pictures set aside, pictures renamed, a batch in the queue have their own way back, History's Put
+back.
+
+```mermaid
+flowchart LR
+    choice["a choice: a click, a drag, a key"] -- "set(next)" --> history["useHistory: past · shown · undone"]
+    history -- "the snapshot shown" --> page["the page: its stage, its plan, its Save"]
+    undo["Undo · Redo · Ctrl+Z · Ctrl+Y"] --> history
+    mado["what isn't a choice: an outline drawn again, a picture changed, a look deleted"] -- "quietly · rewrite" --> history
+    history -. "the review only: what changed, written back" .-> engine["/duplicates/{key}/keep, /duplicates/same"]
+```
+
+| Part | File | Does |
+| --- | --- | --- |
+| The history | `lib/history.ts` | Pure snapshots and steps (`written`, tested alone) and the hook: a choice is a step, a new choice lets the steps undone go, the same moment is one step, a drag's changes with the same key join one step till the pointer or key comes up (typing, till its field is left); 100 steps kept; `quietly` for what isn't a choice, `rewrite` for what can't come back, `reset` for a fresh start |
+| The buttons and keys | `components/undo.tsx` | Undo and Redo, each saying what it would do ("Undo: Warm film at 60%"), quiet with nothing to do; Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z anywhere but a text field, a key taken already, or a card open over the page (unless the card's changes are the history's) |
+| A picture's page | `features/picture/choices.ts` | Every choice that changes what Save makes, on every tab, as one snapshot; its words; what another picture carries over; a picture's new version, or a look or style deleted, taken out of every step |
+| A batch and a recipe | `features/batch/steps.ts` (`Setup`, `setupSaid`) | Their steps, how they save, when, the recipe started from |
+| The duplicates review | `features/duplicates/review.ts` | Which to keep and Not the same, group by group, and the writes that take the engine from one snapshot to the next (`writes`) |
+| The renaming review | `features/rename/rename-page.tsx` (`RenameChoices`, `renameSaid`) | The pattern, naming by files' times, the rows left out; a fresh history once a renaming starts |
+
+A later page gets undo by holding its choices in `useHistory` (a `describe` saying a change in
+words, and a `merge` key for a drag), putting `UndoButtons` in its header and calling
+`useUndoKeys`. app/AGENTS.md says how.
+
 ## Pictures from anywhere
 
 A picture doesn't have to be in the library. Dropped on the window, picked, pasted with Ctrl+V,
@@ -472,7 +505,7 @@ Change a contract on both sides in the same commit.
 | `GET /library/wont-open`, `POST /pictures/{id}/damaged` | The pictures that won't open, each with why, those marked as damaged left out; marking one as damaged |
 | `GET /space` | The drives the library is on, the one with the most of it first: free, the pictures, quarantine, what the queue wants there |
 | `GET /duplicates` | The groups of duplicates and bursts, a page at a time (`kind`, `offset`, `limit`; `reach`, a group the page must hold), each with its pictures, the ones kept, and whether it can be set aside now; how far looking has got; what setting every group aside would set aside and free; the latest review, when it was put back whole |
-| `PUT /duplicates/{key}/keep`, `POST /duplicates/{key}/not-same`, `POST /duplicates/aside` | Which of a group to keep, of its pictures as shown; a group not the same; setting aside the rest of groups as the review showed them (each one's pictures and kept ones), or of every group of a kind as long as none changed since (`version`, else 409), and what was left as it was and why |
+| `PUT /duplicates/{key}/keep`, `DELETE /duplicates/{key}/keep`, `POST /duplicates/{key}/not-same`, `POST /duplicates/same`, `POST /duplicates/aside` | Which of a group to keep, of its pictures as shown, or back to Mado's pick (a choice undone); a group not the same, or the same again with the choice it had (Not the same undone); setting aside the rest of groups as the review showed them (each one's pictures and kept ones), or of every group of a kind as long as none changed since (`version`, else 409), and what was left as it was and why |
 | `GET /scan` | How the latest scan went, or is going: its stage, what it found and read, time left, folders not connected, what came and went |
 | `GET /pictures` | A page of pictures by the day they were taken (`folder`, `dir`, `q`, `order`, `after`, `limit`; `favourites`, only the favourites, from outside the library too), with each day on it counted whole, a group's kept picture tagged ("burst of 5", "2 copies"), each picture's heart, whether it's a camera RAW (`waiting` while Mado's RAW reader comes), and whether it's an HDR photo whose gain map Mado reads (`hdr`) |
 | `GET /pictures/{id}`, `GET /pictures/{id}/neighbours` | One picture in full (from outside the library too: where it lives, pasted, in a quarantine; looked at as its file is now, 404 with why once it went; asking counts as opening it), with an HDR photo's gain map as its headers say now (`gainMap`: whether Mado reads it and why not, how many stops brighter, an HDR base, colour, its size); the pictures either side of it in the list it was opened from (a search's results, or More like this, in their order), none for one from outside |

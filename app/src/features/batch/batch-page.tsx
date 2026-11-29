@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
+import { UndoButtons, useUndoKeys } from "@/components/undo";
 import { Needs } from "@/features/picture/size-tab";
 import {
   type BatchSaving,
@@ -49,7 +50,9 @@ import {
   useTakes,
 } from "@/lib/engine";
 import { about, count, size } from "@/lib/format";
+import { useHistory } from "@/lib/history";
 import { useSettled } from "@/lib/settled";
+import { cn } from "@/lib/utils";
 import { type BatchStart, useOpenPictures } from "./open";
 import { SeeFirst } from "./see-first";
 import {
@@ -68,9 +71,11 @@ import {
   fixStep,
   keepsNothing,
   restoreStep,
+  type Setup,
   same,
   savingFor,
   savingFrom,
+  setupSaid,
   withStep,
   wordsFor,
 } from "./steps";
@@ -107,8 +112,26 @@ function Batch({ start }: { start: BatchStart }) {
   const found: Picked | undefined = start.picked ?? asked.data;
   const settings = useSettings();
   const recipes = useRecipes();
-  const [steps, setSteps] = useState<BatchStep[]>([]);
-  const [chosenSaving, setSaving] = useState<BatchSaving | null>(null);
+  // Setting it up, its pictures aside: each step added, taken out or changed, how they're saved,
+  // when, and a recipe started from, is a step of its history, till it goes to the queue.
+  const history = useHistory<Setup>(
+    { steps: [], saving: null, when: start.starts ?? "now", recipe: start.recipe ?? null },
+    {
+      describe: (before, after) =>
+        setupSaid(before, after, {
+          recipe: (id) => recipes.data?.find((each) => each.id === id)?.name ?? "a recipe",
+        }),
+    },
+  );
+  const { steps, saving: chosenSaving } = history.value;
+  const when = history.value.when ?? "now";
+  const recipe = history.value.recipe ?? null;
+  const setSteps = (next: BatchStep[]) => history.set((was) => ({ ...was, steps: next }));
+  const setSaving = (next: BatchSaving) => history.set((was) => ({ ...was, saving: next }));
+  const setWhen = (next: Starts) => history.set((was) => ({ ...was, when: next }));
+  /** A step that changes nothing taken out as its card closes: not a step of the history. */
+  const dropStep = (kind: BatchStep["step"]) =>
+    history.quietly((was) => ({ ...was, steps: withStep(was.steps, null, kind) }));
   // Mado can't write camera RAW: a batch with RAWs in it saves new pictures.
   const raw = (found?.pictures ?? []).some((each) => each.raw);
   // With no steps, each picture is saved as it is: always a new picture.
@@ -132,21 +155,19 @@ function Batch({ start }: { start: BatchStart }) {
     const every = window.setInterval(() => void pickAgain(), 3000);
     return () => window.clearInterval(every);
   }, [reading, pickAgain]);
-  const [recipe, setRecipe] = useState<number | null>(start.recipe ?? null);
-  const [when, setWhen] = useState<Starts>(start.starts ?? "now");
   const [editing, setEditing] = useState<string | null>(null);
   const [keeping, setKeeping] = useState(false);
   const applied = useRef(false);
 
-  // A recipe to start from, once the recipes are here.
+  // A recipe to start from, once the recipes are here: where its history starts.
+  const { quietly } = history;
   useEffect(() => {
     if (applied.current || start.recipe === undefined || !recipes.data) return;
     const kept = recipes.data.find((each) => each.id === start.recipe);
     applied.current = true;
     if (!kept) return;
-    setSteps(kept.steps);
-    setSaving(kept.saving);
-  }, [recipes.data, start.recipe]);
+    quietly((was) => ({ ...was, steps: kept.steps, saving: kept.saving }));
+  }, [recipes.data, start.recipe, quietly]);
 
   const kept = recipes.data?.find((each) => each.id === recipe) ?? null;
   const fromRecipe = kept && same({ steps, saving }, kept) ? kept : null;
@@ -216,6 +237,9 @@ function Batch({ start }: { start: BatchStart }) {
   }, [madeSoFar, refetch]);
 
   const put = usePutInQueue();
+  // Ctrl+Z and Ctrl+Y reach through a step's card, as its changes are the batch's; not the card
+  // that keeps the steps as a recipe, which is about to keep them as they are.
+  useUndoKeys(history, { dialogs: !keeping, disabled: put.isPending });
   const words = takes.data?.words ?? wordsFor(steps, saving);
   const size_ = steps.find((each): each is SizeStepItem => each.step === "size") ?? null;
   const cut = steps.find((step): step is CutoutStepItem => step.step === "cutout") ?? null;
@@ -284,7 +308,12 @@ function Batch({ start }: { start: BatchStart }) {
             <span className="font-mono text-fg">{size(found.bytes)}</span>
           </p>
         )}
-        <Button size="sm" className="ml-auto bg-transparent font-medium" onClick={changeWhich}>
+        {found && <UndoButtons history={history} disabled={put.isPending} className="ml-auto" />}
+        <Button
+          size="sm"
+          className={cn("bg-transparent font-medium", !found && "ml-auto")}
+          onClick={changeWhich}
+        >
           Change which
         </Button>
       </header>
@@ -322,11 +351,14 @@ function Batch({ start }: { start: BatchStart }) {
               }}
               recipes={recipes.data}
               recipe={fromRecipe?.id ?? null}
-              onRecipe={(chosen: KeptRecipe) => {
-                setSteps(chosen.steps);
-                setSaving(chosen.saving);
-                setRecipe(chosen.id);
-              }}
+              onRecipe={(chosen: KeptRecipe) =>
+                history.set((was) => ({
+                  ...was,
+                  steps: chosen.steps,
+                  saving: chosen.saving,
+                  recipe: chosen.id,
+                }))
+              }
               aside={
                 fromRecipe ? (
                   <>
@@ -453,7 +485,7 @@ function Batch({ start }: { start: BatchStart }) {
           onRemove={look ? () => removed("look") : null}
           onClose={() => {
             if (look?.look === "original" && !Object.values(look.touches).some(Boolean)) {
-              setSteps(withStep(steps, null, "look")); // a look that changes nothing isn't a step
+              dropStep("look"); // a look that changes nothing isn't a step
             }
             setEditing(null);
           }}
@@ -482,7 +514,7 @@ function Batch({ start }: { start: BatchStart }) {
           onRemove={() => removed("fix")}
           onClose={() => {
             if (!fixing.noise && !fixing.blur && !fixing.jpeg && !fixing.dark) {
-              setSteps(withStep(steps, null, "fix")); // fixes all off aren't a step
+              dropStep("fix"); // fixes all off aren't a step
             }
             setEditing(null);
           }}
@@ -495,7 +527,7 @@ function Batch({ start }: { start: BatchStart }) {
           onRemove={() => removed("restore")}
           onClose={() => {
             if (!restoring.colour && !restoring.faded) {
-              setSteps(withStep(steps, null, "restore")); // restoring all off isn't a step
+              dropStep("restore"); // restoring all off isn't a step
             }
             setEditing(null);
           }}
@@ -508,7 +540,7 @@ function Batch({ start }: { start: BatchStart }) {
           onRemove={() => removed("depth")}
           onClose={() => {
             if (!depthing.portrait && !depthing.fog && !depthing.tilt) {
-              setSteps(withStep(steps, null, "depth")); // tools all off aren't a step
+              dropStep("depth"); // tools all off aren't a step
             }
             setEditing(null);
           }}
@@ -530,7 +562,8 @@ function Batch({ start }: { start: BatchStart }) {
           saving={saving}
           onClose={() => setKeeping(false)}
           onKept={(made) => {
-            setRecipe(made.id);
+            // Kept: the batch is that recipe's now, which isn't a choice to undo.
+            history.quietly((was) => ({ ...was, recipe: made.id }));
             setKeeping(false);
           }}
         />

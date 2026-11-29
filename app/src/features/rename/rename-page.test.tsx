@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EngineProvider } from "@/lib/engine";
@@ -369,6 +369,46 @@ describe("RenamePage", () => {
     expect(body(fetch, "POST", "/renames")).toMatchObject({
       pick: { how: "ticked", ids: [21, 22] },
     });
+  });
+});
+
+describe("RenamePage, undo before renaming", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    shell.invoke.mockReset();
+  });
+  const undo = () => screen.getByRole("button", { name: "Undo" });
+  const settle = () => act(async () => undefined);
+
+  it("takes back a row left out and another pattern, a step at a time", async () => {
+    const fetch = engine({ "POST /renames/ab12/rename": change({ state: "running" }) });
+    renderPage("/rename");
+    const pair = await screen.findByRole("checkbox", {
+      name: "Rename IMG_4822.CR3 and IMG_4822.JPG",
+    });
+    expect(undo()).toBeDisabled();
+    fireEvent.click(pair);
+    await settle();
+    expect(undo()).toHaveAttribute("title", "Undo: Left out IMG_4822.CR3");
+    fireEvent.click(screen.getByRole("radio", { name: "20261114_184207.jpg" }));
+    await settle();
+    expect(undo()).toHaveAttribute("title", "Undo: Names like 20261114_184207.jpg");
+
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    await settle();
+    await waitFor(() => expect(body(fetch, "POST", "/renames")).toMatchObject({ pattern: "date" }));
+    fireEvent.click(undo());
+    await settle();
+
+    expect(
+      await screen.findByRole("checkbox", { name: "Rename IMG_4822.CR3 and IMG_4822.JPG" }),
+    ).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Rename 4 pictures" }));
+    await waitFor(() =>
+      expect(body(fetch, "POST", "/renames/ab12/rename")).toEqual({ leaveOut: [] }),
+    );
+    // Renaming is applied, History's to put back: the review's history starts afresh.
+    await waitFor(() => expect(undo()).toBeDisabled());
   });
 });
 

@@ -2622,6 +2622,18 @@ export const useDuplicateCounts = () =>
 export const useKeep = () => useEngineAction<DuplicateGroup>(["/duplicates"], "PUT");
 /** A group isn't the same: `notSame.mutate({ path: "/duplicates/12/not-same" })`. */
 export const useNotSame = () => useEngineAction<void>(["/duplicates"]);
+/** Which of a group to keep back to Mado's pick, the owner's choice undone:
+ * `forget.mutate({ path: "/duplicates/12/keep" })`. */
+export const useForgetKeep = () => useEngineAction<DuplicateGroup>(["/duplicates"], "DELETE");
+
+/** "Not the same" undone: the pictures, and those the owner had kept (null: Mado's pick). */
+export interface SameAgain {
+  members: number[];
+  keep: number[] | null;
+}
+
+/** "Not the same" undone: `same.mutate({ path: "/duplicates/same", body: { members, keep } })`. */
+export const useSameAgain = () => useEngineAction<void>(["/duplicates"]);
 /** Sets aside the rest of groups as shown (`groups`), or of every one of a kind (`groups: null`,
  * `kind`, and the `version` the review saw). */
 export const useSetAside = () => useEngineAction<AsideDone>(DUPLICATES);

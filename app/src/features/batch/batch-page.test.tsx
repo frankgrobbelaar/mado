@@ -682,4 +682,136 @@ describe("BatchPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pick pictures" })).toBeInTheDocument();
   });
+
+  describe("undo before it goes to the queue", () => {
+    const undo = () => screen.getByRole("button", { name: "Undo", hidden: true });
+    const redo = () => screen.getByRole("button", { name: "Redo", hidden: true });
+    /** The moment after a person's action, so the next is a step of its own. */
+    const settle = () => act(async () => undefined);
+    async function addSize(name: RegExp) {
+      fireEvent.pointerDown(await screen.findByRole("button", { name: "Add a step" }), {
+        button: 0,
+        ctrlKey: false,
+      });
+      (await screen.findByRole("menuitem", { name: "Make it for a screen" })).click();
+      const card = await screen.findByRole("dialog", { name: "Make them for a screen" });
+      fireEvent.click(await within(card).findByRole("button", { name }));
+      await settle();
+      fireEvent.click(within(card).getByRole("button", { name: "Done" }));
+      await settle();
+    }
+
+    it("takes back a step added and how they're saved, a step at a time, and redoes them", async () => {
+      const fetch = fakeEngine(ENGINE);
+      renderBatch({ pick: { how: "ticked", ids: [1, 2, 3] }, picked: PICKED });
+      expect(await screen.findByRole("button", { name: "Undo" })).toBeDisabled();
+      await addSize(/^Phone/);
+      fireEvent.click(screen.getByRole("radio", { name: "Replace the originals" }));
+      await settle();
+      expect(undo()).toHaveAttribute("title", "Undo: Changed how they're saved");
+
+      fireEvent.click(undo());
+      await settle();
+      expect(screen.getByRole("radio", { name: "New pictures" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      expect(undo()).toHaveAttribute("title", "Undo: Added the size");
+      fireEvent.click(undo());
+      await settle();
+      expect(screen.getByText(/Pick what to do: cut out their subject/)).toBeInTheDocument();
+      expect(undo()).toBeDisabled();
+
+      fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
+      await settle();
+      await waitFor(() =>
+        expect(sent(fetch, "POST", "/batches/takes").at(-1)?.steps).toEqual([
+          { step: "size", size: "phone", shape: "crop", kind: null, quality: null, clean: true },
+        ]),
+      );
+      expect(redo()).toHaveAttribute("title", "Redo: Changed how they're saved");
+    });
+
+    it("starts from a recipe as one step, undone to where it began", async () => {
+      fakeEngine(ENGINE);
+      renderBatch({ pick: { how: "ticked", ids: [1, 2, 3] }, picked: PICKED });
+      fireEvent.click(await screen.findByRole("button", { name: "Holiday prints" }));
+      await settle();
+      expect(screen.getByRole("button", { name: "Holiday prints" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(undo()).toHaveAttribute("title", "Undo: Started from Holiday prints");
+
+      fireEvent.click(undo());
+      await settle();
+
+      expect(screen.getByRole("button", { name: "Holiday prints" })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+      expect(screen.getByText(/Pick what to do: cut out their subject/)).toBeInTheDocument();
+    });
+
+    it("shows the folder's name as it was once a name typed is undone", async () => {
+      fakeEngine(ENGINE);
+      renderBatch({ pick: { how: "ticked", ids: [1, 2, 3] }, picked: PICKED });
+      fireEvent.click(await screen.findByRole("button", { name: "Change save" }));
+      const card = await screen.findByRole("dialog", { name: "How they're saved" });
+      fireEvent.click(within(card).getByRole("radio", { name: /In a folder called/ }));
+      await settle();
+      const name = within(card).getByLabelText("The folder's name");
+      name.focus();
+      fireEvent.change(name, { target: { value: "Prints" } });
+      await settle();
+      name.blur();
+      await settle();
+
+      fireEvent.keyDown(card, { key: "z", ctrlKey: true });
+      await settle();
+
+      expect(within(card).getByLabelText("The folder's name")).toHaveValue("Edited");
+    });
+
+    it("leaves the steps alone under the card that keeps them as a recipe", async () => {
+      fakeEngine(ENGINE);
+      renderBatch({ pick: { how: "ticked", ids: [1, 2, 3] }, picked: PICKED });
+      fireEvent.click(await screen.findByRole("button", { name: "Holiday prints" }));
+      await settle();
+      fireEvent.click(screen.getByRole("radio", { name: "Replace the originals" }));
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Keep as a recipe…" }));
+      const card = await screen.findByRole("dialog", { name: "Keep as a recipe" });
+
+      fireEvent.keyDown(card, { key: "z", ctrlKey: true });
+      await settle();
+
+      expect(
+        screen.getByRole("radio", { name: "Replace the originals", hidden: true }),
+      ).toHaveAttribute("aria-checked", "true");
+    });
+
+    it("answers Ctrl+Z inside a step's card, as its changes are the batch's", async () => {
+      fakeEngine(ENGINE);
+      renderBatch({ pick: { how: "ticked", ids: [1, 2, 3] }, picked: PICKED });
+      fireEvent.pointerDown(await screen.findByRole("button", { name: "Add a step" }), {
+        button: 0,
+        ctrlKey: false,
+      });
+      (
+        await screen.findByRole("menuitem", { name: "Fix: noise, blur, JPEG blocks, dark" })
+      ).click();
+      const card = await screen.findByRole("dialog", { name: "Fix them" });
+      await settle();
+      fireEvent.click(within(card).getByRole("switch", { name: "Blur" }));
+      await settle();
+      expect(within(card).getByRole("switch", { name: "Blur" })).toBeChecked();
+
+      fireEvent.keyDown(card, { key: "z", ctrlKey: true });
+      await settle();
+
+      expect(within(card).getByRole("switch", { name: "Blur" })).not.toBeChecked();
+      expect(within(card).getByRole("switch", { name: "Noise" })).toBeChecked();
+    });
+  });
 });

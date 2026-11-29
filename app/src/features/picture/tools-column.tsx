@@ -17,6 +17,11 @@ import { SizeTab } from "./size-tab";
 
 export type Tool = "size" | "looks" | "edit" | "fix" | "depth";
 
+/** Whether a place a step was made is one of the tools' tabs. */
+export function isTool(where: string): where is Tool {
+  return TOOLS.some((tool) => tool.key === where);
+}
+
 const TOOLS = [
   { key: "size", label: "Size" },
   { key: "looks", label: "Looks" },

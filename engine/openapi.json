@@ -4039,6 +4039,86 @@
             }
           }
         }
+      },
+      "delete": {
+        "summary": "Forget Keep",
+        "description": "Which of a group to keep goes back to Mado's pick: the owner's choice undone in the review,\nbefore anything is set aside.",
+        "operationId": "forget_keep_duplicates__key__keep_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/duplicates/same": {
+      "post": {
+        "summary": "Same Again",
+        "description": "\"Not the same\" undone in the review: the pictures are a group again (while their files are\nas they were), keeping the ones the owner had chosen (`keep`), or Mado's pick.",
+        "operationId": "same_again_duplicates_same_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Same"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/duplicates/{key}/not-same": {
@@ -13408,6 +13488,40 @@
           "waits"
         ],
         "title": "Row"
+      },
+      "Same": {
+        "properties": {
+          "members": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "minItems": 2,
+            "title": "Members"
+          },
+          "keep": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array",
+                "maxItems": 10000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep"
+          }
+        },
+        "type": "object",
+        "required": [
+          "members"
+        ],
+        "title": "Same",
+        "description": "\"Not the same\" undone: the pictures, and which of them the owner kept, if they'd chosen."
       },
       "SampleOut": {
         "properties": {

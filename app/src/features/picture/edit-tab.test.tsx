@@ -850,4 +850,207 @@ describe("The Edit tab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Go to the Size tab" }));
     expect(await screen.findByRole("tab", { name: "Size", selected: true })).toBeInTheDocument();
   });
+
+  describe("undo before applying", () => {
+    const undo = () => screen.getByRole("button", { name: "Undo" });
+    const redo = () => screen.getByRole("button", { name: "Redo" });
+    /** A part picked at the middle, then erased, each a step of the page's history. */
+    async function pickAndErase(fetch: Fetch) {
+      await openEdit();
+      clickAt(await thePicture(), 0.5, 0.5);
+      fireEvent.pointerUp(window);
+      await screen.findByText("Part 1 · picked with one click");
+      fireEvent.click(screen.getByRole("button", { name: "Erase" }));
+      await waitFor(() => expect(sent(fetch, "POST", "/pictures/11/edit")).toHaveLength(1));
+      await waitFor(() => expect(undo()).toHaveAttribute("title", "Undo: Erased a part"));
+    }
+
+    it("takes back an erase with the part it was made from, then the part, and redoes them", async () => {
+      const fetch = engine();
+      renderPage();
+      await pickAndErase(fetch);
+
+      fireEvent.click(undo());
+      // The part the erase was made from is picked again, ready to be erased another way.
+      expect(await screen.findByText("Part 1 · picked with one click")).toBeInTheDocument();
+      expect(undo()).toHaveAttribute("title", "Undo: Picked a part");
+      expect(redo()).toHaveAttribute("title", "Redo: Erased a part");
+      await waitFor(() =>
+        expect(sent(fetch, "POST", "/pictures/11/plan").at(-1)).toMatchObject({ edit: null }),
+      );
+
+      fireEvent.click(undo());
+      await waitFor(() => expect(screen.queryByText("Part 1 · picked with one click")).toBeNull());
+      expect(undo()).toBeDisabled();
+
+      fireEvent.click(redo());
+      fireEvent.click(await waitFor(() => redo()));
+      await waitFor(() =>
+        expect(sent(fetch, "POST", "/pictures/11/plan").at(-1)).toMatchObject({
+          edit: { version: details.version, edits: [ERASE] },
+        }),
+      );
+      // Redoing asks nothing of the engine: the erase is made from what's kept.
+      expect(sent(fetch, "POST", "/pictures/11/edit")).toHaveLength(1);
+    });
+
+    it("makes nothing a step that changes nothing: Esc with nothing picked", async () => {
+      engine();
+      renderPage();
+      await openEdit();
+      await thePicture();
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      await act(async () => undefined);
+      expect(undo()).toBeDisabled();
+    });
+
+    it("takes back Start again as one step", async () => {
+      const fetch = engine();
+      renderPage();
+      await pickAndErase(fetch);
+      fireEvent.click(screen.getByRole("button", { name: "Start again" }));
+      await waitFor(() => expect(undo()).toHaveAttribute("title", "Undo: Start again"));
+
+      fireEvent.click(undo());
+
+      await waitFor(() =>
+        expect(sent(fetch, "POST", "/pictures/11/plan").at(-1)).toMatchObject({
+          edit: { edits: [ERASE] },
+        }),
+      );
+    });
+
+    it("waits while an edit is being made, as what comes back is a step of its own", async () => {
+      const fetch = engine({
+        "POST /pictures/11/edit": () => new Response(new ReadableStream({ start() {} })),
+      });
+      renderPage();
+      await openEdit();
+      clickAt(await thePicture(), 0.5, 0.5);
+      fireEvent.pointerUp(window);
+      await screen.findByText("Part 1 · picked with one click");
+      await waitFor(() => expect(undo()).toBeEnabled());
+
+      fireEvent.click(screen.getByRole("button", { name: "Erase" }));
+
+      await waitFor(() => expect(sent(fetch, "POST", "/pictures/11/edit")).toHaveLength(1));
+      expect(undo()).toBeDisabled();
+      fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+      expect(screen.getByText("Part 1 · picked with one click")).toBeInTheDocument();
+    });
+
+    it("lets go of an edit that comes back once the picture changed, as it was made on what it was", async () => {
+      let shown = details;
+      let open: () => void = () => undefined;
+      const slow = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      const fetch = engine({
+        "/pictures/11": () => shown,
+        "POST /pictures/11/edit": async () => {
+          await slow;
+          return { seconds: 0.2, place: "card", waited: 0, smeared: false };
+        },
+      });
+      const queries = renderPage();
+      fireEvent.click(await screen.findByRole("tab", { name: "Looks" }));
+      const grid = await screen.findByRole("radiogroup", { name: "Looks" });
+      fireEvent.click(within(grid).getByRole("radio", { name: "Warm film" }));
+      fireEvent.pointerUp(window);
+      await act(async () => undefined);
+      await openEdit();
+      clickAt(await thePicture(), 0.5, 0.5);
+      fireEvent.pointerUp(window);
+      await screen.findByText("Part 1 · picked with one click");
+      fireEvent.click(screen.getByRole("button", { name: "Erase" }));
+      await waitFor(() => expect(sent(fetch, "POST", "/pictures/11/edit")).toHaveLength(1));
+
+      shown = { ...details, version: "v11-changed-elsewhere" };
+      await act(() => queries.invalidateQueries());
+      // The picture as it is now is read before the erase comes back: the part picked on what it
+      // was has gone from the history.
+      await waitFor(() => expect(undo()).toHaveAttribute("title", "Undo: Warm film at 100%"));
+      await act(async () => open());
+      await waitFor(() => expect(screen.queryByText("Making the edit…")).toBeNull());
+      await act(() => new Promise((done) => setTimeout(done, 500))); // the plan asked again, if at all
+
+      // What came back was made on the picture as it was: it isn't a step, and Save never asks for it.
+      await waitFor(() => expect(undo()).toBeEnabled());
+      expect(undo()).toHaveAttribute("title", "Undo: Warm film at 100%");
+      const asked = sent(fetch, "POST", "/pictures/11/plan") as { edit?: { edits: unknown[] } }[];
+      expect(asked.some((each) => each.edit?.edits.length)).toBe(false);
+    });
+
+    it("makes Esc after an erase no step, and the next part picked says so", async () => {
+      const fetch = engine();
+      renderPage();
+      await pickAndErase(fetch);
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      await act(async () => undefined);
+      expect(undo()).toHaveAttribute("title", "Undo: Erased a part");
+
+      clickAt(await thePicture(), 0.3, 0.3);
+      fireEvent.pointerUp(window);
+      await waitFor(() => expect(undo()).toHaveAttribute("title", "Undo: Picked a part"));
+    });
+
+    it("says nothing of edits let go when the next picture opens, one Mado read already", async () => {
+      const sail = { ...details, ...(PICTURES[1] as (typeof PICTURES)[number]), folderId: 1 };
+      const fetch = engine({
+        "/pictures/11/neighbours": { before: [], after: [PICTURES[1]] },
+        "/pictures/12": sail,
+        "/pictures/12/neighbours": { before: [DUSK], after: [] },
+        "/pictures/12/view": () =>
+          new Response(new Blob(["made-up picture"], { type: "image/webp" })),
+        "/pictures/12/thumbnail": () =>
+          new Response(new Blob(["made-up picture"], { type: "image/webp" })),
+      });
+      renderPage();
+      const step = async (name: string) => {
+        await waitFor(() => expect(screen.getByRole("button", { name })).toBeEnabled());
+        fireEvent.click(screen.getByRole("button", { name }));
+      };
+      // Little sail read once, then back to the harbour to erase a part of it.
+      await step("Next picture");
+      expect(await screen.findByRole("heading", { name: "Little sail" })).toBeInTheDocument();
+      await step("Previous picture");
+      expect(await screen.findByRole("heading", { name: "Harbour at dusk" })).toBeInTheDocument();
+      await pickAndErase(fetch);
+      fireEvent.click(await screen.findByRole("tab", { name: "Size" }));
+
+      await step("Next picture");
+
+      expect(await screen.findByRole("heading", { name: "Little sail" })).toBeInTheDocument();
+      await act(async () => undefined);
+      expect(undo()).toBeDisabled();
+      await openEdit();
+      await act(async () => undefined);
+      expect(screen.queryByText(/changed since Mado read it/)).toBeNull();
+    });
+
+    it("never brings back edits for a version of the picture that's gone", async () => {
+      let shown = details;
+      const fetch = engine({ "/pictures/11": () => shown });
+      const queries = renderPage();
+      // A look chosen first, then a part picked and erased.
+      fireEvent.click(await screen.findByRole("tab", { name: "Looks" }));
+      const grid = await screen.findByRole("radiogroup", { name: "Looks" });
+      fireEvent.click(within(grid).getByRole("radio", { name: "Warm film" }));
+      fireEvent.pointerUp(window);
+      await act(async () => undefined);
+      await pickAndErase(fetch);
+
+      shown = { ...details, version: "v11-changed-elsewhere" };
+      await act(() => queries.invalidateQueries());
+      expect(await screen.findAllByText(/changed since Mado read it/)).not.toHaveLength(0);
+
+      // What was made on the picture as it was has gone from every step: Undo goes past it.
+      expect(undo()).toHaveAttribute("title", "Undo: Warm film at 100%");
+      fireEvent.click(undo());
+      await waitFor(() => expect(undo()).toBeDisabled());
+      expect(redo()).toHaveAttribute("title", "Redo: Warm film at 100%");
+      const asked = sent(fetch, "POST", "/pictures/11/plan") as { edit?: unknown }[];
+      expect(asked.at(-1)?.edit ?? null).toBeNull();
+    });
+  });
 });

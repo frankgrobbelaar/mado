@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Monitor, Undo2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Monitor } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { EngineProblem } from "@/components/engine-problem";
@@ -8,6 +8,7 @@ import { useStatusNote } from "@/components/shell/status-note";
 import { Loading, Skeleton } from "@/components/skeleton";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
+import { UndoButtons, useUndoKeys } from "@/components/undo";
 import {
   type DepthRead,
   type DepthStep,
@@ -44,31 +45,33 @@ import {
   usePlan,
   useReadAgain,
   useScratches,
+  useSizes,
   useStyles,
   useTools,
 } from "@/lib/engine";
 import { showInFolder, useExplorer } from "@/lib/explorer";
 import { madeWith, size, split, stem, takenOn } from "@/lib/format";
+import { type How, type Step, type Undoable, useHistory } from "@/lib/history";
 import { useSettled } from "@/lib/settled";
 import { cn } from "@/lib/utils";
-import { DEPTH_MODEL, hasDepth, NO_DEPTH, readsDepth, withDepth } from "./depth";
+import { type Choices, carried, FIRST, forVersion, said, withoutGone } from "./choices";
+import { DEPTH_MODEL, hasDepth, readsDepth, withDepth } from "./depth";
 import { DepthStage, MotionStage } from "./depth-stage";
 import { type DepthMode, DepthTab } from "./depth-tab";
 import { EditStage, type EditTool } from "./edit-stage";
 import { type Backing, EditTab } from "./edit-tab";
-import { bare, NOTHING, tooBig, usePicking } from "./editing";
+import { bare, NOTHING, tooBig, UNPICKED, usePicking } from "./editing";
 import { FixStage } from "./fix-stage";
 import { FixTab } from "./fix-tab";
 import { fixed, hasFix, NO_FIX } from "./fixes";
 import { LooksStage } from "./looks-stage";
-import { changes, OnlyOnAPart, ORIGINAL, PLAIN, TOUCHES } from "./looks-tab";
+import { changes, OnlyOnAPart, ORIGINAL, TOUCHES } from "./looks-tab";
 import { MOTION_START, type MotionChoices, type MotionMaker, useMotionMaker } from "./motion";
 import { NeighbourStrip } from "./neighbour-strip";
 import { LookOnly, WhereItLives } from "./outside";
-import { networkOf, type PictureStyle, painted, styleName } from "./painting";
+import { networkOf, painted, styleName } from "./painting";
 import {
   hasRestore,
-  NO_RESTORE,
   RESTORE_MODELS,
   restored,
   restoreModels,
@@ -78,9 +81,10 @@ import {
 import { SaveHeld } from "./save-section";
 import { ScratchStage } from "./scratch-stage";
 import { SizeStage } from "./size-stage";
+import { sizeName } from "./size-tab";
 import { Stage, type Zoom } from "./stage";
 import { StylesSection } from "./styles-section";
-import { type Tool, ToolsColumn } from "./tools-column";
+import { isTool, type Tool, ToolsColumn } from "./tools-column";
 
 // Controls that keep the arrow keys to themselves.
 const CONTROLS =
@@ -122,68 +126,65 @@ export function PicturePage() {
   const navigate = useNavigate();
   const [zoom, setZoom] = useState<Zoom>("fit");
   const [tool, setTool] = useState<Tool>("size");
-  // The size, the look and the painting style chosen stay from picture to picture (a picture's
-  // style read but not kept too); what the picture is and the point a crop is around are each
-  // picture's own.
-  const [sized, setSized] = useState<SizeStep | null>(null);
-  const [look, setLook] = useState<LookStep>(PLAIN);
+  const looks = useLooks();
+  const styles = useStyles();
+  const sizes = useSizes();
+  // Every choice that changes what Save makes, on every tab, is a step of the page's one history
+  // (choices.ts): Undo and Redo in the header, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z.
+  const history = useHistory<Choices>(FIRST, {
+    describe: (before, after) =>
+      said(before, after, {
+        look: (each) =>
+          [...(looks.data?.looks ?? []), ...(looks.data?.yours ?? [])].find(
+            (one) => one.id === each,
+          )?.name ?? "",
+        size: (each) => sizeName(each, sizes.data),
+        style: (step) => styleName(step, styles.data),
+      }),
+  });
+  const choices = history.value;
+  const { sized, look, paint, pictureStyle, edits, editedOn, strokes, fix, restore, checking } =
+    choices;
+  const depth = choices.depth;
   const [pointed, setPointed] = useState<LookStep | null>(null);
-  const [paint, setPaint] = useState<PaintStep | null>(null);
   const [pointedPaint, setPointedPaint] = useState<PaintStep | null>(null);
-  const [pictureStyle, setPictureStyle] = useState<PictureStyle | null>(null);
   const [held, setHeld] = useState(false);
-  // The edits are each picture's own: another picture starts with none, as the parts picked do.
-  const [edits, setEdits] = useState<Edit[]>([]);
-  const [editedOn, setEditedOn] = useState<string | null>(null);
   const [editedSince, setEditedSince] = useState<number | null>(null);
   const [editTool, setEditTool] = useState<EditTool>("select");
-  const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [brush, setBrush] = useState(0.04);
   const [eraseQuality, setEraseQuality] = useState<Quality>("fast");
   const [cutQuality, setCutQuality] = useState<Quality>("fast");
   const [backing, setBacking] = useState<Backing>({ behind: "nothing", colour: "#ffffff" });
-  // The fixes are each picture's own, as its flaws are; so are its depth tools and 3D photo.
-  const [fix, setFix] = useState<FixStep>(NO_FIX);
-  // Restoring is each picture's own too, its scratches' strokes tied to its version; the stage
-  // shows their mask while it's being checked.
-  const [restore, setRestore] = useState<RestoreStep>(NO_RESTORE);
   const [restoredSince, setRestoredSince] = useState<number | null>(null);
-  const [checking, setChecking] = useState(false);
   const [scratchBrush, setScratchBrush] = useState<number>(SCRATCH_BRUSH.first);
   const [restoreNote, setRestoreNote] = useState<string | null>(null);
-  const [depth, setDepth] = useState<DepthStep>(NO_DEPTH);
   const [depthMode, setDepthMode] = useState<DepthMode>("picture");
-  const [choices, setChoices] = useState<MotionChoices>(MOTION_START);
+  const [motion, setMotion] = useState<MotionChoices>(MOTION_START);
   const [smeared, setSmeared] = useState(false);
   const [letGo, setLetGo] = useState<string | null>(null);
   const [shownFor, setShownFor] = useState(id);
+  // The render another picture opens in: what's read of the last one says nothing of this one.
+  const switching = shownFor !== id;
+  // The picture's version the choices were last made for, and the looks and styles they were
+  // last checked against.
+  const [readVersion, setReadVersion] = useState<string | null>(null);
+  const [checkedAgainst, setCheckedAgainst] = useState<[unknown, unknown]>([null, null]);
   const location = useLocation();
   const opened = location.state as { fresh?: boolean } | null;
   const own = location.pathname.startsWith(OWN);
   if (shownFor !== id) {
+    // Another picture: its history starts afresh from what carries over (the size, the look and
+    // the style), so Undo never reaches back into the last picture's choices.
     setShownFor(id);
     setPointed(null);
     setPointedPaint(null);
-    setEdits([]);
-    setEditedOn(null);
     setEditedSince(null);
-    setStrokes([]);
     setSmeared(false);
     setLetGo(null);
-    setFix(NO_FIX);
-    setRestore(NO_RESTORE);
     setRestoredSince(null);
-    setChecking(false);
     setRestoreNote(null);
-    setDepth(NO_DEPTH);
-    if (opened?.fresh) {
-      // A picture Mado just made, opened from its job: shown as it is, not made again.
-      setSized(null);
-      setLook(PLAIN);
-      setPaint(null);
-    } else if (sized && (sized.focus || sized.kind)) {
-      setSized({ ...sized, focus: null, kind: null });
-    }
+    setReadVersion(null);
+    history.reset(carried(choices, Boolean(opened?.fresh)));
   }
   const jobs = usePictureJobs(id);
   // Once its Save is done, the picture is asked for again: one from outside the library, which
@@ -198,48 +199,96 @@ export function PicturePage() {
     if (latestJob?.state === "done" && before !== null && before !== now) void refetchPicture();
   }, [latestJob, refetchPicture]);
   const version = picture.data?.version ?? "";
-  // A picture whose file changed since its edits were made: they were made on what it was. When
-  // it was Mado's own Save in the original's place, the edits are in it now, so they go quietly.
-  if (editedOn !== null && picture.data && picture.data.version !== editedOn) {
-    setEditedOn(null);
-    setEditedSince(null);
-    setEdits([]);
-    setStrokes([]);
-    setSmeared(false);
-    setLetGo(
-      savedInPlace(jobs.data?.[0], editedSince)
-        ? null
-        : `${picture.data.name} changed since Mado read it, so your edits were let go. Start again with it as it is now.`,
-    );
-  }
-  // A picture whose file changed since restoring began. When it was Mado's own Save in the
-  // original's place, the restoring is in it now, so it goes quietly, as edits do (colouring it
-  // again would guess anew). Otherwise colour and faded colours go on with it as it is, while
-  // scratches' strokes, painted on what it was, go: its scratches are found again on it as it is
-  // now, the mask shown to check again.
-  if (
-    hasRestore(restore) &&
-    restore.version !== null &&
-    picture.data &&
-    picture.data.version !== restore.version
-  ) {
-    if (savedInPlace(jobs.data?.[0], restoredSince)) {
-      setRestore(NO_RESTORE);
-      setRestoredSince(null);
-      setChecking(false);
-      setRestoreNote(null);
-    } else if (restore.scratches) {
-      setRestore({ ...restore, version: picture.data.version, scratches: { strokes: [] } });
-      setChecking(true);
-      setRestoreNote(
-        `${picture.data.name} changed since Mado found its scratches, so they were found again on it as it is now: check the mask again.`,
-      );
-    } else {
-      setRestore({ ...restore, version: picture.data.version });
+  // The picture shown, as it is now: an edit coming back for another is let go.
+  const shownNow = useRef("");
+  shownNow.current = `${id}|${version}`;
+  // When the edits and restoring began, so a Save in the original's place asked for since is
+  // known to hold them.
+  if (edits.length > 0 && editedSince === null) setEditedSince(Date.now());
+  if (edits.length === 0 && editedSince !== null) setEditedSince(null);
+  if (hasRestore(restore) && restoredSince === null) setRestoredSince(Date.now());
+  if (!hasRestore(restore) && restoredSince !== null) setRestoredSince(null);
+  // A picture whose file changed: what was made on what it was can't come back, in any step of
+  // the history. Edits made on it are let go (when it was Mado's own Save in the original's place
+  // they're in it now, so quietly); restoring's colour goes on with it as it is, while scratches'
+  // strokes, painted on what it was, go, the scratches found again and the mask to check again
+  // (Mado's own Save in its place holds the restoring, so it goes quietly, as edits do).
+  if (!switching && picture.data && picture.data.version !== readVersion) {
+    const now = picture.data.version;
+    setReadVersion(now);
+    if (readVersion !== null) {
+      const job = jobs.data?.[0];
+      const inPlace = savedInPlace(job, restoredSince);
+      if (editedOn !== null && editedOn !== now) {
+        setSmeared(false);
+        setLetGo(
+          savedInPlace(job, editedSince)
+            ? null
+            : `${picture.data.name} changed since Mado read it, so your edits were let go. Start again with it as it is now.`,
+        );
+      }
+      if (hasRestore(restore) && restore.version !== null && restore.version !== now) {
+        setRestoreNote(
+          !inPlace && restore.scratches
+            ? `${picture.data.name} changed since Mado found its scratches, so they were found again on it as it is now: check the mask again.`
+            : null,
+        );
+      }
+      history.rewrite((each) => forVersion(each, now, { inPlace }));
     }
   }
-  const picking = usePicking(id, version, edits, { keyedByEdits: true });
-  const lookPicking = usePicking(id, version, edits, { keyedByEdits: false });
+  // A look or a style of the owner's deleted meanwhile can't come back: every step naming one has
+  // the picture without it, so Undo and Redo never ask for what isn't there.
+  if (checkedAgainst[0] !== looks.data || checkedAgainst[1] !== styles.data) {
+    setCheckedAgainst([looks.data, styles.data]);
+    const known = {
+      looks: looks.data
+        ? new Set([...looks.data.looks, ...looks.data.yours].map((each) => each.id))
+        : null,
+      styles: styles.data
+        ? new Set(
+            [...styles.data.painters, ...styles.data.classics, ...styles.data.yours].map(
+              (each) => each.id,
+            ),
+          )
+        : null,
+    };
+    if (known.looks || known.styles) history.rewrite((each) => withoutGone(each, known));
+  }
+
+  /** A choice made on the tab open: a step of the page's history. */
+  function choose(part: Partial<Choices> | ((was: Choices) => Partial<Choices>), how: How = {}) {
+    history.set((was) => ({ ...was, ...(typeof part === "function" ? part(was) : part) }), {
+      where: tool,
+      ...how,
+    });
+  }
+  // What's picked is a step too (the Edit tab's for its next edit, the Looks tab's for the parts
+  // its look goes on); none picked is none, whatever it was picked on. The outline drawn again for
+  // different edits is no one's choice, so it isn't a step.
+  const picking = usePicking(id, version, edits, {
+    keyedByEdits: true,
+    held: choices.editPicked,
+    onHeld: (next, why) => {
+      const held = next.picked.parts.length ? next : UNPICKED;
+      if (why === "refresh") history.quietly((was) => ({ ...was, editPicked: held }));
+      else choose(() => ({ editPicked: held }), { where: "edit", merge: null });
+    },
+  });
+  const lookPicking = usePicking(id, version, edits, {
+    keyedByEdits: false,
+    held: choices.lookPicked,
+    onHeld: (next, why) => {
+      const held = next.picked.parts.length ? next : UNPICKED;
+      if (why === "refresh") history.quietly((was) => ({ ...was, lookPicked: held }));
+      else
+        choose(() => ({ lookPicked: held }), {
+          where: why === "adopt" ? "edit" : "looks",
+          merge: null,
+          ...(why === "adopt" ? { label: "A look on the parts picked" } : {}),
+        });
+    },
+  });
   const editing = useEdit();
   // The plan follows the look, the fixes and the style once they stop changing (a strength being
   // dragged).
@@ -350,50 +399,81 @@ export function PicturePage() {
     lookPicking.refresh();
   });
 
-  /** Restoring changed: its first change marks when it began, so a Save in the original's place
-   * asked for since is known to hold it. */
+  /** Restoring changed, on the Fix tab. */
   function changeRestore(step: RestoreStep) {
-    setRestore(step);
-    if (restoredSince === null && hasRestore(step)) setRestoredSince(Date.now());
+    choose({ restore: step });
   }
 
-  /** Another tab chosen. The scratches' mask is the Fix tab's own: leaving it counts as checked,
-   * so the other tabs show the picture as Save makes it, its scratches filled. A mask found again
-   * while another tab was open waits to be seen there. */
+  /** Another tab chosen: not a step. The scratches' mask is the Fix tab's own: leaving it counts
+   * as checked, so the other tabs show the picture as Save makes it, its scratches filled. A mask
+   * found again while another tab was open waits to be seen there. */
   function chooseTool(next: Tool) {
     setTool(next);
-    if (tool === "fix" && next !== "fix") setChecking(false);
+    if (tool === "fix" && next !== "fix") {
+      history.quietly((was) => (was.checking ? { ...was, checking: false } : was));
+    }
   }
 
-  /** An edit made, the next step of the picture's recipe; the previews show it once it's made. */
+  /** A step undone or redone. One made on another tab shows that tab, so the owner sees what
+   * changed rather than have what Save makes change out of sight; what was said of the last edit
+   * or the scratches is let go. */
+  function moved(step: Step | null) {
+    if (!step) return;
+    setSmeared(false);
+    setLetGo(null);
+    setRestoreNote(null);
+    editing.reset();
+    if (step.where && step.where !== tool && isTool(step.where)) chooseTool(step.where);
+  }
+  const undoable: Undoable = {
+    ...history,
+    undo: () => moved(history.undone()),
+    redo: () => moved(history.redone()),
+  };
+  // Undo and Redo wait while an edit is being made or parts are being picked: what comes back is
+  // a step of its own, and would land on the page as it was undone.
+  const waiting = editing.isPending || picking.pending || lookPicking.pending;
+  useUndoKeys(undoable, { disabled: waiting || !picture.data || picture.data.aside });
+
+  /** An edit made, the next step of the picture's recipe; the previews show it once it's made.
+   * One that comes back once another picture is open, or this one changed, was made on what's
+   * gone: it's let go. The parts it was made from go with it (undoing it brings them back). */
   function apply(edit: Edit, replacing = false) {
     const all = replacing ? [...edits.slice(0, -1), edit] : [...edits, edit];
+    const on = editedOn ?? version;
+    const madeOn = `${id}|${on}`;
     setSmeared(false);
     editing.mutate(
-      { path: `/pictures/${id}/edit`, body: { version: editedOn ?? version, edits: all } },
+      { path: `/pictures/${id}/edit`, body: { version: on, edits: all } },
       {
         onSuccess: (facts) => {
-          setEdits(all);
-          setEditedOn(editedOn ?? version);
-          setEditedSince(editedSince ?? Date.now());
+          if (shownNow.current !== madeOn) return;
+          choose(
+            (was) => ({
+              edits: all,
+              editedOn: on,
+              editPicked: UNPICKED,
+              strokes: edit.kind === "erase" && edit.strokes.length ? [] : was.strokes,
+            }),
+            { where: "edit", merge: null },
+          );
           setLetGo(null);
           setSmeared(facts.smeared);
-          if (edit.kind === "erase" && edit.strokes.length) setStrokes([]);
         },
       },
     );
   }
 
+  /** Every edit, part picked and stroke let go, as one step Undo takes back. */
   function startAgain() {
-    setEdits([]);
-    setEditedOn(null);
-    setEditedSince(null);
-    setStrokes([]);
+    choose(
+      { edits: [], editedOn: null, strokes: [], editPicked: UNPICKED },
+      { label: "Start again" },
+    );
     setSmeared(false);
-    picking.clear();
+    picking.cancel();
     editing.reset();
   }
-
   const to = (other: number) => `/library/pictures/${other}${context ? `?${context}` : ""}`;
   const previous = neighbours.data?.before.at(-1);
   const next = neighbours.data?.after[0];
@@ -468,6 +548,7 @@ export function PicturePage() {
     shown.folder === null ? undefined : folders.data?.find((f) => f.id === shown.folder);
   const back = shown.dir ? (shown.dir.split("/").at(-1) ?? shown.dir) : (listed?.name ?? "Library");
   const looking = tool === "looks";
+  const undoHere = Boolean(picture.data && !picture.data.aside);
   const editingNow = tool === "edit";
   const fixing = tool === "fix";
   const editProblem = editing.isError ? editing.error.message : picking.problem;
@@ -528,39 +609,27 @@ export function PicturePage() {
               </Button>
             </span>
           )}
-          {editingNow ? (
+          {undoHere && (
+            // Undo and Redo on every tab, where Picture-Edit draws Undo: what any tab chose, one
+            // history for the page. Start again stays the Edit tab's.
             <span className="ml-auto flex gap-2">
-              <Button
-                size="sm"
-                aria-label="Undo"
-                title="Undo the last edit"
-                className="w-9 bg-transparent px-0"
-                disabled={edits.length === 0 || editing.isPending}
-                onClick={() => {
-                  const rest = edits.slice(0, -1);
-                  setEdits(rest);
-                  if (rest.length === 0) {
-                    setEditedOn(null);
-                    setEditedSince(null);
+              <UndoButtons history={undoable} disabled={waiting} />
+              {editingNow && (
+                <Button
+                  size="sm"
+                  className="bg-transparent font-medium"
+                  disabled={
+                    edits.length === 0 && picking.picked.parts.length === 0 && strokes.length === 0
                   }
-                  setSmeared(false);
-                }}
-              >
-                <Undo2 size={16} aria-hidden="true" />
-              </Button>
-              <Button
-                size="sm"
-                className="bg-transparent font-medium"
-                disabled={
-                  edits.length === 0 && picking.picked.parts.length === 0 && strokes.length === 0
-                }
-                onClick={startAgain}
-              >
-                Start again
-              </Button>
+                  onClick={startAgain}
+                >
+                  Start again
+                </Button>
+              )}
             </span>
-          ) : looking ? (
-            <HoldButton held={held} onHeld={setHeld} disabled={!ready} />
+          )}
+          {editingNow ? null : looking ? (
+            <HoldButton held={held} onHeld={setHeld} disabled={!ready} quiet={undoHere} />
           ) : (depthing && depthMode === "motion") ||
             (fixing && checking && restore.scratches) ? null : (
             <>
@@ -569,7 +638,7 @@ export function PicturePage() {
                 value={zoom}
                 options={ZOOMS}
                 onChange={setZoom}
-                className="ml-auto [&_button:not(:first-child)]:font-mono"
+                className={cn(!undoHere && "ml-auto", "[&_button:not(:first-child)]:font-mono")}
               />
               {depthing && <HoldButton held={held} onHeld={setHeld} disabled={!ready} quiet />}
               {!outside && !fixing && !depthing && (
@@ -662,7 +731,7 @@ export function PicturePage() {
                 strokes={strokes}
                 brush={brush}
                 held={held}
-                onStroke={(stroke) => setStrokes([...strokes, stroke])}
+                onStroke={(stroke) => choose((was) => ({ strokes: [...was.strokes, stroke] }))}
                 edited={edits.length > 0}
               />
             )}
@@ -709,7 +778,7 @@ export function PicturePage() {
                 restore={shownRestore}
                 fix={fixStep}
                 depth={depth}
-                onDepth={setDepth}
+                onDepth={(next) => choose({ depth: next })}
                 read={depthRead.data ?? null}
                 plan={depthStep ? madePlan : null}
                 zoom={zoom}
@@ -731,7 +800,9 @@ export function PicturePage() {
                 look={looked}
                 paint={paintStep}
                 plan={sized ? madePlan : null}
-                onFocus={(focus) => sized && setSized({ ...sized, focus })}
+                onFocus={(focus) =>
+                  choose((was) => ({ sized: was.sized && { ...was.sized, focus } }))
+                }
               />
             )}
           </>
@@ -761,9 +832,9 @@ export function PicturePage() {
             tool={tool}
             onTool={chooseTool}
             size={sized}
-            onSize={setSized}
+            onSize={(next) => choose({ sized: next })}
             look={look}
-            onLook={setLook}
+            onLook={(next) => choose({ look: next })}
             onPoint={setPointed}
             recipe={recipe}
             plan={plan}
@@ -777,10 +848,10 @@ export function PicturePage() {
                 edit={editStep}
                 restore={shownRestore}
                 paint={paint}
-                onPaint={setPaint}
+                onPaint={(next) => choose({ paint: next })}
                 onPoint={setPointedPaint}
                 chosen={pictureStyle}
-                onChosen={setPictureStyle}
+                onChosen={(next) => choose({ pictureStyle: next })}
                 plan={plan.isPlaceholderData ? null : (plan.data ?? null)}
               />
             }
@@ -800,7 +871,7 @@ export function PicturePage() {
               <DepthTab
                 picture={picture.data}
                 depth={depth}
-                onDepth={setDepth}
+                onDepth={(next) => choose({ depth: next })}
                 mode={depthMode}
                 onMode={setDepthMode}
                 read={depthRead.data ?? null}
@@ -808,8 +879,8 @@ export function PicturePage() {
                 recipe={recipe}
                 plan={plan.isPlaceholderData ? null : (plan.data ?? null)}
                 settling={settling}
-                choices={choices}
-                onChoices={setChoices}
+                choices={motion}
+                onChoices={setMotion}
                 maker={maker}
               />
             }
@@ -817,11 +888,11 @@ export function PicturePage() {
               <FixTab
                 picture={picture.data}
                 fix={fix}
-                onFix={setFix}
+                onFix={(next) => choose({ fix: next })}
                 restore={restore}
                 onRestore={changeRestore}
                 checking={checking}
-                onChecking={setChecking}
+                onChecking={(next) => choose({ checking: next })}
                 scratches={scratches}
                 brush={scratchBrush}
                 onBrush={setScratchBrush}
@@ -864,7 +935,7 @@ export function PicturePage() {
                 brush={brush}
                 onBrush={setBrush}
                 strokes={strokes}
-                onClearBrush={() => setStrokes([])}
+                onClearBrush={() => choose({ strokes: [] })}
                 cutQuality={cutQuality}
                 onCutQuality={setCutQuality}
                 recipe={recipe}

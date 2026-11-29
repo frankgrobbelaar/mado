@@ -88,6 +88,13 @@ class Keep(ApiModel):
     members: Annotated[list[int], Field(min_length=1, max_length=10_000)]  # as the owner saw them
 
 
+class Same(ApiModel):
+    """ "Not the same" undone: the pictures, and which of them the owner kept, if they'd chosen."""
+
+    members: Annotated[list[int], Field(min_length=2, max_length=10_000)]
+    keep: Annotated[list[int] | None, Field(max_length=10_000)] = None
+
+
 class ShownGroup(ApiModel):
     """A group as the review showed it."""
 
@@ -171,6 +178,34 @@ def keep(key: int, body: Keep, conn: Database, finder: Finding) -> GroupOut:
     except ValueError as error:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from None
     return _group_out(group, latest, choices(conn), _Drives())
+
+
+@router.delete("/duplicates/{key}/keep")
+def forget_keep(key: int, conn: Database, finder: Finding) -> GroupOut:
+    """Which of a group to keep goes back to Mado's pick: the owner's choice undone in the review,
+    before anything is set aside."""
+    latest = finder.found()
+    group = _group(latest, key)
+    duplicates.forget(conn, group)
+    return _group_out(group, latest, choices(conn), _Drives())
+
+
+@router.post("/duplicates/same", status_code=status.HTTP_204_NO_CONTENT)
+def same_again(body: Same, conn: Database, finder: Finding) -> None:
+    """ "Not the same" undone in the review: the pictures are a group again (while their files are
+    as they were), keeping the ones the owner had chosen (`keep`), or Mado's pick."""
+    duplicates.same_again(conn, body.members)
+    latest = finder.regroup(conn)
+    if not body.keep:
+        return
+    wanted = set(body.keep)
+    group = next((each for each in latest.groups if wanted <= set(each.members)), None)
+    if group is None:
+        return  # not a group again (one changed since): Mado looks at them afresh
+    try:
+        duplicates.choose(conn, group, latest, body.keep, _now(), shown=body.members)
+    except ValueError:
+        return  # the group isn't as it was: Mado's pick stands
 
 
 @router.post("/duplicates/{key}/not-same", status_code=status.HTTP_204_NO_CONTENT)

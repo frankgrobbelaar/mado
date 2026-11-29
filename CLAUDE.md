@@ -8,7 +8,7 @@ own tool: one user, one PC, never commercial, no sign-in. The code is shared und
 licence: anyone may fork it, but the repo takes no contributions. It's the sibling of Kura (an
 anime library) and Maku (TV series and films), and stands on their foundations.
 
-**Where it stands (2026-11-24):** scoped with the owner and the repo set up on Kura's
+**Where it stands (2026-11-29):** scoped with the owner and the repo set up on Kura's
 foundations: CI, the installer, the updater and the downloads page; the window with its engine and
 token, Setup fetching ffmpeg, Settings (light or dark, Start with Windows, updates, nightly backups
 and restoring one, the export), and records damaged past use. The look is Graphite, the owner's
@@ -82,7 +82,10 @@ JPEG and AVIF; and Save with nothing made, always a new picture, a batch or a re
 and renaming by date taken, the first of the Later list (a name from the moment each picture was
 taken, proposed for a folder, the pictures ticked or the whole library and reviewed on a page of
 its own; renamed in the background a picture at a time, each checked first, the library following
-every picture renamed; History puts every name back).
+every picture renamed; History puts every name back); and undo before applying, at the owner's
+word (Undo and Redo, with Ctrl+Z and Ctrl+Y, for every choice on a picture's page before Save, on
+every tab, for a batch or a recipe being set up, and for the review pages' choices before they're
+applied: duplicates and bursts, each choice written back as it's undone, and renaming).
 Next: the rest of the Later list, by [What's next](#whats-next).
 
 ## Ground rules
@@ -1236,6 +1239,79 @@ Everything decided so far. Don't ask again; change only with the owner.
   History lines: a review of 10,501 pictures in 2.2 s (another pattern 1.1 s), renaming 1,052 with
   their XMPs in 6.3 s (6 ms a picture, the records following 0.12 ms of it), the scan after 0.9 s,
   putting them back 6.4 s.
+- Undo before applying, as built (the owner, 2026-11-24: "We also need the ability to undo changes
+  that have not yet been applied", in all three places offered; Claude's calls while the owner is
+  away; docs/architecture.md, "Undo before applying"): a picture's page before Save, a batch and a
+  recipe while they're set up, and the review pages before they're applied (duplicates and bursts
+  before Set aside, renaming before Rename) have Undo (↶) and Redo (↷), Ctrl+Z, and Ctrl+Y or
+  Ctrl+Shift+Z. It's one way for every page: `lib/history.ts`'s `useHistory` holds a page's
+  choices as snapshots, one a step, with what each step did in words, and `components/undo.tsx`
+  gives the buttons and the keys, so a page that comes later (shrinking the library) gets undo by
+  using them (app/AGENTS.md says how). The buttons
+  are where Picture-Edit draws Undo, Redo beside it, lucide's ↶ and ↷ as the Edit tab had them,
+  before a page's own controls and its primary action; pointed at, each says what it would do
+  ("Undo: Warm film at 60%"); with nothing to undo or redo they're quiet (disabled, "Nothing to
+  undo"). What's one step: everything one click or key changes, in the same moment, is one step
+  (the scratches turned on with their mask shown, a recipe started from); a drag or a held key is
+  one step, not one a pixel or a repeat, its changes made while the pointer or key is down sharing
+  a key till it comes up (a slider, the point to crop around, portrait blur's focus, tilt-shift's band); typing
+  in a field is one step till it's left; a result that arrives on its own (an edit made, a part
+  picked) is a step of its own and never joins another. 100 steps are kept, the oldest let go
+  first (a picture's snapshots share what didn't change, so they cost little). A new choice after
+  an undo lets the steps undone go. Nothing applied is ever undone: a Save, pictures set aside and a
+  batch in the queue have History's Put back; after a Save the page's choices stay and the history
+  goes on. On a picture's page every choice that changes what Save makes is a step, on every tab:
+  a size or print, the shape, its point, what the picture is, the model, cleaning first; a look,
+  its strength, each touch, the parts it's on; a painting style, its strength, its colours, its
+  setting, a picture as the style; each part picked on the Edit tab, each brush stroke and each edit
+  (Edit's own Undo is this one now, so the page has one ↶, and Start again stays, a step itself);
+  each fix and its setting; restoring's switches and strengths, each stroke on the scratches' mask
+  and Fill them in; the depth tools and their points, bands and strengths. Parts picked are steps
+  so that Ctrl+Z after a click takes the click back, not a choice out of sight, and undoing an
+  erase brings back the part it was made from (`usePicking` keeps its parts in the page's history
+  now). Not steps: which tab, the zoom, the brush's size, Fast or Best and what's behind for the
+  next erase or cut-out (each edit carries its own), the 3D photo's choices (it's made by its own
+  button and saved by its own Save) and the Save dialog's "Keep from the original" (the dialog's,
+  not the recipe's; Cancel lets them go). Undoing or redoing a step made on another tab shows that
+  tab, so the owner sees what changed rather than have what Save makes change out of sight.
+  Another picture (the arrows, the strip, Back) starts a fresh history from what carries over (the
+  size, the look and the style, as before), the simplest and clearest: Undo never reaches into
+  another picture's choices, whose edits were let go on leaving anyway. A picture whose file
+  changed takes out of every step what was made on what it was (its edits, strokes and the parts
+  picked on it; its scratches' strokes, the mask to check again; restoring too when it was Mado's
+  own Save in its place), and a step left doing nothing goes, so the history never brings back
+  edits for a version that's gone. A look or a style of the owner's deleted meanwhile can't come
+  back: every step naming it has the picture without it (its touches kept), said again as it now
+  is, and the card that deletes it already says it leaves the owner's looks. Undo and Redo wait
+  while an edit is being made or a part picked, as what comes back is a step of its own; a preview
+  being made is made again for what's shown, and a model downloading goes on (it's there next time),
+  Save no longer waiting for it once its step is undone. The keys: text fields keep their own
+  Ctrl+Z, as does anything that's taken the key already, and a card open over the page (Save, a
+  style's card) leaves the page's choices alone, Save being about to save what's chosen; a batch's
+  step cards and a recipe's card change their history's choices, so the keys reach them. A batch's
+  history holds its steps, how it saves, when and the recipe started from (its pictures have ticks
+  of their own); a recipe's card, its steps and how it saves (its name is a text field), its ↶ and
+  ↷ at the card's foot beside Delete…; a step taken out as its card closes for changing nothing
+  isn't a step, nor is keeping the batch as a recipe (applied); steps aren't moved, as Mado makes
+  them in its own order. The review's which to keep, ticks and Not the same are steps, written to
+  the engine as they're made, and an undo or a redo writes what changed back: `DELETE
+  /duplicates/{key}/keep` gives a group back to Mado's pick, `POST /duplicates/same` takes Not the
+  same back (the pairs forgotten, the group found again and the choice it had written again);
+  setting aside is applied, so its groups' choices leave the history. Renaming by date taken landed
+  meanwhile: its review's choices (the pattern, naming by files' times, the rows left out) are its
+  steps, before the Rename button among its header's actions, and once a renaming starts (applied,
+  History's to put back) the review's history starts afresh; shrinking the library will use the
+  same hook. A fresh
+  agent's review found an edit coming back once another picture was open, or this one had changed,
+  landing as a step made on what was gone (it's let go now); the parts an edit was made from left
+  in its step (Esc then made a step that changed nothing, and the next pick was misnamed); a drag's
+  step left open when the pointer came up before the page drew, and a step made as the pointer came
+  up joining the next key's change (a change joins a step now only while a pointer or key is down,
+  or a field is typed in); a change that wasn't a choice renaming the step shown; the looks listed
+  again splitting a drag; an undo in the review whose write failed saying nothing; How they're
+  saved keeping a folder's name typed after an undo; and Ctrl+Z reaching under "Keep as a recipe":
+  all mended, each with its test. Found on the way (from before this piece): opening a neighbour
+  Mado had read already said the last picture's edits were let go.
 - The name (the owner, 2026-11-22: "Go with Mado"), the pick of six (Mado, Akari, Kagami, Iro,
   Sumi, Gaku): Kura the storehouse, Maku the curtain, Tansu the chest of drawers, Mado the window
   you see your pictures through. The only namesake found was an obscure "MadoPhoto" listing.
@@ -1378,7 +1454,11 @@ Everything decided so far. Don't ask again; change only with the owner.
    step for batches and recipes), and restoring old photos (scratches and dust shown as a mask and
    filled, colour, faded colours, at the top of the Fix tab; faces left as they are, as no face
    model may ship).
-5. Later: people (faces grouped, on the PC only), renaming by date taken, shrinking the library
+5. Undo before applying (the owner, 2026-11-24): Undo and Redo on a picture's page, on every tab,
+   for every choice before Save; while setting up a batch or a recipe; and on the review pages
+   before they're applied (duplicates and bursts, and renaming; shrinking uses the same hook when
+   it comes): done.
+6. Later: people (faces grouped, on the PC only), renaming by date taken, shrinking the library
    (AVIF or JPEG XL, originals to quarantine), and captions. Built: renaming by date taken (a
    folder, the pictures ticked or the whole library, reviewed first; renamed in the background
    with the library following; History puts every name back), and with it the checked changes

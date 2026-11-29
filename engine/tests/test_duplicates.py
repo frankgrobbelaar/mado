@@ -257,6 +257,56 @@ def test_the_owner_can_keep_another_or_more_than_one(client: TestClient, tmp_pat
     assert looked(client)["pictures"] == 1
 
 
+def test_a_choice_undone_gives_the_group_back_to_mado_s_pick(client: TestClient, tmp_path: Path):
+    harbour(tmp_path / "Pictures")
+    add(client, tmp_path / "Pictures")
+    [group] = looked(client)["groups"]
+    ids = {each["name"]: each["id"] for each in group["pictures"]}
+    members = list(ids.values())
+    client.put(
+        f"/duplicates/{group['key']}/keep", json={"keep": [ids["Harbour.png"]], "members": members}
+    )
+
+    response = client.delete(f"/duplicates/{group['key']}/keep")
+
+    assert response.status_code == 200, response.text
+    assert not response.json()["chosen"]
+    assert kept_names(response.json()) == kept_names(group)
+    [again] = looked(client)["groups"]
+    assert not again["chosen"]
+    assert client.delete("/duplicates/99999/keep").status_code == 404
+
+
+def test_not_the_same_undone_brings_the_group_back_as_it_was_chosen(
+    client: TestClient, tmp_path: Path
+):
+    harbour(tmp_path / "Pictures")
+    add(client, tmp_path / "Pictures")
+    [group] = looked(client)["groups"]
+    ids = {each["name"]: each["id"] for each in group["pictures"]}
+    members = list(ids.values())
+    client.put(
+        f"/duplicates/{group['key']}/keep", json={"keep": [ids["Harbour.png"]], "members": members}
+    )
+    client.post(f"/duplicates/{group['key']}/not-same")
+    assert looked(client)["groups"] == []
+
+    response = client.post(
+        "/duplicates/same", json={"members": members, "keep": [ids["Harbour.png"]]}
+    )
+
+    assert response.status_code == 204, response.text
+    [again] = looked(client)["groups"]
+    assert sorted(each["id"] for each in again["pictures"]) == sorted(members)
+    assert again["chosen"]
+    assert kept_names(again) == ["Harbour.png"]
+    # Without a choice to bring back, it's Mado's pick again.
+    client.post(f"/duplicates/{again['key']}/not-same")
+    client.post("/duplicates/same", json={"members": members, "keep": None})
+    [mados] = looked(client)["groups"]
+    assert not mados["chosen"]
+
+
 def test_setting_aside_moves_the_rest_into_quarantine_under_one_line_of_history(
     client: TestClient, tmp_path: Path
 ):

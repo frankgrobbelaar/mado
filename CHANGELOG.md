@@ -8,6 +8,26 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+### Added
+- Undo and Redo before you save: a picture's page has Undo and Redo in its header on every tab,
+  with Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z. Every choice that changes what Save makes is a step
+  you can take back: a size and its point, a look, its strength and touches and the parts it's on,
+  a painting style, each part picked, stroke of the brush and edit, each fix, restoring and the
+  scratches you paint, and the depth tools. A slider's drag is one step, pointing at a button says
+  what it would undo ("Undo: Warm film at 60%"), and undoing a step made on another tab shows that
+  tab. The Edit tab's own Undo is now this one, so Start again can be undone too. Text fields keep
+  their own Ctrl+Z, and what's saved is History's to put back, as before.
+- Undo and Redo while setting up many at once and editing a recipe: each step added, taken out or
+  changed, how they're saved and when, till it goes to the queue or is kept. Ctrl+Z works in a
+  step's card too.
+- Undo and Redo in the review of duplicates and bursts: which to keep, the ticks and Not the same
+  can be taken back before you set the rest aside, and Mado writes the choice back as it was. The
+  renaming review has them too: the pictures left out, the pattern and naming by files' times.
+
+### Fixed
+- Opening the next picture straight after editing one no longer says that picture's edits were let
+  go when you had been to it before.
+
 ## 0.15.0 - 2026-11-29
 
 ### Added

@@ -558,6 +558,24 @@ def choose(
         )
 
 
+def forget(conn: sqlite3.Connection, group: Group) -> None:
+    """The owner's choice of which of a group to keep let go: Mado's pick again."""
+    with conn:
+        conn.executemany(
+            "DELETE FROM choices WHERE picture_id = ?", [(member,) for member in group.members]
+        )
+
+
+def same_again(conn: sqlite3.Connection, members: Collection[int]) -> None:
+    """ "Not the same" taken back: every pair among `members` is looked at as a group again."""
+    ordered = sorted(set(members))
+    with conn:
+        conn.executemany(
+            "DELETE FROM not_same WHERE first = ? AND second = ?",
+            [(first, second) for at, first in enumerate(ordered) for second in ordered[at + 1 :]],
+        )
+
+
 def not_the_same(conn: sqlite3.Connection, group: Group, found: Found, now: datetime) -> None:
     """Remembers that a group's pictures aren't the same, each pair as its files are now: Mado
     asks again only once one changes."""

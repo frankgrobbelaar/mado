@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EngineProvider } from "@/lib/engine";
@@ -315,5 +315,99 @@ describe("DuplicatesPage", () => {
         members: [41, 42, 43],
       }),
     );
+  });
+
+  describe("undo before setting aside", () => {
+    const undo = () => screen.getByRole("button", { name: "Undo" });
+    const redo = () => screen.getByRole("button", { name: "Redo" });
+    const settle = () => act(async () => undefined);
+
+    it("takes back which to keep, writing Mado's pick back, and redoes it", async () => {
+      const fetch = engine({
+        "PUT /duplicates/41/keep": burstGroup({ chosen: true }),
+        "DELETE /duplicates/41/keep": burstGroup(),
+      });
+      renderPage();
+      const burst = await screen.findByRole("region", { name: "Burst · 3 shots" });
+      expect(undo()).toBeDisabled();
+      fireEvent.click(within(burst).getByRole("button", { name: "Keep IMG_2043.jpg instead" }));
+      await waitFor(() => expect(sent(fetch, "PUT", "/duplicates/41/keep")).toHaveLength(1));
+      await waitFor(() => expect(undo()).toBeEnabled());
+      expect(undo()).toHaveAttribute("title", "Undo: Kept IMG_2043.jpg");
+
+      fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+
+      await waitFor(() => expect(sent(fetch, "DELETE", "/duplicates/41/keep")).toHaveLength(1));
+      await waitFor(() => expect(redo()).toBeEnabled());
+      fireEvent.click(redo());
+      await waitFor(() => expect(sent(fetch, "PUT", "/duplicates/41/keep")).toHaveLength(2));
+      expect(body(fetch, "PUT", "/duplicates/41/keep")).toEqual({
+        keep: [43],
+        members: [41, 42, 43],
+      });
+    });
+
+    it("says why a choice couldn't be written back", async () => {
+      engine({
+        "PUT /duplicates/41/keep": burstGroup({ chosen: true }),
+        "DELETE /duplicates/41/keep": () =>
+          Response.json(
+            {
+              detail:
+                "Those pictures aren't a group any more: one changed, went, or was set aside.",
+            },
+            { status: 404 },
+          ),
+      });
+      renderPage();
+      const burst = await screen.findByRole("region", { name: "Burst · 3 shots" });
+      fireEvent.click(within(burst).getByRole("button", { name: "Keep IMG_2043.jpg instead" }));
+      await waitFor(() => expect(undo()).toBeEnabled());
+
+      fireEvent.click(undo());
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Those pictures aren't a group any more",
+      );
+    });
+
+    it("takes back Not the same, bringing the group back as it was", async () => {
+      const fetch = engine({ "POST /duplicates/11/not-same": null, "POST /duplicates/same": null });
+      renderPage();
+      const copies = await screen.findByRole("region", { name: "Duplicates · 2 copies" });
+      fireEvent.click(within(copies).getByRole("button", { name: "Not the same" }));
+      await waitFor(() => expect(sent(fetch, "POST", "/duplicates/11/not-same")).toHaveLength(1));
+      await waitFor(() => expect(undo()).toBeEnabled());
+      expect(undo()).toHaveAttribute("title", "Undo: Not the same: Duplicates · 2 copies");
+
+      fireEvent.click(undo());
+
+      await waitFor(() =>
+        expect(body(fetch, "POST", "/duplicates/same")).toEqual({ members: [11, 12], keep: null }),
+      );
+      await waitFor(() =>
+        expect(
+          screen.queryByText("Mado won't ask about those again, unless one of them changes."),
+        ).toBeNull(),
+      );
+    });
+
+    it("lets go of the choices about a group once it's set aside, as that's History's now", async () => {
+      const fetch = engine({
+        "PUT /duplicates/41/keep": burstGroup({ chosen: true }),
+        "POST /duplicates/aside": { review: 4, pictures: 2, bytes: 6_400_000, left: [] },
+      });
+      renderPage();
+      const burst = await screen.findByRole("region", { name: "Burst · 3 shots" });
+      fireEvent.click(within(burst).getByRole("button", { name: "Keep IMG_2043.jpg instead" }));
+      await waitFor(() => expect(undo()).toBeEnabled());
+      await settle();
+
+      fireEvent.click(within(burst).getByRole("button", { name: "Set aside 2" }));
+
+      await waitFor(() => expect(sent(fetch, "POST", "/duplicates/aside")).toHaveLength(1));
+      await waitFor(() => expect(undo()).toBeDisabled());
+      expect(sent(fetch, "DELETE", "/duplicates/41/keep")).toHaveLength(0);
+    });
   });
 });

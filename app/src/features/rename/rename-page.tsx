@@ -5,6 +5,7 @@ import { EngineProblem } from "@/components/engine-problem";
 import { Loading, PanelSkeleton } from "@/components/skeleton";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
+import { UndoButtons, useUndoKeys } from "@/components/undo";
 import {
   type Change,
   type RenamePattern,
@@ -18,6 +19,7 @@ import {
   useStopChange,
 } from "@/lib/engine";
 import { count } from "@/lib/format";
+import { type Described, useHistory } from "@/lib/history";
 import { LeftNotes } from "./left-notes";
 import { FolderRows } from "./rename-rows";
 
@@ -30,6 +32,28 @@ export interface RenameChoices {
 }
 
 const START: RenameChoices = { pattern: "date", guesses: false, leftOut: [] };
+
+/** A change to the review's choices, in words: "Left out IMG_4822.CR3", "Names like
+ * 20261114_184207.jpg". `names` says a row's first name and the patterns' examples. */
+export function renameSaid(
+  before: RenameChoices,
+  after: RenameChoices,
+  names: { row: (key: number) => string; pattern: (pattern: RenamePattern) => string },
+): Described {
+  if (before.pattern !== after.pattern)
+    return { label: `Names like ${names.pattern(after.pattern)}` };
+  if (before.guesses !== after.guesses) {
+    return {
+      label: after.guesses ? "Named by their files' times" : "Kept the names of those undated",
+    };
+  }
+  const out = after.leftOut.filter((key) => !before.leftOut.includes(key));
+  const back = before.leftOut.filter((key) => !after.leftOut.includes(key));
+  if (out.length === 1 && back.length === 0) return { label: `Left out ${names.row(out[0] ?? 0)}` };
+  if (back.length === 1 && out.length === 0)
+    return { label: `Put back ${names.row(back[0] ?? 0)}` };
+  return { label: "Changed which are renamed" };
+}
 
 /**
  * Renaming by date taken: the review of new names for the pictures asked about (a folder with the
@@ -44,19 +68,39 @@ export function RenamePage() {
   const [query] = useSearchParams();
   const location = useLocation();
   const pick = useMemo(() => pickFrom(query, location.state), [query, location.state]);
-  const [choices, setChoices] = useState<RenameChoices>(START);
+  // The review's choices are steps of its history till Rename: Undo and Redo in the header.
+  const named = useRef<{ rows: Map<number, string>; examples: Record<RenamePattern, string> }>({
+    rows: new Map(),
+    examples: { date: "", "date-name": "", compact: "" },
+  });
+  const history = useHistory<RenameChoices>(START, {
+    describe: (before, after) =>
+      renameSaid(before, after, {
+        row: (key) => named.current.rows.get(key) ?? "a picture",
+        pattern: (pattern) => named.current.examples[pattern] || "another pattern",
+      }),
+  });
+  const choices = history.value;
+  const setChoices = (next: RenameChoices) => history.set(next);
   const proposal = useRenameProposal(
     pick === "lost" ? null : { pick, pattern: choices.pattern, guesses: choices.guesses },
   );
   const found = proposal.data;
   const rows = useRenameRows(found && found.rows > 0 ? found.id : null); // none: nothing to ask
   const shownRows = useMemo(() => rows.data?.pages.flatMap((page) => page.rows) ?? [], [rows.data]);
+  for (const row of shownRows) {
+    if (!named.current.rows.has(row.key)) {
+      named.current.rows.set(row.key, row.pictures[0]?.old ?? "a picture");
+    }
+  }
+  if (found) named.current.examples = found.examples;
   const rename = useRename();
   const stop = useStopChange();
   const [started, setStarted] = useState<number | null>(null);
   const runId = started ?? found?.running?.id ?? null;
   const run = useChange(runId).data ?? null;
   const running = run?.state === "running";
+  useUndoKeys(history, { disabled: running || rename.isPending });
   const changed = useEngineChanged();
   const ended = useRef<number | null>(null);
   const { refetch } = proposal;
@@ -78,7 +122,13 @@ export function RenamePage() {
     if (!found) return;
     rename.mutate(
       { path: `/renames/${found.id}/rename`, body: { leaveOut: choices.leftOut } },
-      { onSuccess: (change) => setStarted(change.id) },
+      {
+        onSuccess: (change) => {
+          setStarted(change.id);
+          // Applied: History puts the names back, and the review's history starts afresh.
+          history.reset(choices);
+        },
+      },
     );
   }
 
@@ -101,10 +151,16 @@ export function RenamePage() {
             )}
           </p>
         )}
+        {found && (
+          <UndoButtons
+            history={history}
+            disabled={running || rename.isPending}
+            className="ml-auto"
+          />
+        )}
         {found && found.rows > 0 && (
           <Button
             variant="primary"
-            className="ml-auto"
             disabled={
               ticked === 0 || running || rename.isPending || proposal.isFetching || !settled
             }

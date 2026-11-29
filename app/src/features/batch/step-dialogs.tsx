@@ -574,6 +574,14 @@ export function SavingDialog(props: {
   const [name, setName] = useState(
     saving.folder && !absolute(saving.folder) ? saving.folder : "Edited",
   );
+  // A folder's name changed from outside the field (Undo, Redo): the field shows it.
+  const [seen, setSeen] = useState(saving.folder);
+  if (saving.folder !== seen) {
+    setSeen(saving.folder);
+    if (saving.folder && !absolute(saving.folder) && saving.folder !== name.trim()) {
+      setName(saving.folder);
+    }
+  }
   const where = !saving.folder ? "beside" : absolute(saving.folder) ? "folder" : "named";
   const ids = {
     quality: useId(),

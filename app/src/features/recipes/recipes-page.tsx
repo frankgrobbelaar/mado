@@ -15,6 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
+import { UndoButtons, useUndoKeys } from "@/components/undo";
 import { useOpenPictures } from "@/features/batch/open";
 import {
   CutoutDialog,
@@ -32,8 +33,10 @@ import {
   fixStep,
   keepsNothing,
   restoreStep,
+  type Setup,
   savingFor,
   savingFrom,
+  setupSaid,
   withStep,
   wordsFor,
 } from "@/features/batch/steps";
@@ -62,6 +65,7 @@ import {
   type WatchFolder,
 } from "@/lib/engine";
 import { count, dayAndTime, split } from "@/lib/format";
+import { useHistory } from "@/lib/history";
 import { cn } from "@/lib/utils";
 
 /**
@@ -344,10 +348,22 @@ function shortResults(folder: string, results: string): string {
 function RecipeDialog({ recipe, onClose }: { recipe: KeptRecipe | null; onClose: () => void }) {
   const settings = useSettings();
   const [name, setName] = useState(recipe?.name ?? "");
-  const [steps, setSteps] = useState<BatchStep[]>(recipe?.steps ?? []);
-  const [chosenSaving, setSaving] = useState<BatchSaving>(
-    recipe?.saving ?? { ...savingFrom(settings.data), how: "new", folder: "Edited" },
+  // Its steps and how it saves, each change a step of its history till it's kept (its name, a
+  // text field, keeps its own Ctrl+Z).
+  const history = useHistory<Setup>(
+    () => ({
+      steps: recipe?.steps ?? [],
+      saving: recipe?.saving ?? { ...savingFrom(settings.data), how: "new", folder: "Edited" },
+    }),
+    { describe: (before, after) => setupSaid(before, after, { recipe: () => "a recipe" }) },
   );
+  const steps = history.value.steps;
+  const chosenSaving = history.value.saving as BatchSaving;
+  const setSteps = (next: BatchStep[]) => history.set((was) => ({ ...was, steps: next }));
+  const setSaving = (next: BatchSaving) => history.set((was) => ({ ...was, saving: next }));
+  /** A step that changes nothing taken out as its card closes: not a step of the history. */
+  const dropStep = (kind: BatchStep["step"]) =>
+    history.quietly((was) => ({ ...was, steps: withStep(was.steps, null, kind) }));
   const chosen = savingFor(steps, chosenSaving);
   // Just Save: each picture saved as it is, always as a new picture, whatever way was kept.
   const saving: BatchSaving =
@@ -367,6 +383,7 @@ function RecipeDialog({ recipe, onClose }: { recipe: KeptRecipe | null; onClose:
   const look = steps.find((each): each is LookStepItem => each.step === "look") ?? null;
   const paint = steps.find((each): each is PaintStepItem => each.step === "paint") ?? null;
   const words = recipe && sameSteps(recipe, steps, saving) ? recipe.words : wordsFor(steps, saving);
+  useUndoKeys(history, { dialogs: true, disabled: doing.isPending });
 
   function save() {
     doing.mutate(
@@ -412,18 +429,19 @@ function RecipeDialog({ recipe, onClose }: { recipe: KeptRecipe | null; onClose:
           )}
         </DialogBody>
         <DialogFooter>
-          {recipe ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-danger"
-              onClick={() => setDeleting(true)}
-            >
-              Delete…
-            </Button>
-          ) : (
-            <span />
-          )}
+          <span className="flex gap-2">
+            <UndoButtons history={history} disabled={doing.isPending} />
+            {recipe && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-danger"
+                onClick={() => setDeleting(true)}
+              >
+                Delete…
+              </Button>
+            )}
+          </span>
           <span className="flex gap-2">
             <Button variant="ghost" onClick={onClose}>
               Cancel
@@ -500,7 +518,7 @@ function RecipeDialog({ recipe, onClose }: { recipe: KeptRecipe | null; onClose:
             }}
             onClose={() => {
               if (!fixing.noise && !fixing.blur && !fixing.jpeg && !fixing.dark) {
-                setSteps(withStep(steps, null, "fix")); // fixes all off aren't a step
+                dropStep("fix"); // fixes all off aren't a step
               }
               setEditing(null);
             }}
@@ -516,7 +534,7 @@ function RecipeDialog({ recipe, onClose }: { recipe: KeptRecipe | null; onClose:
             }}
             onClose={() => {
               if (!restoring.colour && !restoring.faded) {
-                setSteps(withStep(steps, null, "restore")); // restoring all off isn't a step
+                dropStep("restore"); // restoring all off isn't a step
               }
               setEditing(null);
             }}
@@ -532,7 +550,7 @@ function RecipeDialog({ recipe, onClose }: { recipe: KeptRecipe | null; onClose:
             }}
             onClose={() => {
               if (!depthing.portrait && !depthing.fog && !depthing.tilt) {
-                setSteps(withStep(steps, null, "depth")); // tools all off aren't a step
+                dropStep("depth"); // tools all off aren't a step
               }
               setEditing(null);
             }}

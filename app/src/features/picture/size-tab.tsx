@@ -12,6 +12,7 @@ import {
   type Quality,
   type Recipe,
   type SizeStep,
+  type Sizes,
   useDownloadTool,
   useRememberScreens,
   useSizes,
@@ -50,6 +51,17 @@ export function sizeFor(size: string, before: SizeStep | null): SizeStep {
     quality: before?.quality ?? null,
     clean: before?.clean ?? true,
   };
+}
+
+/** What a size is called: a device's, a screen's or a print's name, or any other size's
+ * pixels ("1920 × 1080") or centimetres ("20 × 30 cm"). */
+export function sizeName(id: string, sizes: Sizes | undefined): string {
+  const all = [...(sizes?.screens ?? []), ...(sizes?.yours ?? []), ...(sizes?.prints ?? [])];
+  const found = all.find((each) => each.id === id);
+  if (found) return found.name;
+  const other = /^other-([\d.]+)x([\d.]+)(cm)?$/.exec(id);
+  if (other) return `${other[1]} × ${other[2]}${other[3] ? " cm" : ""}`;
+  return "A size";
 }
 
 /**
