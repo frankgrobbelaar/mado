@@ -142,7 +142,8 @@ function Tile(props: {
           aria-label={picture.keep ? `${picture.name}, kept` : `Keep ${picture.name} instead`}
           disabled={props.busy || (picture.keep && props.only)}
           onClick={props.onKeepOnly}
-          className="absolute inset-0 cursor-pointer disabled:cursor-default"
+          // The whole tile, which clips what's past its edge: its focus ring is drawn inside it.
+          className="absolute inset-0 cursor-pointer outline-offset-[-2px] disabled:cursor-default"
         >
           {image.address && (
             <img

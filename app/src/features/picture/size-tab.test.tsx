@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineProvider, type Job, type PictureDetails, type Plan } from "@/lib/engine";
 import { FOLDERS, fakeEngine, job, PICTURES, plan, READY, SETTINGS, SIZES } from "@/test/engine";
 import { PicturePage } from "./picture-page";
-import { regionAt } from "./size-stage";
+import { crosses, regionAt } from "./size-stage";
 
 const shell = vi.hoisted(() => ({ invoke: vi.fn() }));
 
@@ -494,6 +494,72 @@ describe("The Size tab", () => {
     downloaded = true;
     fireEvent.click(screen.getByRole("button", { name: "Use Fast" })); // a new plan, as after any change
     await waitFor(() => expect(sides()).toContain("after"));
+  });
+
+  /** The stage 900 × 600, where the picture (4:3) fills the height 50 px in from each side, and
+   * the words over it 210 × 18 (230 × 26 with their padding). */
+  function measured() {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly told: ResizeObserverCallback) {}
+        observe(target: Element) {
+          const words = target.tagName === "SPAN";
+          const size = words ? { width: 210, height: 18 } : { width: 900, height: 600 };
+          const entry = { contentRect: size } as ResizeObserverEntry;
+          this.told([entry], this as unknown as ResizeObserver);
+        }
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+  }
+
+  it("moves its words just inside the crop's corner when they'd lie across its line", async () => {
+    measured();
+    // Kept round a point low in the picture: the crop's foot 18 px above the stage's, where the
+    // words would sit on it.
+    const low = { x: 0, y: 0.22, width: 1, height: 0.75 };
+    engine({ "POST /pictures/11/plan": plan({ kept: low, canvas: low }) });
+    renderPicture();
+    await chooseTv();
+    const words = await screen.findByText("Cropped around the most detailed part");
+    expect(words).not.toHaveClass("bottom-3");
+    expect(words.style.left).toBe("62px"); // 12 px in from the crop's side
+    expect(words.style.bottom).toBe("30px"); // 12 px above its foot
+    // As wide as they are wherever they sit, so moving them can't change whether they cross.
+    expect(words).toHaveClass("w-max");
+    expect(words.style.maxWidth).toBe("876px");
+  });
+
+  it("leaves its words where the board has them when they're clear of the crop's line", async () => {
+    measured();
+    engine(); // the middle three quarters kept: the words below the crop's foot
+    renderPicture();
+    await chooseTv();
+    const words = await screen.findByText("Cropped around the most detailed part");
+    expect(words).toHaveClass("bottom-3", "left-3", "w-max");
+    expect(words.style.left).toBe("");
+    expect(words.style.maxWidth).toBe("876px");
+  });
+
+  it("leaves its words where the board has them beside a crop that cuts the sides", async () => {
+    measured();
+    // A tall crop of the middle third, the whole height: the words sit left of it.
+    const tall = { x: 0.33, y: 0, width: 0.34, height: 1 };
+    engine({ "POST /pictures/11/plan": plan({ kept: tall, canvas: tall, sides: "sides" }) });
+    renderPicture();
+    await chooseTv();
+    const words = await screen.findByText("Cropped around the most detailed part");
+    expect(words).toHaveClass("bottom-3", "left-3");
+  });
+
+  it("knows a box lying across a frame's line from one in it or clear of it", () => {
+    const frame = { left: 50, top: 100, right: 850, bottom: 500 };
+    expect(crosses({ left: 12, top: 480, right: 242, bottom: 506 }, frame)).toBe(true); // on its foot
+    expect(crosses({ left: 12, top: 520, right: 242, bottom: 546 }, frame)).toBe(false); // below it
+    expect(crosses({ left: 62, top: 450, right: 292, bottom: 476 }, frame)).toBe(false); // inside
+    expect(crosses({ left: 852, top: 200, right: 900, bottom: 226 }, frame)).toBe(false); // beside it
   });
 
   it("keeps a part previewed at 100% within what one preview may be on a big screen", async () => {

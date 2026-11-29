@@ -145,7 +145,7 @@ export function strayFonts(name, found) {
 
 /** A command run as a line of the shell, as pnpm wants on Windows; what it said, or a stop. None
  * takes ten minutes. */
-function run(line, options = {}) {
+export function run(line, options = {}) {
   const done = spawnSync(line, { stdio: "pipe", encoding: "utf8", shell: true, timeout: 600_000, ...options });
   if (done.status !== 0) {
     process.stderr.write(`${done.stdout ?? ""}${done.stderr ?? ""}`);
@@ -154,18 +154,78 @@ function run(line, options = {}) {
   return done.stdout;
 }
 
-/** The screens the test draws, written to `into`. */
-function drawScreens(test, into) {
-  const said = run(`pnpm exec vitest run "${test}"`, { cwd: app, env: { ...process.env, MADO_SHOTS: into } });
+/** The screens the tests draw (one test file, or several in one run), written to `into`. */
+function drawScreens(tests, into) {
+  const files = [tests].flat();
+  const said = run(`pnpm exec vitest run ${files.map((test) => `"${test}"`).join(" ")}`, {
+    cwd: app,
+    env: { ...process.env, MADO_SHOTS: into },
+  });
   const written = readdirSync(into).filter((name) => name.endsWith(".html"));
   if (!written.length) {
     process.stdout.write(said);
-    throw new Error(`${test} drew no screens: does it call dump() from src/test/shots.ts?`);
+    throw new Error(`${files.join(", ")} drew no screens: does it call dump() from src/test/shots.ts?`);
   }
   return written.map((name) => name.replace(/\.html$/, ""));
 }
 
-function edgePath() {
+/** The UI's built CSS, by name, after building it unless `build` is false: a stop when there's
+ * none. */
+export function builtCss(build) {
+  if (build) {
+    console.log("Building the UI for its CSS and fonts…");
+    run("pnpm build", { cwd: app });
+  }
+  const dist = join(app, "dist", "assets");
+  const css = existsSync(dist) && readdirSync(dist).find((name) => name.endsWith(".css"));
+  if (!css) throw new Error("app/dist has no CSS: build the UI first (cd app; pnpm build).");
+  return css;
+}
+
+/** A folder to open screens from: the built CSS (its fonts beside it) in `assets`. */
+export function makeSite(site, css) {
+  const dist = join(app, "dist", "assets");
+  cpSync(dist, join(site, "assets"), { recursive: true });
+  writeFileSync(join(site, "assets", css), withFonts(readFileSync(join(dist, css), "utf8")));
+}
+
+/**
+ * Draws the tests' screens into `screens` and writes each as a page in `site`, dark and light; then
+ * measures the stages' space where Edge lays them out at `size`, and draws the screens again with
+ * it till every one is told what it has. The screens' names.
+ */
+export async function drawSettled({ tests, screens, site, css, tab, size = SCREEN }) {
+  mkdirSync(screens, { recursive: true });
+  const pagesFor = (names) => {
+    for (const name of names)
+      for (const scheme of ["dark", "light"])
+        writeFileSync(join(site, `${name}-${scheme}.html`), screenPage(readFileSync(join(screens, `${name}.html`), "utf8"), css, scheme));
+  };
+  let names = drawScreens(tests, screens);
+  pagesFor(names);
+  for (let take = 1; ; take++) {
+    const kept = join(screens, "boxes.json");
+    const boxes = existsSync(kept) ? JSON.parse(readFileSync(kept, "utf8")) : {};
+    let again = false;
+    for (const name of names) {
+      await tab.open(join(site, `${name}-dark.html`), size);
+      const sizes = boxesToRetake(await tab.measure());
+      if (sizes) {
+        boxes[name] = sizes;
+        again = true;
+      }
+    }
+    if (!again) return names;
+    if (take === 3) throw new Error("The screens' stages still measure differently after three takes.");
+    writeFileSync(kept, JSON.stringify(boxes, null, 1));
+    console.log("Drawing the screens again, with their stages' space as Edge lays them out…");
+    names = drawScreens(tests, screens);
+    pagesFor(names);
+  }
+}
+
+/** Where Edge is: MADO_EDGE, or where Windows puts it; a stop when it isn't there. */
+export function edgePath() {
   const places = [
     process.env.MADO_EDGE,
     join(process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)", "Microsoft", "Edge", "Application", "msedge.exe"),
@@ -202,7 +262,7 @@ export const EDGE_SWITCHES = [
 
 /** Headless Edge, driven over its DevTools protocol, its profile and its own temporary files in
  * `folder`, all of it gone with the folder. */
-async function openEdge(folder) {
+export async function openEdge(folder) {
   const profile = join(folder, "profile");
   const temporary = join(folder, "temp");
   mkdirSync(temporary, { recursive: true });
@@ -275,6 +335,10 @@ async function openEdge(folder) {
   return {
     send,
     async close() {
+      // Asked to close, Edge closes its helpers too and lets go of its folder; killed, it may not.
+      const exited = new Promise((done) => (gone ? done() : child.once("exit", done)));
+      await Promise.race([send("Browser.close").catch(() => {}), pause(3000)]);
+      await Promise.race([exited, pause(3000)]);
       socket.close();
       child.kill();
       await pause(500);
@@ -291,12 +355,13 @@ async function openEdge(folder) {
 }
 
 // Waits for a page to be whole: loaded, its fonts and pictures in, and what the screen asks to be
-// seen (data-shot-top) scrolled to the top of its column; says which fonts it has.
-const READY = `(async () => {
+// seen (data-shot-top) scrolled to the top of its column unless the page is to stay at its top
+// (`rest`); says which fonts it has.
+const ready = (rest) => `(async () => {
   while (document.readyState !== "complete") await new Promise((done) => setTimeout(done, 20));
   await document.fonts.ready;
   await Promise.all([...document.images].map((image) => image.decode().catch(() => {})));
-  for (const seen of document.querySelectorAll("[data-shot-top]")) seen.scrollIntoView({ block: "start" });
+  if (!${rest}) for (const seen of document.querySelectorAll("[data-shot-top]")) seen.scrollIntoView({ block: "start" });
   await new Promise((done) => setTimeout(done, 50));
   return [...new Set([...document.fonts].filter((face) => face.status === "loaded").map((face) => face.family))];
 })()`;
@@ -310,8 +375,9 @@ const MEASURE = `[...document.querySelectorAll("[data-shot-box]")].map((element)
     width: Math.round(element.clientWidth - across), height: Math.round(element.clientHeight - down) };
 })`;
 
-/** A tab in Edge: open a page at a size, measure it, check its fonts, shoot it. */
-async function newTab(edge) {
+/** A tab in Edge: open a page at a size, measure it, check its fonts, shoot it; or run a script in
+ * it, or press a key on it. */
+export async function newTab(edge) {
   const { targetId } = await edge.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await edge.send("Target.attachToTarget", { targetId, flatten: true });
   const send = (method, params) => edge.send(method, params, sessionId);
@@ -330,7 +396,7 @@ async function newTab(edge) {
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
   return {
-    async open(path, { width, height, scale = 1, scheme = null }) {
+    async open(path, { width, height, scale = 1, scheme = null, rest = false }) {
       await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: false });
       if (scheme) await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }, { name: "prefers-color-scheme", value: scheme }] });
       const url = pathToFileURL(path).href;
@@ -339,9 +405,14 @@ async function newTab(edge) {
         if (waited > 10_000) throw new Error(`Edge didn't open ${path}.`);
         await pause(50);
       }
-      return evaluate(READY);
+      return evaluate(ready(rest));
     },
     measure: () => evaluate(MEASURE),
+    evaluate,
+    /** A key pressed and let go, as the keyboard sends it ("Tab"). */
+    async press(key, code = key, keyCode = 9) {
+      for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: keyCode });
+    },
     /** Every font of Windows' that draws words in the page's own fonts' place, with an example. */
     async strays() {
       const { root } = await send("DOM.getDocument", { depth: -1 });
@@ -360,8 +431,9 @@ async function newTab(edge) {
       }
       return [...found].map(([font, words]) => ({ font, words }));
     },
-    async shoot() {
-      const { data } = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+    /** The page as it shows, or a part of it (`clip`: x, y, width, height and a scale). */
+    async shoot(clip = null) {
+      const { data } = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false, ...(clip ? { clip } : {}) });
       return Buffer.from(data, "base64");
     },
   };
@@ -385,54 +457,18 @@ async function main() {
   const out = resolve(asked.out ?? join(root, "docs", "readme"));
   const pictures = readme ? PICTURES.filter((each) => !asked.names.length || asked.names.includes(each.file.replace(/\.png$/, ""))) : [];
 
-  if (asked.build) {
-    console.log("Building the UI for its CSS and fonts…");
-    run("pnpm build", { cwd: app });
-  }
-  const dist = join(app, "dist", "assets");
-  const css = existsSync(dist) && readdirSync(dist).find((name) => name.endsWith(".css"));
-  if (!css) throw new Error("app/dist has no CSS: build the UI first (cd app; pnpm build).");
-
+  const css = builtCss(asked.build);
   const work = mkdtempSync(join(tmpdir(), "mado-pictures-"));
   let edge = null;
   try {
     const screens = join(work, "screens");
     const site = join(work, "site");
-    mkdirSync(screens, { recursive: true });
-    cpSync(dist, join(site, "assets"), { recursive: true });
-    writeFileSync(join(site, "assets", css), withFonts(readFileSync(join(dist, css), "utf8")));
+    makeSite(site, css);
     edge = await openEdge(join(work, "edge"));
     const tab = await newTab(edge);
-    const pagesFor = (names) => {
-      for (const name of names)
-        for (const scheme of ["dark", "light"])
-          writeFileSync(join(site, `${name}-${scheme}.html`), screenPage(readFileSync(join(screens, `${name}.html`), "utf8"), css, scheme));
-    };
 
     console.log(`Drawing the screens (${test})…`);
-    let names = drawScreens(test, screens);
-    pagesFor(names);
-    // The stages' space, measured where they're laid out, and the screens drawn again with it
-    // till every one is told what it has.
-    for (let take = 1; ; take++) {
-      const kept = join(screens, "boxes.json");
-      const boxes = existsSync(kept) ? JSON.parse(readFileSync(kept, "utf8")) : {};
-      let again = false;
-      for (const name of names) {
-        await tab.open(join(site, `${name}-dark.html`), SCREEN);
-        const sizes = boxesToRetake(await tab.measure());
-        if (sizes) {
-          boxes[name] = sizes;
-          again = true;
-        }
-      }
-      if (!again) break;
-      if (take === 3) throw new Error("The screens' stages still measure differently after three takes.");
-      writeFileSync(kept, JSON.stringify(boxes, null, 1));
-      console.log("Drawing the screens again, with their stages' space as Edge lays them out…");
-      names = drawScreens(test, screens);
-      pagesFor(names);
-    }
+    const names = await drawSettled({ tests: test, screens, site, css, tab });
 
     mkdirSync(out, { recursive: true });
     if (!readme) {
@@ -474,7 +510,7 @@ async function main() {
     if (asked.keep) console.log(`The pages shot are in ${work}`);
     else
       try {
-        rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+        rmSync(work, { recursive: true, force: true, maxRetries: 30, retryDelay: 500 }); // Edge's helpers can hold it a few seconds
       } catch (problem) {
         console.warn(`Couldn't remove ${work}: ${problem.message}`);
       }

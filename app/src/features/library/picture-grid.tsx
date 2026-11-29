@@ -84,10 +84,12 @@ function DaySection(props: {
   const id = useId();
   const { day } = props;
   return (
-    // Days far out of view aren't drawn till they come near: the grid holds many thousands.
+    // Days far out of view aren't drawn till they come near: the grid holds many thousands. That
+    // clips what's past the day's padding, so there's room in it for a ticked tile's outline and a
+    // focus ring (4 px), the margin keeping the tiles where they were.
     <section
       aria-labelledby={id}
-      className="flex flex-col gap-2.5 [contain-intrinsic-size:auto_15rem] [content-visibility:auto]"
+      className="-mx-1 flex flex-col gap-2.5 px-1 [contain-intrinsic-size:auto_15rem] [content-visibility:auto]"
     >
       <h2 id={id} className="flex items-baseline gap-2.5 font-semibold text-15">
         {dayHeading(day.day)}{" "}

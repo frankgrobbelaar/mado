@@ -134,7 +134,7 @@ const EVERYWHERE: Record<string, unknown> = {
   "/jobs/held": [],
   "/tools": DOWNLOADS,
   "/sizes": SIZES,
-  "/looks": { mine: [], mado: [] },
+  "/looks": { looks: [], yours: [] },
   "POST /screens": [],
   "/queue/now": {
     working: false,

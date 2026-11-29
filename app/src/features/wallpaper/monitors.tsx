@@ -62,7 +62,6 @@ export function Monitors(props: {
         }}
       >
         {studio.monitors.map((monitor, index) => {
-          const rect = rects[index] as Box;
           const choice = choiceFor(studio, monitor);
           const cut =
             props.moving && sameChoice(props.moving, monitor, across) ? props.moving.cut : null;
@@ -70,12 +69,7 @@ export function Monitors(props: {
             <Drawn
               key={monitor.key}
               monitor={monitor}
-              style={{
-                left: `${((rect.x - whole.x) / whole.width) * 100}%`,
-                top: `${((rect.y - whole.y) / whole.height) * 100}%`,
-                width: `${(rect.width / whole.width) * 100}%`,
-                height: `${(rect.height / whole.height) * 100}%`,
-              }}
+              style={placed(rects[index] as Box, whole)}
               choice={choice}
               area={choice ? areaFor(studio, monitor, choice, cut) : null}
               pending={cut}
@@ -87,9 +81,32 @@ export function Monitors(props: {
             />
           );
         })}
+        {/* The chosen monitors' outlines, over every monitor: they touch as Windows arranges
+            them, so an outline drawn with its own monitor would lie under the next one's. Dark,
+            as the monitors are, so the outline is theirs in light and dark. */}
+        {studio.monitors.map((monitor, index) =>
+          (across ? choiceFor(studio, monitor) !== null : props.selected === monitor.key) ? (
+            <span
+              key={`chosen-${monitor.key}`}
+              aria-hidden="true"
+              className="pointer-events-none absolute z-3 rounded-4 outline-2 outline-accent outline-offset-2 scheme-dark"
+              style={placed(rects[index] as Box, whole)}
+            />
+          ) : null,
+        )}
       </div>
     </fieldset>
   );
+}
+
+/** Where a monitor sits in the drawing of the whole arrangement, as fractions of it. */
+function placed(rect: Box, whole: Box) {
+  return {
+    left: `${((rect.x - whole.x) / whole.width) * 100}%`,
+    top: `${((rect.y - whole.y) / whole.height) * 100}%`,
+    width: `${(rect.width / whole.width) * 100}%`,
+    height: `${(rect.height / whole.height) * 100}%`,
+  };
 }
 
 /** The picture chosen for a monitor: its own, or the one across all. */
@@ -280,9 +297,10 @@ function Drawn(props: {
       onWheel={wheeled}
       title={choice && !extend ? "Drag to move where it's cut; the wheel, + and - zoom" : undefined}
       style={props.style}
+      // Monitors touch as Windows arranges them: a focused one lies over those beside it, so its
+      // ring shows whole (a chosen one's outline is drawn over them all, by Monitors).
       className={cn(
-        "press absolute cursor-pointer touch-none overflow-hidden rounded-4 border border-line-strong bg-behind p-0 outline-offset-2 scheme-dark",
-        props.selected && "outline-2 outline-accent",
+        "press absolute cursor-pointer touch-none overflow-hidden rounded-4 border border-line-strong bg-behind p-0 outline-offset-2 scheme-dark focus-visible:z-2",
         choice && !extend && "cursor-grab active:cursor-grabbing",
       )}
     >

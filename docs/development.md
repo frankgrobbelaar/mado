@@ -70,7 +70,9 @@ shipped. Add a test, and include the new data in `export.py`.
 
 **A new screen.** Build it in `app/src/features/<area>/` to its board in [design/](design/), using
 the tokens and existing components. Add the route in `app/src/app.tsx`. Give it its empty, loading
-and error states.
+and error states. Draw it and its states in a screens test (a piece's own, or
+`app/src/test/pages-screens.test.tsx`) and run the check for what's cut off (below) till it finds
+nothing.
 
 **A new tool or library.** Use its latest stable version and add a page (or a section) in
 [stack/](stack/) saying how Mado uses it.
@@ -109,6 +111,47 @@ script deletes.
 - `--no-build` reuses `app/dist` as it is; `--keep` keeps the pages it shot, and says where.
 - `--screens <test> --out <folder>` shoots any test's screens, each dark and light, never into
   `docs/readme/`: see [app/AGENTS.md](../app/AGENTS.md), "Pictures of a screen".
+
+## Finding what's cut off
+
+A card, a dashed placeholder, a tile's outline or a focus ring with a side missing is easy to miss
+by eye (the owner found the Library's "No favourites yet" without its top line, under the page's
+title). `scripts/cut-off.mjs` looks for every one, from the repo's root:
+
+```powershell
+node scripts/cut-off.mjs                       # every screen, 1440 × 960 and 1280 × 800, dark and light
+node scripts/cut-off.mjs --screens app/src/features/x/x-screens.test.tsx   # one test's screens
+node scripts/cut-off.mjs --screens app/src/test/pages-screens.test.tsx --only library --size 1280x800 --scheme dark
+```
+
+The last is quicker while fixing: one test's screens drawn, those whose names have "library" in
+them looked at, at one size in one scheme.
+
+It draws every screen the screens tests draw (each `*screens.test.tsx` in `app/src`;
+`app/src/test/pages-screens.test.tsx` has every page and state the others don't), as the README's
+pictures are taken: Mado's own components and made-up data, opened in headless Edge with the built
+CSS, at both sizes and in both schemes, each stage measured where Edge lays it out. It follows each
+line that should be whole: every side of every border that shows (cards, panels, tiles,
+placeholders, fields, buttons), every outline (a ticked or chosen tile's), and every focus ring as
+the keyboard shows it (after a Tab, each element Tab or the arrow keys reach, focused in turn). A
+line is cut off where:
+
+- **an ancestor clips it**: overflow hidden, paint containment (`content-visibility` too), the
+  window's own edge, or a strip, list, column or card that scrolls but can't bring the line into
+  sight. An outline isn't part of what a box scrolls through, so a ring at the edge of a strip or a
+  list kept to a height is lost unless there's room for it inside;
+- **something is painted over it**, by CSS's own painting order: a sticky page top's band, a sticky
+  foot, a sibling placed after it. That's looked at with every page at its top, then with each page
+  and column that scrolls stepped through all it scrolls, a view at a time, to its end. What's stuck
+  there while something scrolls under it covers as meant, as does a card over the page; a fade
+  counts where it's at least half opaque.
+
+It lists each cut once: which side of what, by what, how deep, and every screen, scheme and size it
+was seen on, then ends with 1 (0 when it finds nothing). `--no-build` reuses `app/dist`; `--keep`
+keeps the pages it opened. A run over every screen takes about a quarter of an hour. Run it
+whenever a piece adds or changes a screen, and fix what it finds at its cause;
+`scripts/cut-off.test.mjs`, which CI runs, checks its parts, and its look at a page of made-up cases
+in Edge. What a page top needs below it is in [app/AGENTS.md](../app/AGENTS.md).
 
 ## Updating dependencies
 

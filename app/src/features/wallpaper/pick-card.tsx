@@ -84,7 +84,9 @@ export function PickCard(props: {
           ) : pictures.length === 0 ? (
             <None from={from} q={q} onAll={() => setFrom("all")} />
           ) : (
-            <ul className="grid max-h-[50vh] grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2.5 overflow-y-auto p-0.5">
+            // Room for a focus ring (4 px) inside the list as it scrolls, the margin keeping the
+            // pictures where they were and the height the room it takes.
+            <ul className="-m-0.5 grid max-h-[calc(50vh+4px)] grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2.5 overflow-y-auto p-1">
               {pictures.map((picture) => (
                 <li key={picture.id} className="list-none">
                   <Choice picture={picture} onPick={() => props.onPick(picture)} />

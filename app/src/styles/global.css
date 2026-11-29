@@ -62,15 +62,18 @@
 
 /*
  * The top of a page: its title, or where it sits (a breadcrumb). It stays put while the rest of
- * the page scrolls under it, the window's own colour hiding what passes behind.
+ * the page scrolls under it, the window's own colour hiding what passes behind, down to a band
+ * below it, so what scrolls up disappears a little below the title. The band lies over what
+ * follows (its negative margin), so at rest it must cover nothing: it's 0.625rem, the least space
+ * that follows a page top (the Library's 0.875rem) less a focus ring's 4px.
  */
 @utility page-top {
   position: sticky;
   top: 0;
   z-index: 20;
-  margin-bottom: -1rem;
+  margin-bottom: -0.625rem;
   padding-top: 0.5rem;
-  padding-bottom: 1rem;
+  padding-bottom: 0.625rem;
   background: var(--color-window);
 }
 

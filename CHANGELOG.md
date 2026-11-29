@@ -8,6 +8,16 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+### Fixed
+- Nothing is cut off any more. The Library's "No favourites yet", an empty folder's and an empty
+  library's cards had lost their top line under the page's title, as had the buttons in search's
+  notes; a ticked picture at either end of a row in the Library lost a side of its outline, the lit
+  picture in the strip under a picture the top of its outline, and the wallpaper studio's chosen
+  monitor its outline's sides under the monitors beside it; and focus rings were cut short on the
+  window's own buttons, in that strip, in the studio's list of pictures to choose from and on a
+  picture among duplicates. The Size tab's words over the picture sit clear of the crop's dashed
+  line.
+
 ## 0.16.0 - 2026-11-29
 
 ### Added

@@ -81,7 +81,21 @@ its design canvas.
 - Accessible as built: real `<button>` and `<a>`, labels on icon-only buttons, visible focus, a
   keyboard path for everything, `role="alert"` or `role="status"` for messages that appear.
 - Only the page scrolls. A page starts with its top, its header or a breadcrumb, carrying
-  `page-top`, so it stays put while the rest scrolls under it.
+  `page-top`, so it stays put while the rest scrolls under it. Below itself it paints a band
+  0.625rem deep in the window's colour, so what scrolls up disappears a little below the title. At
+  rest the band must cover nothing, so what follows a page top starts at least 0.875rem below it
+  (the band, then a focus ring's 4px): the page's own `gap-6`, or the Library's `gap-3.5`.
+- Nothing is cut off. A focus ring reaches 4px outside its element (2px off its edge, 2px wide) and
+  a chosen tile's outline 3px, and neither is part of what a box scrolls through: leave them that
+  room inside anything that clips (a strip or list that scrolls, a tile with overflow hidden, a box
+  with `content-visibility` as the Library's days have, the window's own edge), or draw the ring
+  inside (`outline-offset-[-2px]`, as a link over a whole tile does). Among tiles that touch, an
+  outline drawn with its own tile lies under the next one: draw the outlines in a layer over all of
+  them (the wallpaper studio's chosen monitors: `z-3`, `pointer-events-none`, the tiles' own
+  `scheme-dark`), and lift a focused tile over the rest (`focus-visible:z-2`). `node
+  scripts/cut-off.mjs` finds every card, outline and focus ring cut off on the screens the screens
+  tests draw ([docs/development.md](../docs/development.md), "Finding what's cut off"): run it on a
+  screen you add or change.
 - More about one thing opens in a card over the page (`components/ui/dialog.tsx`): below the
   title bar, the page dimming behind it, closed by Escape, its cross or a click beside it, with a
   header (`DialogHeader`). The card itself takes the focus as it opens, not its first button. A
@@ -182,6 +196,10 @@ README), shoot it from a test, as `src/test/readme-screens.test.tsx` shoots the 
   `node scripts/readme-pictures.mjs --screens app/src/features/<area>/<name>.test.tsx --out <folder>`
   shoots each screen at 1440 × 960, dark and light, with Mado's fonts, into that folder, and warns
   of any words that came out in another font.
+- `src/test/pages-screens.test.tsx` draws every page and state no other screens test does (Home
+  empty, the Library's empty states, the Queue, Recipes, History, duplicates, the studio's cards,
+  Settings' sections, Setup, damaged records): add a page's new state there, or to its piece's own
+  screens test, and `node scripts/cut-off.mjs` looks it over with the rest.
 
 ## Commands
 

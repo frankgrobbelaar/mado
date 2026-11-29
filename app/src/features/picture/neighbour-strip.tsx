@@ -23,10 +23,12 @@ export function NeighbourStrip(props: {
     if (here) lit.current?.scrollIntoView?.({ block: "nearest", inline: "center" });
   }, [here]);
 
+  // A strip that scrolls clips what's past its padding, and a ring isn't part of what it scrolls
+  // through: room for one (4 px) all round, the margin keeping the pictures where they were.
   return (
     <nav
       aria-label={props.label}
-      className="flex shrink-0 gap-2 overflow-x-auto px-0.5 pt-0.5 pb-1"
+      className="-mx-0.5 -mt-0.5 flex shrink-0 gap-2 overflow-x-auto p-1"
     >
       {items.map((item) => {
         const current = item.id === here;

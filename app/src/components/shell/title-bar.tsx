@@ -50,8 +50,9 @@ function WindowButton(props: {
       type="button"
       aria-label={props.label}
       onClick={props.onClick}
+      // Flush with the window's edge and the page below it: its focus ring is drawn inside it.
       className={cn(
-        "inline-flex h-9 w-11.5 cursor-pointer items-center justify-center text-fg-muted transition-colors duration-120 hover:text-fg",
+        "inline-flex h-9 w-11.5 cursor-pointer items-center justify-center text-fg-muted outline-offset-[-2px] transition-colors duration-120 hover:text-fg",
         props.closes ? "hover:bg-danger hover:text-on-danger" : "hover:bg-tint/8",
       )}
     >

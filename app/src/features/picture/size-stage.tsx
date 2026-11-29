@@ -25,6 +25,9 @@ import type { Zoom } from "./stage";
 import { fitted, useBox } from "./stage-box";
 
 export const LABEL = "absolute rounded-4 bg-black/70 px-2.5 py-1 text-12 text-white";
+const LABEL_INSET = 12; // a label's distance from the stage's edge (bottom-3, left-3) or a frame's
+const LABEL_PADDING = { across: 20, down: 8 }; // LABEL's px-2.5 either side and py-1 above and below
+const ALERT_NARROWEST = 160; // what went wrong keeps a readable width in the narrowest frame
 const MOST_PREVIEW = 4_000_000; // pixels the engine makes of a part at once
 const SLOW = 600; // milliseconds after which a preview on the card says why it waits
 
@@ -146,6 +149,8 @@ function Fitted(props: {
   const shown = changed ? edited.address : view.address;
   const area = useRef<HTMLDivElement>(null);
   const box = useBox(area);
+  const words = useRef<HTMLSpanElement>(null);
+  const said = useBox(words);
   const extending = plan.shape === "extend" && plan.sides !== "none";
   // What's shown fits the stage: the picture, or the canvas it's extended to.
   const ratio =
@@ -190,6 +195,31 @@ function Fitted(props: {
         height: (1 / plan.canvas.height) * 100,
       }
     : { left: 0, top: 0, width: 100, height: 100 };
+
+  // The words over the picture keep clear of the frame's dashed line: where the board has them, at
+  // the stage's foot on the left, unless they'd lie across the line there; then just inside the
+  // frame's corner. Their width is their own (max-content, up to the stage's width less the insets),
+  // never what's left beside them, so where they go can't change their size, nor their size where
+  // they go.
+  const frame = extending
+    ? { left: fit.left, top: fit.top, right: fit.left + fit.width, bottom: fit.top + fit.height }
+    : plan.sides !== "none"
+      ? {
+          left: fit.left + fit.width * plan.kept.x,
+          top: fit.top + fit.height * plan.kept.y,
+          right: fit.left + fit.width * (plan.kept.x + plan.kept.width),
+          bottom: fit.top + fit.height * (plan.kept.y + plan.kept.height),
+        }
+      : null;
+  const asDrawn = {
+    left: LABEL_INSET,
+    right: LABEL_INSET + said.width + LABEL_PADDING.across,
+    bottom: box.height - LABEL_INSET,
+    top: box.height - LABEL_INSET - said.height - LABEL_PADDING.down,
+  };
+  const inside = frame !== null && said.measured && crosses(asDrawn, frame);
+  const wordsWidth = said.width + LABEL_PADDING.across;
+  const widest = Math.max(box.width - 2 * LABEL_INSET, 0);
 
   return (
     <div ref={area} className="relative min-h-60 flex-1 overflow-hidden rounded-6 bg-behind">
@@ -282,11 +312,43 @@ function Fitted(props: {
           />
         )}
       </div>
-      <span className={cn(LABEL, "bottom-3 left-3")}>
+      <span
+        ref={words}
+        className={cn(LABEL, "pointer-events-none w-max", !inside && "bottom-3 left-3")}
+        style={{
+          maxWidth: Math.round(widest),
+          ...(inside && frame
+            ? {
+                left: Math.round(
+                  Math.min(frame.left + LABEL_INSET, box.width - LABEL_INSET - wordsWidth),
+                ),
+                bottom: Math.round(box.height - frame.bottom + LABEL_INSET),
+              }
+            : {}),
+        }}
+      >
         {lama ? `The new edges show once ${lama.name} is downloaded` : caption(plan, drawn.busy)}
       </span>
       {(drawn.problem ?? edited.problem) && (
-        <p role="alert" className={cn(LABEL, "top-3 left-3 max-w-[80%] bg-black/80")}>
+        // What went wrong, inside the frame's top corner while there's a frame, off its line.
+        <p
+          role="alert"
+          className={cn(LABEL, !frame && "top-3 left-3 max-w-[80%]", "bg-black/80")}
+          style={
+            frame
+              ? {
+                  left: Math.round(frame.left + LABEL_INSET),
+                  top: Math.round(frame.top + LABEL_INSET),
+                  maxWidth: Math.round(
+                    Math.max(
+                      Math.min(frame.right - frame.left - 2 * LABEL_INSET, box.width * 0.8),
+                      ALERT_NARROWEST,
+                    ),
+                  ),
+                }
+              : undefined
+          }
+        >
           {drawn.problem ?? edited.problem}
         </p>
       )}
@@ -591,6 +653,29 @@ function caption(plan: Plan, drawing: boolean): ReactNode {
   if (plan.shape === "extend")
     return drawing ? "LaMa is drawing the new edges…" : "The new edges are drawn by LaMa";
   return plan.focusFound ? "Cropped around the most detailed part" : "Cropped around your point";
+}
+
+interface Edges {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** Whether a box lies across a frame's line: partly in the frame and partly out of it (its 1 px
+ * line counted as both). */
+export function crosses(box: Edges, frame: Edges): boolean {
+  const meets =
+    box.left < frame.right + 1 &&
+    box.right > frame.left - 1 &&
+    box.top < frame.bottom + 1 &&
+    box.bottom > frame.top - 1;
+  const within =
+    box.left > frame.left + 1 &&
+    box.right < frame.right - 1 &&
+    box.top > frame.top + 1 &&
+    box.bottom < frame.bottom - 1;
+  return meets && !within;
 }
 
 export function capitalised(text: string): string {
