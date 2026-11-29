@@ -22,7 +22,10 @@ the review of duplicates and bursts
 (`features/duplicates/`: the groups, keeping another or more than one, Not the same, setting the
 rest aside, a picture big beside the one kept), renaming by date taken (`features/rename/`: the review of new names a folder at a
 time, opened from a folder's menu, the ticked bar or All pictures' menu, its choices one plain
-value a shared Undo can wrap; the renaming going on, Stop, what kept its name and why), the Library (the folders as a tree, the pictures by
+value a shared Undo can wrap; the renaming going on, Stop, what kept its name and why), deleting
+pictures (`features/deleting/`: the card that asks first, from a picture's page, the ticked bar
+or the Delete key, then shows the deleting going on; the note with Undo at the window's foot,
+`DeletingProvider` wrapping the window), the Library (the folders as a tree, the pictures by
 the day they were taken, ticks, and Many at once from the ticks, a folder's menu or a search; a
 search's results in groups, by the words in the pictures, what they show and their names, with
 what search is doing above them, and More like this: `features/library/search-results.tsx`), Many
@@ -53,9 +56,10 @@ making it; an HDR photo's "HDR" tag on its tile and in its page's facts, as "RAW
 (a week at a time, a batch, a review or a renaming as one line (a renaming's pictures 30 at a
 time, a RAW and its JPEG one line, what it left and why) with
 Take them away or Put them back, take away and put back, replace again), Settings (General with
-Saving and Search, Your data with Set aside, Updates, About with This PC and the downloads), Undo
-and Redo before anything's applied (a picture's page on every tab, Many at once, a recipe's card,
-the duplicates review and the renaming review: `lib/history.ts`, `components/undo.tsx`), the
+Saving and Search, Your data with Set aside and emptying it asked twice, Updates, About with This
+PC and the downloads), Undo and Redo before anything's applied (a picture's page on every tab,
+Many at once, a recipe's card, the duplicates review and the renaming review: `lib/history.ts`,
+`components/undo.tsx`), the
 update card, the notes at the window's foot (a picture open in another app among them,
 `components/shell/in-use.tsx`), and the way back from damaged records. Mado's own screens come from
 its design canvas.

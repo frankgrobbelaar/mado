@@ -4,7 +4,15 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Backup, type DataSizes, EngineProvider, type Health } from "@/lib/engine";
 import type { ReadyUpdate } from "@/lib/updates";
-import { fakeEngine, PC, READY, SETTINGS, searchModel, searchState } from "@/test/engine";
+import {
+  driveAside,
+  fakeEngine,
+  PC,
+  READY,
+  SETTINGS,
+  searchModel,
+  searchState,
+} from "@/test/engine";
 import { SettingsPage } from "./settings-page";
 
 const shell = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -588,12 +596,12 @@ describe("Settings: saving, this PC, downloads and what's set aside", () => {
     );
   });
 
-  it("empties a drive's quarantine only after asking once more", async () => {
+  it("empties a drive's quarantine only after asking twice, saying plainly what goes", async () => {
     const fetch = fakeEngine({
       "/health": HEALTH,
       "/data": DATA,
       "/backups": { backups: [], restored: null },
-      "/quarantine": [{ drive: "D:", folder: "D:\\Mado quarantine", bytes: 1_900_000_000 }],
+      "/quarantine": [driveAside()],
       "POST /quarantine/empty": { bytes: 1_900_000_000 },
     });
     renderSettings("data");
@@ -601,9 +609,25 @@ describe("Settings: saving, this PC, downloads and what's set aside", () => {
     const panel = await screen.findByRole("region", { name: "Set aside" });
     expect(await within(panel).findByText("D:\\Mado quarantine")).toBeInTheDocument();
     fireEvent.click(within(panel).getByRole("button", { name: "Empty now…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Empty D:'s quarantine?" });
-    expect(within(dialog).getByText(/deletes 1.9 GB for good/)).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Empty it for good" }));
+    const first = await screen.findByRole("dialog", { name: "Empty D:'s quarantine?" });
+    expect(
+      within(first).getByText(
+        "D:\\Mado quarantine holds 48 pictures, 1.9 GB, each waiting out its 30 days.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(first).getByText("30 pictures you deleted")).toBeInTheDocument();
+    expect(within(first).getByText("12 duplicates and bursts set aside")).toBeInTheDocument();
+    expect(within(first).getByText("6 originals made pictures replaced")).toBeInTheDocument();
+    fireEvent.click(within(first).getByRole("button", { name: "Empty it…" }));
+
+    const second = await screen.findByRole("dialog", { name: "Delete 48 pictures for good?" });
+    expect(
+      within(second).getByText("This can't be undone: History can't put them back afterwards."),
+    ).toBeInTheDocument();
+    expect(fetch.mock.calls.some(([input]) => String(input).endsWith("/quarantine/empty"))).toBe(
+      false,
+    );
+    fireEvent.click(within(second).getByRole("button", { name: "Delete them for good" }));
     await waitFor(() => {
       const emptied = fetch.mock.calls.find(([input]) =>
         String(input).endsWith("/quarantine/empty"),

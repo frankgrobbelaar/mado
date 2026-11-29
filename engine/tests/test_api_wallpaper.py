@@ -1327,3 +1327,35 @@ def test_a_picture_from_outside_chosen_in_the_studio_isnt_forgotten(
     later = datetime.now().astimezone() + timedelta(days=90)
     with closing(db.connect(paths.database)) as conn:
         assert outside.forget(conn, now=later, pasted=paths.pasted, copies=lambda _ids: None) == 0
+
+
+def test_deleting_a_favourite_on_the_desktop_says_so_and_the_wallpaper_stays_as_it_is(
+    client: TestClient, desktop: FakeDesktop, tmp_path: Path
+):
+    ids = _library(
+        client, tmp_path / "Phone", {"Harbour at dusk.jpg": (640, 480), "Little sail.jpg": (64, 48)}
+    )
+    harbour = ids["Harbour at dusk.jpg"]
+    _choose(client, harbour, key_of(STUDIO.id))
+    _choose(client, ids["Little sail.jpg"], key_of(SIDE.id))
+    assert client.post("/wallpaper/set").status_code == 200
+    assert _done(client)["making"]["state"] == "set"
+    client.put(f"/pictures/{harbour}/favourite", json={"favourite": True})
+    client.put("/wallpaper/daily", json={"on": True, "at": "07:00"})
+    listed = {each["id"]: each for each in client.get("/pictures").json()["pictures"]}
+    asked = [{"id": harbour, "version": listed[harbour]["version"]}]
+
+    plan = client.post("/deleting", json={"pictures": asked}).json()
+
+    assert plan["wallpaper"] == ["Harbour at dusk.jpg"]
+    assert (plan["favourites"], plan["favouriteNames"], plan["daily"]) == (
+        1, ["Harbour at dusk.jpg"], True,
+    )  # fmt: skip
+    shown = dict(desktop.papers)
+    response = client.post(f"/deleting/{plan['id']}", json={"partners": False})
+    assert response.status_code == 202, response.text
+    app: Any = client.app
+    assert app.state.changes.wait(30)
+    assert desktop.papers == shown  # Mado's own copy stays on the desktop
+    assert all(Path(path).is_file() for path in shown.values() if path)
+    assert _studio(client)["daily"]["on"] is True  # the daily change skips what's gone

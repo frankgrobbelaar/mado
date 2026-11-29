@@ -10,14 +10,16 @@ const MOST_FOLDERS = 3; // Explorer opens a window for each folder: more than th
 
 /**
  * What can be done with the ticked pictures now: make them many at once, show them in Explorer,
- * copy their paths, rename them by date taken (reviewed first), or clear the ticks. A toolbar:
- * Tab reaches it once, and the arrow keys go along its buttons.
+ * copy their paths, rename them by date taken (reviewed first), clear the ticks, or, last and
+ * apart, delete them (asked first; the Delete key does it too). A toolbar: Tab reaches it once,
+ * and the arrow keys go along its buttons.
  */
 export function TickedBar({
   ticked,
   onClear,
   onBatch,
   onRename,
+  onDelete,
 }: {
   ticked: PictureItem[];
   onClear: () => void;
@@ -26,6 +28,8 @@ export function TickedBar({
   onBatch: () => void;
   /** Their new names by date taken, to review. */
   onRename: () => void;
+  /** Deleting them, asked first. */
+  onDelete: () => void;
 }) {
   const [note, setNote] = useState<{ text: string; problem: boolean } | null>(null);
   const days = new Set(ticked.map((picture) => picture.takenAt.slice(0, 10))).size;
@@ -90,6 +94,17 @@ export function TickedBar({
         <Toolbar.Button asChild>
           <Button variant="ghost" size="sm" className="font-medium" onClick={onClear}>
             Clear
+          </Button>
+        </Toolbar.Button>
+        <Toolbar.Separator className="mx-0.5 h-5 w-px self-center bg-rule" />
+        <Toolbar.Button asChild>
+          <Button
+            size="sm"
+            className="font-medium text-danger"
+            aria-keyshortcuts="Delete"
+            onClick={onDelete}
+          >
+            Delete…
           </Button>
         </Toolbar.Button>
       </div>

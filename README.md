@@ -116,6 +116,8 @@ as it is, too: a RAW as a full-size JPEG, a HEIC as a JPEG, always as a new pict
 duplicates and bursts: you keep the sharpest, and the rest wait in quarantine. It can rename
 them by the moment each was taken, `2026-11-14 18.42.07.jpg` in place of `IMG_4821.JPG`, once you
 have looked the names over, a RAW and its JPEG keeping one name; History puts every name back.
+Deleting a picture asks first, then keeps it in quarantine for 30 days with the files beside it,
+and History puts it back as it was.
 A picture doesn't have to be in the library: drop it on the window, paste it, or right-click it in
 File Explorer (on Windows 11, under Show more options).
 
@@ -142,7 +144,7 @@ Windows, or stays the way you choose in Settings. Your pictures look the same in
   </tr>
   <tr>
     <td nowrap><b>Keeps copies</b></td>
-    <td>A replaced original, or a duplicate you let go, waits 30 days in quarantine, and History puts it back.</td>
+    <td>A replaced original, a duplicate you let go or a picture you delete waits 30 days in quarantine, and History puts it back.</td>
   </tr>
   <tr>
     <td nowrap><b>Your own pictures</b></td>

@@ -9,6 +9,7 @@ import { Loading, Skeleton } from "@/components/skeleton";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { UndoButtons, useUndoKeys } from "@/components/undo";
+import { DeleteDialog } from "@/features/deleting/delete-dialog";
 import {
   type DepthRead,
   type DepthStep,
@@ -90,6 +91,8 @@ import { isTool, type Tool, ToolsColumn } from "./tools-column";
 const CONTROLS =
   "input, textarea, select, [role='group'], [role='radiogroup'], [role='dialog'], [role='slider'], [role='tablist']";
 const NOT_HERE = "That picture isn't in your library any more.";
+const DELETED =
+  "You deleted that picture: it waits in quarantine for 30 days, and History puts it back.";
 const OWN = "/pictures/"; // the address of a picture's page from outside the library
 const AS_IT_IS: Recipe = { edit: null, size: null, look: null }; // saved as it is: nothing made
 const HOLD_KEY = "\\"; // held down, it shows the original, as "Hold to see the original" does
@@ -169,6 +172,7 @@ export function PicturePage() {
   // last checked against.
   const [readVersion, setReadVersion] = useState<string | null>(null);
   const [checkedAgainst, setCheckedAgainst] = useState<[unknown, unknown]>([null, null]);
+  const [deleting, setDeleting] = useState(false);
   const location = useLocation();
   const opened = location.state as { fresh?: boolean } | null;
   const own = location.pathname.startsWith(OWN);
@@ -184,6 +188,7 @@ export function PicturePage() {
     setRestoredSince(null);
     setRestoreNote(null);
     setReadVersion(null);
+    setDeleting(false);
     history.reset(carried(choices, Boolean(opened?.fresh)));
   }
   const jobs = usePictureJobs(id);
@@ -538,11 +543,39 @@ export function PicturePage() {
     };
   }, [tool]);
 
-  // Not there: gone from the library, or from outside it, moved, deleted or on a drive not
-  // connected (the engine says which).
+  // Deleting it is the picture's own, on any tab, asked first; the Delete key does it too. Not a
+  // paste (Mado's own copy, let go by itself) nor a picture in a quarantine (set aside already).
+  const deletable = Boolean(
+    picture.data && !picture.data.aside && !picture.data.pasted && !picture.isError,
+  );
+  useEffect(() => {
+    if (!deletable) return;
+    function asked(event: KeyboardEvent) {
+      if (event.key !== "Delete" || event.defaultPrevented || event.repeat) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target?.closest("input, textarea, select, [role='dialog'], [contenteditable='true']"))
+        return;
+      event.preventDefault();
+      setDeleting(true);
+    }
+    window.addEventListener("keydown", asked);
+    return () => window.removeEventListener("keydown", asked);
+  }, [deletable]);
+  // What this page chose for the picture and hasn't saved: deleting it lets that go.
+  const unsaved = joined([
+    edits.length === 1 ? "an edit" : edits.length > 1 ? `${edits.length} edits` : null,
+    hasFix(fix) ? "its fixes" : null,
+    hasRestore(restore) ? "restoring it" : null,
+    hasDepth(depth) ? "its depth tools" : null,
+  ]);
+
+  // Not there: gone from the library (deleted by the owner, say), or from outside it, moved,
+  // deleted or on a drive not connected (the engine says which).
+  const deleted = picture.error instanceof EngineError && picture.error.message === DELETED;
   const gone =
     picture.error instanceof EngineError &&
-    (picture.error.message === NOT_HERE || (own && picture.error.status === 404));
+    (picture.error.message === NOT_HERE || deleted || (own && picture.error.status === 404));
   const outside = picture.data?.outside ?? (own && !picture.data);
   const listed =
     shown.folder === null ? undefined : folders.data?.find((f) => f.id === shown.folder);
@@ -572,9 +605,11 @@ export function PicturePage() {
               {picture.data
                 ? stem(picture.data.name)
                 : gone
-                  ? outside
-                    ? "Not there any more"
-                    : "Not in your library"
+                  ? deleted
+                    ? "Deleted"
+                    : outside
+                      ? "Not there any more"
+                      : "Not in your library"
                   : "…"}
             </h1>
             {picture.data && (
@@ -593,7 +628,7 @@ export function PicturePage() {
               </p>
             )}
           </div>
-          {picture.data && !picture.data.aside && (
+          {picture.data && !picture.data.aside && !picture.isError && (
             // Its heart, and the wallpaper studio with it chosen: the picture's own, on any tab.
             <span className="flex shrink-0 gap-2">
               <HeartButton picture={picture.data} on="page" />
@@ -671,6 +706,7 @@ export function PicturePage() {
           <Gone
             back={outside ? "/" : `/library${context ? `?${context}` : ""}`}
             replaced={replacedBy(jobs.data?.[0])}
+            deleted={deleted}
             outside={outside}
             why={outside && picture.error?.message !== NOT_HERE ? picture.error?.message : null}
           />
@@ -803,6 +839,7 @@ export function PicturePage() {
                 onFocus={(focus) =>
                   choose((was) => ({ sized: was.sized && { ...was.sized, focus } }))
                 }
+                onDelete={deletable ? () => setDeleting(true) : undefined}
               />
             )}
           </>
@@ -824,6 +861,25 @@ export function PicturePage() {
             />
           )}
       </div>
+      {picture.data && deleting && (
+        <DeleteDialog
+          pictures={[{ id, version: picture.data.version }]}
+          unsaved={unsaved}
+          onClose={() => setDeleting(false)}
+          onDone={(change, plan, partners) => {
+            if (change.done === 0) return; // it stayed: the note at the window's foot says why
+            // On to the next picture in its list (not one deleted with it), else back to the list.
+            const went = new Set(partners ? plan.partnerNames : []);
+            const after = neighbours.data?.after ?? [];
+            const before = [...(neighbours.data?.before ?? [])].reverse();
+            const other = outside
+              ? undefined
+              : [...after, ...before].find((each) => each.id !== id && !went.has(each.name));
+            const list = outside ? "/" : `/library${context ? `?${context}` : ""}`;
+            void navigate(other ? to(other.id) : list, { replace: true });
+          }}
+        />
+      )}
       {picture.data?.aside && <LookOnly />}
       {picture.data && !picture.data.aside && (
         <SaveHeld.Provider value={unchecked}>
@@ -1319,6 +1375,7 @@ function OnStage({
   paint,
   plan,
   onFocus,
+  onDelete,
 }: {
   picture: PictureDetails;
   edit: EditStep | null;
@@ -1331,6 +1388,8 @@ function OnStage({
   paint: PaintStep | null;
   plan: Plan | null;
   onFocus: (focus: [number, number]) => void;
+  /** Deleting it, asked first: last and apart among its actions (none for a paste). */
+  onDelete?: () => void;
 }) {
   const explorer = useExplorer();
   const navigate = useNavigate();
@@ -1365,11 +1424,12 @@ function OnStage({
           Copy path
         </Button>
       )}
+      {onDelete && <DeleteButton onDelete={onDelete} />}
     </span>
   );
   if (picture.state !== "ready") {
     return (
-      <Unshown picture={picture} onShow={show} problem={explorer.problem}>
+      <Unshown picture={picture} onShow={show} problem={explorer.problem} onDelete={onDelete}>
         {null}
       </Unshown>
     );
@@ -1411,7 +1471,7 @@ function OnStage({
           picture={picture}
           zoom={zoom}
           problem={(why) => (
-            <Unshown picture={picture} onShow={show} problem={explorer.problem}>
+            <Unshown picture={picture} onShow={show} problem={explorer.problem} onDelete={onDelete}>
               {why}
             </Unshown>
           )}
@@ -1449,10 +1509,30 @@ function OnStage({
 
 /** A picture that can't be shown, in its place: a camera RAW waiting for Mado's RAW reader, one
  * that won't open, or one Mado couldn't show (why, in the engine's words). */
+/** Deleting a picture, asked first: last among a picture's own actions, apart from them. */
+function DeleteButton({ onDelete }: { onDelete: () => void }) {
+  return (
+    <>
+      <span aria-hidden="true" className="h-5 w-px self-center bg-rule" />
+      <Button
+        size="sm"
+        className="font-medium text-danger"
+        aria-keyshortcuts="Delete"
+        title="Or press the Delete key"
+        onClick={onDelete}
+      >
+        Delete…
+      </Button>
+    </>
+  );
+}
+
 function Unshown(props: {
   picture: PictureDetails;
   onShow: () => void;
   problem: string | null;
+  /** Deleting it, asked first (a picture that won't open can still go). */
+  onDelete?: () => void;
   children: ReactNode;
 }) {
   const read = useReadAgain();
@@ -1514,6 +1594,7 @@ function Unshown(props: {
             Mark as damaged
           </Button>
         )}
+        {props.onDelete && <DeleteButton onDelete={props.onDelete} />}
       </span>
       {broken && picture.damaged && (
         <p className="text-12 text-fg-muted">
@@ -1580,11 +1661,14 @@ function replacedBy(job: Job | undefined): Job | null {
 function Gone({
   back,
   replaced,
+  deleted,
   outside,
   why,
 }: {
   back: string;
   replaced: Job | null;
+  /** The owner deleted it: it waits in quarantine, and History puts it back. */
+  deleted?: boolean;
   outside: boolean;
   /** Why, in the engine's words, for one from outside: moved or deleted, or a drive away. */
   why?: string | null;
@@ -1594,17 +1678,21 @@ function Gone({
       <h2 className="font-semibold text-16">
         {replaced
           ? "Mado replaced this picture"
-          : outside
-            ? "This picture isn't there any more"
-            : "This picture isn't in your library any more"}
+          : deleted
+            ? "You deleted this picture"
+            : outside
+              ? "This picture isn't there any more"
+              : "This picture isn't in your library any more"}
       </h2>
       <p className="max-w-150 text-13 text-fg-muted">
-        {replaced
-          ? `Mado replaced it with ${replaced.resultName}, made ${madeWith(replaced)}, as you asked. The original waits in quarantine for 30 days, and History puts it back.`
-          : outside
-            ? (why ??
-              "It was moved or deleted since, or Mado let it go after a month unopened. Mado didn't change it: drop it on the window or paste it to open it again.")
-            : "It was moved or deleted since, or its folder was taken out of the library. Mado didn't change it."}
+        {deleted
+          ? "It waits in quarantine for 30 days, and History puts it back, as it was."
+          : replaced
+            ? `Mado replaced it with ${replaced.resultName}, made ${madeWith(replaced)}, as you asked. The original waits in quarantine for 30 days, and History puts it back.`
+            : outside
+              ? (why ??
+                "It was moved or deleted since, or Mado let it go after a month unopened. Mado didn't change it: drop it on the window or paste it to open it again.")
+              : "It was moved or deleted since, or its folder was taken out of the library. Mado didn't change it."}
       </p>
       <span className="flex flex-wrap gap-2">
         {replaced?.resultPicture && (
@@ -1614,10 +1702,23 @@ function Gone({
             </Link>
           </Button>
         )}
+        {deleted && (
+          <Button asChild size="sm" variant="primary">
+            <Link to="/history">Open History</Link>
+          </Button>
+        )}
         <Button asChild size="sm">
           <Link to={back}>{outside ? "Back to Home" : "Back to the library"}</Link>
         </Button>
       </span>
     </section>
   );
+}
+
+/** "an edit", "2 edits and its fixes", "an edit, its fixes and restoring it"; null for none. */
+function joined(words: (string | null)[]): string | null {
+  const said = words.filter((word): word is string => word !== null);
+  if (said.length === 0) return null;
+  if (said.length === 1) return said[0] ?? null;
+  return `${said.slice(0, -1).join(", ")} and ${said.at(-1)}`;
 }

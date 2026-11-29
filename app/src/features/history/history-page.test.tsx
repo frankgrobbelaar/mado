@@ -676,6 +676,96 @@ describe("History's renamings, as the second review found them", () => {
   });
 });
 
+describe("History's deletings", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function deleted(id: number, name: string, sidecars: string[] = []) {
+    return entry({
+      id,
+      kind: "deleted",
+      name,
+      madeFor: null,
+      original: `D:\\Pictures\\Holiday\\${name}`,
+      result: null,
+      resultName: null,
+      aside: `D:\\Mado quarantine\\2026-11-29\\${name}`,
+      asideUntil: "2026-12-29",
+      picture: null,
+      change: 9,
+      sidecars,
+    });
+  }
+
+  const DELETING = changeLine({
+    id: 9,
+    kind: "delete",
+    asked: 3,
+    pictures: 3,
+    bytes: 12_400_000,
+    drives: ["D:"],
+    asideUntil: "2026-12-29",
+  });
+
+  it("shows a deleting as one line, its pictures waiting in quarantine, put back whole or each", async () => {
+    const lines = [
+      deleted(50, "IMG_4821.JPG", ["IMG_4821.xmp"]),
+      deleted(51, "IMG_4822.JPG"),
+      deleted(52, "IMG_4823.JPG"),
+    ];
+    const fetch = fakeEngine({
+      "/history": { entries: lines, older: null, batches: [], reviews: [], changes: [DELETING] },
+      "/history/50/thumbnail": () =>
+        new Response(new Blob(["made-up picture"], { type: "image/webp" })),
+      "POST /history/changes/9/undo": { done: 3, problems: [] },
+      "POST /history/51/undo": { ...lines[1], undoneAt: "2026-11-29T12:00:00+02:00" },
+    });
+    URL.createObjectURL = vi.fn(() => "blob:made-up");
+    URL.revokeObjectURL = vi.fn();
+    renderHistory();
+
+    expect(await screen.findByText("Deleted 3 pictures, 12.4 MB")).toBeInTheDocument();
+    expect(screen.getByText(/They're in quarantine on D: until 29 Dec\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show the 3 pictures" }));
+    expect(screen.getByText("Deleted IMG_4821.JPG")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "It waits in quarantine on D: until 29 Dec. It went, with the file beside it.",
+      ),
+    ).toBeInTheDocument();
+    const puts = screen.getAllByRole("button", { name: "Put back" });
+    expect(puts).toHaveLength(3);
+    fireEvent.click(puts[1] as HTMLElement);
+    await waitFor(() =>
+      expect(fetch.mock.calls.some(([input]) => String(input).endsWith("/history/51/undo"))).toBe(
+        true,
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Put back all 3" }));
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.some(([input]) => String(input).endsWith("/history/changes/9/undo")),
+      ).toBe(true),
+    );
+  });
+
+  it("says when a deleting's pictures are all back", async () => {
+    const back = deleted(50, "IMG_4821.JPG");
+    fakeEngine({
+      "/history": {
+        entries: [{ ...back, undoneAt: "2026-11-29T12:00:00+02:00", canUndo: false }],
+        older: null,
+        batches: [],
+        reviews: [],
+        changes: [{ ...DELETING, asked: 1, pictures: 1, back: 1, canUndo: false }],
+      },
+    });
+    renderHistory();
+
+    expect(await screen.findByText("Put back the 1 picture you deleted")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Put back/ })).not.toBeInTheDocument();
+  });
+});
+
 function batchLine(overrides: Partial<BatchLine>): BatchLine {
   return {
     id: 7,

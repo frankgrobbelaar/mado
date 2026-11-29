@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import { ScreenError } from "@/components/screen-error";
 import type { OpeningNote } from "@/features/batch/open";
+import { DeletedNote, DeletingProvider } from "@/features/deleting/deleting";
 import { DamagedRecords } from "@/features/records/damaged-records";
 import { useRecords } from "@/lib/engine";
 import { ClaimProvider } from "./claim";
@@ -31,33 +32,39 @@ export function AppShell() {
   return (
     <StatusNoteProvider>
       <ClaimProvider>
-        <div className="flex h-screen overflow-hidden">
-          <NavRail />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <TitleBar />
-            {/* A fresh start on every screen: it opens at its top, and one that failed to draw
+        <DeletingProvider>
+          <div className="flex h-screen overflow-hidden">
+            <NavRail />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <TitleBar />
+              {/* A fresh start on every screen: it opens at its top, and one that failed to draw
           doesn't follow you around. Every part of a page keeps its full height, so a long
           page scrolls instead of squashing a panel that clips its corners. */}
-            <main
-              key={location.pathname}
-              id="main"
-              className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-7 pb-12 *:shrink-0"
-            >
-              <ScreenError>{damage ? <DamagedRecords damage={damage} /> : <Outlet />}</ScreenError>
-            </main>
-            <StatusBar />
+              <main
+                key={location.pathname}
+                id="main"
+                className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-7 pb-12 *:shrink-0"
+              >
+                <ScreenError>
+                  {damage ? <DamagedRecords damage={damage} /> : <Outlet />}
+                </ScreenError>
+              </main>
+              <StatusBar />
+            </div>
+            <UpdateCard />
+            {!damage && <Opening onNote={setNote} />}
+            {/* Notes at the foot of the window, over the page: being offline, a picture open in
+        another app, what was opened or left out, pictures just deleted, and what the engine tells
+        of. */}
+            <div className="pointer-events-none fixed bottom-12 left-1/2 z-10 flex w-[min(34rem,calc(100vw-3rem))] -translate-x-1/2 flex-col gap-3 *:pointer-events-auto">
+              <Offline />
+              {!damage && <InUse />}
+              {!damage && note && <OpeningNotice note={note} onClose={clear} />}
+              {!damage && <DeletedNote />}
+              <Notices />
+            </div>
           </div>
-          <UpdateCard />
-          {!damage && <Opening onNote={setNote} />}
-          {/* Notes at the foot of the window, over the page: being offline, a picture open in
-        another app, what was opened or left out, and what the engine tells of. */}
-          <div className="pointer-events-none fixed bottom-12 left-1/2 z-10 flex w-[min(34rem,calc(100vw-3rem))] -translate-x-1/2 flex-col gap-3 *:pointer-events-auto">
-            <Offline />
-            {!damage && <InUse />}
-            {!damage && note && <OpeningNotice note={note} onClose={clear} />}
-            <Notices />
-          </div>
-        </div>
+        </DeletingProvider>
       </ClaimProvider>
     </StatusNoteProvider>
   );

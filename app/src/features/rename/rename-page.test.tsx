@@ -336,6 +336,17 @@ describe("RenamePage", () => {
     expect(screen.getByRole("button", { name: "Rename 3 pictures" })).toBeDisabled();
   });
 
+  it("says it's deleting pictures when that's the change Mado is making", async () => {
+    const deleting = change({ id: 9, kind: "delete", state: "running", done: 10, asked: 40 });
+    engine({ "POST /renames": renameProposal({ running: deleting }), "/changes/9": deleting });
+    renderPage("/rename");
+
+    expect(
+      await screen.findByText("Mado is deleting pictures you asked it to"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Deleting pictures" })).toBeInTheDocument();
+  });
+
   it("says when there's nothing to rename, and why", async () => {
     const fetch = engine({
       "POST /renames": renameProposal({ pictures: 0, rows: 0, named: 8 }),

@@ -292,7 +292,11 @@ function RunPanel(props: { run: Change; ours: boolean; stopping: boolean; onStop
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="font-semibold text-14">
-            {props.ours ? "Renaming" : "Mado is renaming other pictures"}
+            {props.ours
+              ? "Renaming"
+              : run.kind === "delete"
+                ? "Mado is deleting pictures you asked it to"
+                : "Mado is renaming other pictures"}
           </span>
           <span className="min-w-0 flex-1 truncate text-13 text-fg-muted">
             <span className="font-mono text-fg">{count(run.done)}</span> of{" "}
@@ -311,7 +315,7 @@ function RunPanel(props: { run: Change; ours: boolean; stopping: boolean; onStop
         </div>
         <div
           role="progressbar"
-          aria-label="Renaming pictures"
+          aria-label={run.kind === "delete" ? "Deleting pictures" : "Renaming pictures"}
           aria-valuenow={percent}
           aria-valuemin={0}
           aria-valuemax={100}

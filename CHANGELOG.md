@@ -8,6 +8,21 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+### Added
+- Deleting pictures: Delete… on a picture's page, or on the pictures ticked in the Library, its
+  search results or Favourites (the Delete key does it too). Mado always asks first, naming what
+  goes and how much room it holds; the pictures, with the files beside them (XMP, AAE, a Live
+  Photo's MOV), wait in quarantine for 30 days and History puts them back as they were, their
+  hearts, what search read of them and all. Deleting one of a camera's RAW and its JPEG asks
+  about the other, which stays unless you tick it. A picture open in another app, changed since
+  you chose it, waiting in the queue or on a drive pulled out stays, with a sentence saying why.
+  A note at the window's foot says what went, with Undo; a picture's page moves on to the next
+  picture. Putting back never writes over a file that has taken a picture's place since.
+
+### Changed
+- Emptying a drive's quarantine in Settings › Your data now asks twice: first saying what's in it
+  (pictures you deleted, duplicates set aside, replaced originals), then that it can't be undone.
+
 ## 0.17.0 - 2026-11-29
 
 ### Fixed

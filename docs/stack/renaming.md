@@ -9,7 +9,7 @@ dependency. The review has no board; it's drawn in the duplicates review's patte
 | --- | --- |
 | `mado/core/renaming.py` | Pure: the patterns, a picture named so already, the pictures that rename together and their sidecars, names for shots of one second, a path too long for Windows, checking a picture just before it's renamed, and the words for why one wasn't |
 | `mado/renaming.py` | The proposals (gathered from the library and the folders, kept in memory for the review) and renaming a unit: checked, its History lines first, its files renamed together, its records following |
-| `mado/changes.py` | The checked changes the owner approves, one at a time on a thread of their own, with progress, Stop and Mado closing halfway: renaming now, deleting pictures and shrinking the library to come |
+| `mado/changes.py` | The checked changes the owner approves, one at a time on a thread of their own, with progress, Stop and Mado closing halfway: renaming, deleting pictures ([deleting.md](deleting.md)), and shrinking the library to come |
 | `mado/moves.py` | Renaming files as one: never over another file, all of them or none |
 | `mado/history.py` | The `renamed` line, its Put back, the lines naming a renamed file following it, and settling a rename a stop caught halfway |
 | `mado/library.py` | `CHANGING`, which the scan holds a folder at a time, and `follow_file`, a renamed file's records following it |

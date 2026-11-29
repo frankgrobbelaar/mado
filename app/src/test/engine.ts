@@ -6,6 +6,8 @@ import type {
   Change,
   ChangeLine,
   DataSizes,
+  DeletingPlan,
+  DriveAside,
   DuplicateGroup,
   Duplicates,
   EngineStatus,
@@ -1391,6 +1393,56 @@ export function changeLine(overrides: Partial<ChangeLine> = {}): ChangeLine {
     canUndo: true,
     picture: null,
     left: [],
+    bytes: 0,
+    cleared: 0,
+    drives: [],
+    asideUntil: null,
+    ...overrides,
+  };
+}
+
+/** What deleting pictures takes, as the dialog that asks first shows it. */
+export function deletingPlan(overrides: Partial<DeletingPlan> = {}): DeletingPlan {
+  return {
+    id: "del1",
+    pictures: 1,
+    bytes: 3_100_000,
+    names: ["Harbour at dusk.jpg"],
+    shown: [{ id: 1, version: "v1" }],
+    sidecars: 0,
+    sidecarNames: [],
+    sidecarsWith: 0,
+    sidecarNamesWith: [],
+    drives: ["D:"],
+    outside: 0,
+    partners: 0,
+    partnerRaws: 0,
+    partnerNames: [],
+    partnerBytes: 0,
+    favourites: 0,
+    favouritesWith: 0,
+    favouriteNames: [],
+    wallpaper: [],
+    wallpaperWith: [],
+    daily: false,
+    dailyWith: false,
+    left: [],
+    running: null,
+    ...overrides,
+  };
+}
+
+/** What waits in a drive's quarantine. */
+export function driveAside(overrides: Partial<DriveAside> = {}): DriveAside {
+  return {
+    drive: "D:",
+    folder: "D:\\Mado quarantine",
+    bytes: 1_900_000_000,
+    pictures: 48,
+    deleted: 30,
+    duplicates: 12,
+    originals: 6,
+    made: 0,
     ...overrides,
   };
 }

@@ -13,6 +13,7 @@ from mado import db
 from mado.ai import Ai
 from mado.changes import Changes
 from mado.config import DataPaths
+from mado.deleting import Deletes
 from mado.depth import Depths
 from mado.duplicates import Finder
 from mado.editing import Editor
@@ -129,6 +130,11 @@ def _renames(request: Request) -> Renames:
     return found
 
 
+def _deletes(request: Request) -> Deletes:
+    found: Deletes = request.app.state.deletes
+    return found
+
+
 # Use these as parameter types in routes, e.g. `def route(conn: Database) -> ...`.
 Paths = Annotated[DataPaths, Depends(_paths)]
 Database = Annotated[sqlite3.Connection, Depends(_database)]
@@ -148,3 +154,4 @@ Searching = Annotated[Search, Depends(_search)]  # the library read for search, 
 Depthing = Annotated[Depths, Depends(_depths)]  # each picture's depth, read once and kept
 Changing = Annotated[Changes, Depends(_changes)]  # checked changes the owner approved
 Renaming = Annotated[Renames, Depends(_renames)]  # renaming by date taken: proposals, renaming
+Deleting = Annotated[Deletes, Depends(_deletes)]  # deleting pictures: what goes, then deleting

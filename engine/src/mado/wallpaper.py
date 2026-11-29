@@ -1011,6 +1011,28 @@ class Studio:
         """Whether a wallpaper is one Mado made. Its copy of the owner's own stands for theirs."""
         return _inside(Path(path), self.folder / "made")
 
+    def showing(self, conn: sqlite3.Connection) -> set[int]:
+        """The pictures Mado's wallpapers on the monitors now were made from, by number: each
+        made into a folder of its own, named after the wallpaper's number."""
+        made = self.folder / "made"
+        numbers: set[int] = set()
+        for each in self.seen():
+            if not each.wallpaper or not _inside(Path(each.wallpaper), made):
+                continue
+            inside = PureWindowsPath(os.path.normpath(each.wallpaper)).relative_to(
+                PureWindowsPath(os.path.normpath(made))
+            )
+            if inside.parts and inside.parts[0].isdigit():
+                numbers.add(int(inside.parts[0]))
+        found: set[int] = set()
+        for number in numbers:
+            row = conn.execute("SELECT plan FROM wallpapers WHERE id = ?", (number,)).fetchone()
+            for choice in _listed(_plan_of(row["plan"]).get("choices")) if row else []:
+                picture = choice.get("picture")
+                if isinstance(picture, int):
+                    found.add(picture)
+        return found
+
     def yours(self, conn: sqlite3.Connection) -> list[Kept]:
         return [
             Kept(row["monitor"], row["name"], row["path"], row["kept"])

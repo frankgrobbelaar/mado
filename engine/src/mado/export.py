@@ -90,9 +90,9 @@ def export_data(paths: DataPaths, folder: Path, now: datetime | None = None) -> 
 
 
 def _changes(conn: sqlite3.Connection) -> list[dict[str, object]]:
-    """The changes the owner approved (renaming by date taken), oldest first: what each was, what
-    they chose, how many pictures it was to change and how it ended. Its pictures are History's
-    lines, by their change."""
+    """The changes the owner approved (renaming by date taken, deleting pictures), oldest first:
+    what each was, what they chose, how many pictures it was to change and how it ended. Its
+    pictures are History's lines, by their change."""
     if not _has_table(conn, "changes"):
         return []
     return [

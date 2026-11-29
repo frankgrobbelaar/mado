@@ -151,7 +151,7 @@ def test_records_from_mado_0_3_keep_every_line_of_history_and_learn_to_set_pictu
             ("2026-11-23T10:00:00+02:00", "Pier (2).jpg", r"D:\Pier (2).jpg", pier),
         )
         with pytest.raises(sqlite3.IntegrityError):
-            conn.execute("INSERT INTO history (at, kind, name) VALUES ('x', 'deleted', 'x')")
+            conn.execute("INSERT INTO history (at, kind, name) VALUES ('x', 'lost', 'x')")
         names = {row["name"] for row in conn.execute("SELECT name FROM sqlite_master")}
         assert {"history_by_time", "history_by_review"} <= names
         conn.execute(
@@ -370,7 +370,7 @@ def test_records_from_mado_0_14_keep_every_line_of_history_and_learn_renaming(tm
             (r"D:\IMG_4821.JPG", r"D:\2026-11-14 18.42.07.jpg"),
         )
         with pytest.raises(sqlite3.IntegrityError):
-            conn.execute("INSERT INTO history (at, kind, name) VALUES ('x', 'deleted', 'x')")
+            conn.execute("INSERT INTO history (at, kind, name) VALUES ('x', 'lost', 'x')")
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute(
                 "INSERT INTO history (at, kind, name, moving) VALUES ('x', 'made', 'x', 'x')"
@@ -402,3 +402,59 @@ def test_records_from_mado_0_14_keep_every_line_of_history_and_learn_renaming(tm
             )
         )
         assert "history_by_result" in plan  # a rename finds the lines naming its file at once
+
+
+def test_records_from_mado_0_15_keep_every_line_of_history_and_learn_deleting(tmp_path: Path):
+    columns = (
+        "at", "kind", "name", "original", "result", "aside", "aside_at", "bytes", "kept",
+        "change_id", "sidecars", "moving", "picture_id", "size", "modified",
+    )  # fmt: skip
+    lines = [
+        (
+            "2026-11-22T15:00:00+02:00", "aside", "Pier (2).jpg", r"D:\Pier (2).jpg", None,
+            r"D:\Mado quarantine\2026-11-22\Pier (2).jpg", "2026-11-22T15:00:00+02:00", 1400,
+            r"D:\Pier.jpg", None, None, None, None, None, None,
+        ),
+        (
+            "2026-11-26T09:00:00+02:00", "renamed", "IMG_4821.JPG", r"D:\IMG_4821.JPG",
+            r"D:\2026-11-14 18.42.07.jpg", None, None, None, None, 1,
+            '[["IMG_4821.xmp", "2026-11-14 18.42.07.xmp"]]', None, 7, 10, 1,
+        ),
+    ]  # fmt: skip
+    with closing(db.connect(tmp_path / "mado.db")) as conn:
+        for number, sql in enumerate(MIGRATIONS[:16], start=1):
+            conn.executescript(f"BEGIN;\n{sql}\nPRAGMA user_version = {number};\nCOMMIT;")
+        conn.execute(
+            "INSERT INTO changes (kind, at, asked, state) VALUES ('rename', 'x', 1, 'done')"
+        )
+        marks = ", ".join("?" for _ in columns)
+        conn.executemany(
+            f"INSERT INTO history ({', '.join(columns)}) VALUES ({marks})",  # noqa: S608 - fixed
+            lines,
+        )
+        conn.commit()
+
+        assert db.migrate(conn) == len(MIGRATIONS)
+
+        kept = conn.execute("SELECT * FROM history ORDER BY id").fetchall()
+        assert [tuple(row[column] for column in columns) for row in kept] == lines
+        conn.execute(
+            """INSERT INTO history (at, kind, name, original, aside, aside_at, bytes, change_id,
+                                    sidecars, moving, picture_id, size, modified)
+               VALUES ('x', 'deleted', 'IMG_9.JPG', ?, ?, 'x', 10, 1, '[]', 'forth', 9, 10, 1)""",
+            (r"D:\IMG_9.JPG", r"D:\Mado quarantine\2026-11-29\IMG_9.JPG"),
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("INSERT INTO history (at, kind, name) VALUES ('x', 'lost', 'x')")
+        names = {row["name"] for row in conn.execute("SELECT name FROM sqlite_master")}
+        assert {
+            "history_by_time",
+            "history_by_review",
+            "history_by_change",
+            "history_moving",
+            "history_by_original",
+            "history_by_result",
+            "history_by_kept",
+            "history_by_picture",
+            "watched_by_path",
+        } <= names

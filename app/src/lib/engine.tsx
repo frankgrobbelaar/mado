@@ -1841,10 +1841,11 @@ export interface HistoryEntry {
   id: number;
   /** Local time, with its offset. */
   at: string;
-  /** "aside": set aside from a group of duplicates or a burst; "renamed": by date taken. */
-  kind: "made" | "replaced" | "emptied" | "aside" | "renamed";
-  /** The original's file name; the drive, for a quarantine emptied; a picture set aside's own;
-   * a picture renamed, its name before. */
+  /** "aside": set aside from a group of duplicates or a burst; "renamed": by date taken;
+   * "deleted": by the owner, into quarantine. */
+  kind: "made" | "replaced" | "emptied" | "aside" | "renamed" | "deleted";
+  /** The original's file name; the drive, for a quarantine emptied; a picture set aside's or
+   * deleted's own; a picture renamed, its name before. */
   name: string;
   /** What its size made it for: "TV 8K". */
   madeFor: string | null;
@@ -1879,9 +1880,10 @@ export interface HistoryEntry {
   keptName: string | null;
   /** A picture set aside: the review it was set aside in, which History shows as one line. */
   review: number | null;
-  /** A picture renamed: the change it was part of, which History shows as one line. */
+  /** A picture renamed or deleted: the change it was part of, which History shows as one line. */
   change: number | null;
-  /** A picture renamed: the files beside it renamed with it, by their names before. */
+  /** A picture renamed or deleted: the files beside it that went with it, by their names
+   * (before). */
   sidecars: string[];
 }
 
@@ -1903,6 +1905,13 @@ export interface ChangeLine {
   picture: PictureRef | null;
   /** Pictures it left as they were, each with a sentence saying why. */
   left: { name: string; why: string }[];
+  /** A deleting: what its pictures held, the files beside them with them. */
+  bytes: number;
+  /** A deleting: cleared out of quarantine since, after their days or emptied. */
+  cleared: number;
+  /** A deleting: where what it set aside waits ("D:"), and the day the clear-out takes them. */
+  drives: string[];
+  asideUntil: string | null;
 }
 
 /** A review of duplicates and bursts as History's one line for it. */
@@ -1959,15 +1968,24 @@ export function useHistory(query: string) {
 
 /** Undoes a line: `undo.mutate({ path: "/history/3/undo" })` (or `/redo`). */
 export const useHistoryAction = () =>
-  useEngineAction<HistoryEntry>([...JOBS, "/duplicates", "/space", "/pictures", "/folders"]);
+  useEngineAction<HistoryEntry>([...JOBS, "/duplicates", "/space", "/search", "/changes"]);
 /** Clears History: `clear.mutate({ path: "/history/clear", body: { keep } })`. */
 export const useClearHistory = () => useEngineAction<{ cleared: number }>(["/history"]);
 
-/** What waits in quarantine on a drive. */
+/** What waits in quarantine on a drive, of each kind. */
 export interface DriveAside {
   drive: string;
   folder: string;
   bytes: number;
+  pictures: number;
+  /** Pictures the owner deleted. */
+  deleted: number;
+  /** Set aside from duplicates and bursts. */
+  duplicates: number;
+  /** Originals a made picture replaced. */
+  originals: number;
+  /** Pictures Mado made, taken away. */
+  made: number;
 }
 
 export const useQuarantine = () => useEngineQuery<DriveAside[]>("/quarantine");
@@ -2800,6 +2818,97 @@ export function useRenameRows(id: string | null) {
 /** Renames what a review proposed but the rows ticked off:
  * `rename.mutate({ path: "/renames/ab12/rename", body: { leaveOut } })`. */
 export const useRename = () => useEngineAction<Change>([]);
+
+/** Why a picture asked to be deleted can't go now: not in the library any more, changed since it
+ * was shown, pasted (Mado's own copy), in a quarantine already, waiting in the queue, on a drive
+ * that isn't connected, or in a folder Mado couldn't look in. */
+export type DeletingWhy = "gone" | "changed" | "pasted" | "aside" | "queued" | "away" | "unlisted";
+
+/** What deleting the pictures picked takes, for the dialog that asks first. */
+export interface DeletingPlan {
+  id: string;
+  /** The pictures that go, as asked, and what they hold, the files beside them with them. */
+  pictures: number;
+  bytes: number;
+  /** The first few of them, by name, and to show. */
+  names: string[];
+  shown: PictureRef[];
+  /** The files beside them that go with them. */
+  sidecars: number;
+  sidecarNames: string[];
+  /** And with the pictures of the same moment too (what they share with them). */
+  sidecarsWith: number;
+  sidecarNamesWith: string[];
+  /** Where they'd wait in quarantine: "D:". */
+  drives: string[];
+  /** Of them, from outside the library. */
+  outside: number;
+  /** A camera's RAW or JPEG of the same moment beside them, not asked for: how many, how many of
+   * those are RAWs, their names, and what deleting them too adds. */
+  partners: number;
+  partnerRaws: number;
+  partnerNames: string[];
+  partnerBytes: number;
+  /** The owner's favourites among those that go, and among them with the partners too. */
+  favourites: number;
+  favouritesWith: number;
+  favouriteNames: string[];
+  /** Those Mado's wallpaper on the desktop shows, and with the pictures of the same moment. */
+  wallpaper: string[];
+  wallpaperWith: string[];
+  /** The daily wallpaper could choose one of them, or one with the pictures of the same moment. */
+  daily: boolean;
+  dailyWith: boolean;
+  left: { why: DeletingWhy; count: number; names: string[] }[];
+  /** A change Mado is making now: deleting waits for it. */
+  running: Change | null;
+}
+
+/** A picture asked to be deleted, as it was shown. */
+export interface DeletingPicture {
+  id: number;
+  version: string;
+}
+
+/** What deleting these pictures takes (null: nothing asked yet), asked afresh each time the
+ * dialog opens. */
+export function useDeletingPlan(pictures: DeletingPicture[] | null) {
+  const engine = useEngine();
+  const sent = JSON.stringify(pictures === null ? null : { pictures });
+  return useQuery({
+    queryKey: [...engineKey(engine, "/deleting"), sent],
+    queryFn: () => {
+      if (engine.state !== "ready") throw new EngineError("The engine isn't ready yet.");
+      return callEngine<DeletingPlan>(engine, "/deleting", {
+        method: "POST",
+        body: sent,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+    enabled: engine.state === "ready" && pictures !== null,
+    gcTime: 0,
+    staleTime: Number.POSITIVE_INFINITY,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+}
+
+/** Deletes what a plan takes: `remove.mutate({ path: "/deleting/ab12", body: { partners } })`. */
+export const useDelete = () => useEngineAction<Change>(["/changes"]);
+
+/** What a deleting, or putting one back, changes on every screen. */
+export const DELETING = [
+  "/changes",
+  "/history",
+  "/pictures",
+  "/folders",
+  "/library",
+  "/duplicates",
+  "/search",
+  "/quarantine",
+  "/space",
+  "/wallpaper",
+];
 /** A change as it goes, asked again twice a second while it runs. */
 export const useChange = (id: number | null) =>
   useEngineQuery<Change>(
@@ -2810,7 +2919,8 @@ export const useChange = (id: number | null) =>
 /** Stops a change after the picture it's on: `stop.mutate({ path: "/changes/3/stop" })`. */
 export const useStopChange = () => useEngineAction<Change>(["/changes"]);
 /** Puts back every picture of a change: `undo.mutate({ path: "/history/changes/3/undo" })`. */
-export const useChangeUndo = () => useEngineAction<{ done: number; problems: string[] }>(RENAMING);
+export const useChangeUndo = () =>
+  useEngineAction<{ done: number; problems: string[] }>([...RENAMING, ...DELETING]);
 
 /** A picture that won't open. */
 export interface Unopened {

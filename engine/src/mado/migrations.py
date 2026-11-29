@@ -502,4 +502,64 @@ MIGRATIONS: Final[tuple[str, ...]] = (
     CREATE INDEX history_by_kept ON history (kept COLLATE NOCASE) WHERE kept IS NOT NULL;
     CREATE INDEX watched_by_path ON watched (path);
     """,
+    # 17. Deleting pictures, the second checked change: History learns 'deleted', a picture the
+    # owner deleted, set aside into its drive's quarantine with the files beside it (`sidecars`:
+    # each one's name and where it waits; `unit_id`, the pictures deleted with it), put back from
+    # there till the clear-out. SQLite can't change a CHECK, so History's table is made again, as
+    # 16 made it, with its indexes; a deleted picture's lines are found by its number, as putting
+    # it back finds its record.
+    """
+    CREATE TABLE history_17 (
+        id          INTEGER PRIMARY KEY,
+        at          TEXT NOT NULL,
+        kind        TEXT NOT NULL
+                    CHECK (kind IN ('made', 'replaced', 'emptied', 'aside', 'renamed', 'deleted')),
+        job_id      INTEGER REFERENCES jobs (id) ON DELETE SET NULL,
+        name        TEXT NOT NULL,     -- 'renamed': its name before; 'deleted': its name
+        made_for    TEXT,
+        original    TEXT,              -- 'deleted': where it was
+        result      TEXT,
+        aside       TEXT,              -- 'deleted': where it waits in quarantine
+        aside_at    TEXT,
+        cleared_at  TEXT,
+        cleared_by  TEXT CHECK (cleared_by IN ('days', 'owner')),
+        undone_at   TEXT,              -- 'deleted': put back
+        bytes       INTEGER,           -- 'deleted': its file's and the files' beside it
+        look        TEXT,
+        kept        TEXT,
+        review_id   INTEGER REFERENCES reviews (id) ON DELETE SET NULL,
+        edit        TEXT,
+        fix         TEXT,
+        depth       TEXT,
+        restore     TEXT,
+        change_id   INTEGER REFERENCES changes (id) ON DELETE SET NULL,
+        sidecars    TEXT,              -- JSON: 'renamed', each file's names before and after;
+                                       -- 'deleted', each file's name and where it waits
+        moving      TEXT CHECK (moving IN ('forth', 'back')),
+        picture_id  INTEGER,
+        size        INTEGER,
+        modified    INTEGER,
+        unit_id     INTEGER            -- 'deleted': the first line of the pictures deleted with it
+                                       -- (a RAW and its JPEG), which go back together
+    ) STRICT;
+    INSERT INTO history_17 (id, at, kind, job_id, name, made_for, original, result, aside,
+                            aside_at, cleared_at, cleared_by, undone_at, bytes, look, kept,
+                            review_id, edit, fix, depth, restore, change_id, sidecars, moving,
+                            picture_id, size, modified)
+        SELECT id, at, kind, job_id, name, made_for, original, result, aside, aside_at,
+               cleared_at, cleared_by, undone_at, bytes, look, kept, review_id, edit, fix, depth,
+               restore, change_id, sidecars, moving, picture_id, size, modified
+        FROM history;
+    DROP TABLE history;
+    ALTER TABLE history_17 RENAME TO history;
+    CREATE INDEX history_by_time ON history (at, id);
+    CREATE INDEX history_by_review ON history (review_id) WHERE review_id IS NOT NULL;
+    CREATE INDEX history_by_change ON history (change_id) WHERE change_id IS NOT NULL;
+    CREATE INDEX history_moving ON history (moving) WHERE moving IS NOT NULL;
+    CREATE INDEX history_by_original ON history (original COLLATE NOCASE)
+        WHERE original IS NOT NULL;
+    CREATE INDEX history_by_result ON history (result COLLATE NOCASE) WHERE result IS NOT NULL;
+    CREATE INDEX history_by_kept ON history (kept COLLATE NOCASE) WHERE kept IS NOT NULL;
+    CREATE INDEX history_by_picture ON history (picture_id) WHERE picture_id IS NOT NULL;
+    """,
 )

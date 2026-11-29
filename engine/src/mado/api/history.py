@@ -1,9 +1,11 @@
 """History: what Mado did, a week of days at a time, newest first, with its undo (taking a new
 picture away, putting a replaced original back: a picture's changes newest first; putting back a
-picture set aside from its duplicates, or all of a review's) and clearing it; and the
-quarantine, what waits there on each drive, and emptying one."""
+picture set aside from its duplicates, or all of a review's; a renamed picture's name, a deleted
+picture, or all of a change's) and clearing it; and the quarantine, what waits there on each
+drive, and emptying one."""
 
 import sqlite3
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path, PureWindowsPath
 from typing import Annotated, Any, Literal
@@ -25,6 +27,7 @@ from mado.api.common import (
 )
 from mado.api.jobs import PictureRef
 from mado.changes import left_of
+from mado.config import DataPaths
 from mado.core.batch import at_night
 from mado.core.files import kind_of
 from mado.core.motion import MOTION_WORDS
@@ -36,8 +39,8 @@ from mado.pictures import (
     UnreadableError,
     decode,
 )
-from mado.previews import THUMBNAIL, Source, save_copy, version
-from mado.quarantine import DAYS, by_drive, empty
+from mado.previews import THUMBNAIL, Previews, Source, save_copy, version
+from mado.quarantine import DAYS, MoreSetAsideError, empty, waiting
 
 router = APIRouter()
 
@@ -53,9 +56,9 @@ KEEPS: dict[str, timedelta | None] = {
 class EntryOut(ApiModel):
     id: int
     at: str  # local time, with its offset
-    kind: Literal["made", "replaced", "emptied", "aside", "renamed"]
-    name: str  # the original's file name; the drive, for a quarantine emptied; 'aside': its own;
-    # 'renamed': its name before
+    kind: Literal["made", "replaced", "emptied", "aside", "renamed", "deleted"]
+    name: str  # the original's file name; the drive, for a quarantine emptied; 'aside' and
+    # 'deleted': its own; 'renamed': its name before
     made_for: str | None  # what its size made it for: "TV 8K"
     look: str | None  # what it was made with: "Warm film at 60%"
     edit: str | None  # what was edited first: "erased a part"
@@ -77,8 +80,8 @@ class EntryOut(ApiModel):
     batch: int | None  # the batch it was made in, which History shows as one line
     kept_name: str | None  # 'aside': the picture of its group that was kept
     review: int | None  # 'aside': the review it was set aside in, which History shows as one line
-    change: int | None  # 'renamed': the change it was part of, which History shows as one line
-    sidecars: list[str]  # 'renamed': the files beside it renamed with it, by their names before
+    change: int | None  # the change it was part of, which History shows as one line
+    sidecars: list[str]  # the files beside it renamed or deleted with it, by their names (before)
 
 
 class BatchLine(ApiModel):
@@ -143,6 +146,10 @@ class ChangeLine(ApiModel):
     can_undo: bool  # "Put back"
     picture: PictureRef | None
     left: list[LeftOut]  # pictures it left as they were, each with a sentence saying why
+    bytes: int  # 'delete': what its pictures held, the files beside them with them
+    cleared: int  # 'delete': cleared out of quarantine since, after their days or emptied
+    drives: list[str]  # 'delete': where what it set aside waits: "D:"
+    aside_until: str | None  # 'delete': the day the clear-out takes them
 
 
 class HistoryOut(ApiModel):
@@ -181,10 +188,16 @@ class DriveAside(ApiModel):
     drive: str  # "D:"
     folder: str  # its quarantine
     bytes: int
+    pictures: int  # waiting there, of every kind
+    deleted: int  # pictures the owner deleted
+    duplicates: int  # set aside from duplicates and bursts
+    originals: int  # originals a made picture replaced
+    made: int  # pictures Mado made, taken away
 
 
 class EmptyQuarantine(ApiModel):
     drive: str
+    pictures: int | None = None  # what the owner was shown waiting there: 409 when more wait now
 
 
 class Emptied(ApiModel):
@@ -247,15 +260,24 @@ def undo_review(
 
 @router.post("/history/changes/{change_id}/undo")
 def undo_change(
-    change_id: int, conn: Database, quarantine: SetAside, finder: Finding, renames: Renaming
+    change_id: int,
+    conn: Database,
+    quarantine: SetAside,
+    finder: Finding,
+    renames: Renaming,
+    scanner: Scans,
 ) -> BatchUndone:
     """Puts back every picture of a change, newest first: a renamed picture's name and the names
-    of the files beside it, each checked first and never over a file that has taken one since.
-    Each picture's own line says why one couldn't be."""
+    of the files beside it, or a deleted picture with the files beside it, each checked first and
+    never over a file that has taken one since. Each picture's own line says why one couldn't
+    be."""
     done, problems = history.undo_change(conn, quarantine, change_id, _now())
     if done:
         finder.regroup(conn)  # duplicates find their pictures by their names again
         renames.forget()  # and a review asked for next proposes from the names as they are
+        lines = [each.id for each in history.of_change(conn, change_id)]
+        if history.unknown_again(conn, lines):
+            scanner.request()  # a picture put back the library had let go of: a scan finds it
     return BatchUndone(done=done, problems=problems)
 
 
@@ -293,6 +315,8 @@ def made_thumbnail(entry_id: int, conn: Database, paths: Paths, copies: Copies) 
     itself when it's outside the library; for a 3D photo, its picture's. Only a picture Mado
     made."""
     found = history.entry(conn, entry_id)
+    if found is not None and found.kind == "deleted":
+        return _deleted_thumbnail(conn, paths, copies, found)
     if found is None or not found.result or found.undone_at is not None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That picture isn't there any more.")
     video = bool(found.depth and found.depth.startswith(MOTION_WORDS))
@@ -321,6 +345,39 @@ def made_thumbnail(entry_id: int, conn: Database, paths: Paths, copies: Copies) 
     )
 
 
+def _deleted_thumbnail(
+    conn: sqlite3.Connection, paths: DataPaths, copies: Previews, found: Entry
+) -> FileResponse:
+    """A deleted picture's thumbnail while it waits in quarantine: the one the library kept of
+    it, else made from the picture in quarantine."""
+    gone = HTTPException(status.HTTP_404_NOT_FOUND, "That picture isn't there any more.")
+    if found.undone_at is not None or found.cleared_at is not None or not found.aside:
+        raise gone
+    row = conn.execute("SELECT * FROM pictures WHERE id = ?", (found.picture_id,)).fetchone()
+    # The thumbnail kept of the picture as it was deleted: by its own version, never that of a
+    # file found at its name since.
+    deleted = version(found.modified or 0, found.size or 0)
+    kept = (
+        copies.kept_thumbnail(replace(Source.of(row), version=deleted))
+        if row is not None and found.size is not None
+        else None
+    )
+    if kept is None:
+        aside = Path(found.aside)
+        try:
+            stat = aside.stat()
+            shelf = paths.cache / "made"
+            kept = shelf / f"{found.id}-{version(stat.st_mtime_ns, stat.st_size)}.webp"
+            if not kept.is_file():
+                image = decode(aside, kind_of(aside.name) or "picture", longest=THUMBNAIL)
+                save_copy(image, kept, "WEBP", quality=80, method=4)
+        except OSError, PictureGoneError, UnreadableError, NeedsFfmpegError, NeedsReaderError:
+            raise gone from None
+    return FileResponse(
+        kept, media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"}
+    )
+
+
 @router.post("/history/{entry_id}/undo")
 def undo(
     entry_id: int,
@@ -331,8 +388,9 @@ def undo(
     renames: Renaming,
 ) -> EntryOut:
     """Takes a new picture away (into quarantine, put back from here), puts a replaced original
-    back (the made picture going into quarantine in its place), or puts a picture set aside from
-    its duplicates back where it was (the library reads it again)."""
+    back (the made picture going into quarantine in its place), puts a picture set aside from
+    its duplicates back where it was (the library reads it again), or a deleted one, with the
+    files beside it and the pictures deleted with it (the library knows it again as it was)."""
     try:
         done = history.undo(conn, quarantine, entry_id, _now())
     except UndoError as error:
@@ -344,6 +402,12 @@ def undo(
     if done.kind == "renamed":
         finder.regroup(conn)  # duplicates find it by its name again
         renames.forget()  # and a review asked for next proposes from its name as it is
+    if done.kind == "deleted":
+        finder.regroup(conn)  # it joins its duplicates again
+        renames.forget()
+        unit = [done.id, *(each.id for each in history.of_change(conn, done.change_id or -1))]
+        if history.unknown_again(conn, unit):
+            scanner.request()  # one the library had let go of: a scan finds it
     return _out(conn, done)
 
 
@@ -386,9 +450,22 @@ def clear_history(body: ClearHistory, conn: Database) -> Cleared:
 def set_aside(conn: Database, quarantine: SetAside) -> list[DriveAside]:
     """What waits in quarantine on each drive."""
     found: list[DriveAside] = []
-    for drive, size in sorted(by_drive(conn).items()):
+    for drive, there in sorted(waiting(conn).items()):
+        if not there.bytes:
+            continue
         folder = quarantine.root(Path(f"{drive}/"))
-        found.append(DriveAside(drive=drive, folder=str(folder), bytes=size))
+        found.append(
+            DriveAside(
+                drive=drive,
+                folder=str(folder),
+                bytes=there.bytes,
+                pictures=there.pictures,
+                deleted=there.deleted,
+                duplicates=there.duplicates,
+                originals=there.originals,
+                made=there.made,
+            )
+        )
     return found
 
 
@@ -396,7 +473,12 @@ def set_aside(conn: Database, quarantine: SetAside) -> list[DriveAside]:
 def empty_quarantine(body: EmptyQuarantine, conn: Database, quarantine: SetAside) -> Emptied:
     """Deletes everything set aside on a drive now, before its days are up: it can't be put
     back. History says so."""
-    return Emptied(bytes=empty(conn, quarantine, body.drive, now=_now()))
+    with history.MOVES:  # nothing set aside or put back meanwhile
+        try:
+            freed = empty(conn, quarantine, body.drive, now=_now(), shown=body.pictures)
+        except MoreSetAsideError as error:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from None
+    return Emptied(bytes=freed)
 
 
 def _out(conn: sqlite3.Connection, found: Entry) -> EntryOut:
@@ -405,9 +487,15 @@ def _out(conn: sqlite3.Connection, found: Entry) -> EntryOut:
         (found.kind == "made" and found.result is not None)
         or (found.kind in ("replaced", "aside") and found.aside is not None and not gone)
         or (found.kind == "renamed" and found.moving is None and found.result is not None)
+        or (
+            found.kind == "deleted"
+            and found.moving is None
+            and found.aside is not None
+            and not gone
+        )
     )
     can_redo = (
-        found.kind not in ("emptied", "aside")
+        found.kind not in ("emptied", "aside", "deleted")
         and found.undone_at is not None
         and found.aside is not None
         and not gone
@@ -571,7 +659,8 @@ def _change_line(conn: sqlite3.Connection, change_id: int) -> ChangeLine | None:
     row = conn.execute(
         """SELECT c.*, COUNT(h.id) AS pictures,
                   COUNT(h.id) FILTER (WHERE h.undone_at IS NOT NULL) AS back,
-                  COUNT(h.id) FILTER (WHERE h.undone_at IS NULL) AS standing
+                  COUNT(h.id) FILTER (WHERE h.undone_at IS NULL AND h.cleared_at IS NULL)
+                      AS standing
            FROM changes AS c
            LEFT JOIN history AS h ON h.change_id = c.id AND h.moving IS NULL
            WHERE c.id = ? GROUP BY c.id""",
@@ -587,6 +676,20 @@ def _change_line(conn: sqlite3.Connection, change_id: int) -> ChangeLine | None:
         if each["original"]
     }
     newest = history.of_change(conn, change_id, limit=10)
+    held = conn.execute(
+        """SELECT COALESCE(SUM(bytes), 0) AS bytes,
+                  COUNT(*) FILTER (WHERE cleared_at IS NOT NULL) AS cleared
+           FROM history WHERE change_id = ? AND moving IS NULL""",
+        (change_id,),
+    ).fetchone()
+    waiting_ = conn.execute(
+        """SELECT aside, aside_at FROM history
+           WHERE change_id = ? AND aside IS NOT NULL AND cleared_at IS NULL
+             AND undone_at IS NULL AND moving IS NULL""",
+        (change_id,),
+    ).fetchall()
+    drives = sorted({PureWindowsPath(each["aside"]).drive.upper() for each in waiting_} - {""})
+    until = [day for each in waiting_ if (day := _until(each["aside_at"])) is not None]
     return ChangeLine(
         id=change_id,
         kind=row["kind"],
@@ -601,12 +704,27 @@ def _change_line(conn: sqlite3.Connection, change_id: int) -> ChangeLine | None:
             (found for each in newest if (found := _picture(conn, each)) is not None), None
         ),
         left=[LeftOut(name=each.name, why=each.why) for each in left_of(row["left"])],
+        bytes=held["bytes"],
+        cleared=held["cleared"],
+        drives=drives,
+        aside_until=max(until) if until else None,
     )
 
 
 def _picture(conn: sqlite3.Connection, found: Entry) -> PictureRef | None:
     """The picture to show beside a line: the one made, while it's in the library, else its
-    original; for a picture set aside, itself once it's back, else the one its group kept."""
+    original; for a picture set aside, itself once it's back, else the one its group kept; for a
+    picture deleted, itself once it's back, by its number (while it waits, its thumbnail comes
+    from the line: `/history/{id}/thumbnail`)."""
+    if found.kind == "deleted":
+        row = conn.execute(
+            """SELECT id, modified, size FROM pictures WHERE id = ? AND gone_at IS NULL
+               AND read_at IS NOT NULL AND problem IS NULL""",
+            (found.picture_id,),
+        ).fetchone()
+        if found.undone_at is None or row is None:
+            return None
+        return PictureRef(id=row["id"], version=version(row["modified"], row["size"]))
     paths = (
         (found.original, found.kept) if found.kind == "aside" else (found.result, found.original)
     )

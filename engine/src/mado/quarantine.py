@@ -9,15 +9,17 @@ damaged record, or one an imported export held, never points it at a picture els
 
 import ctypes
 import errno
+import json
 import logging
 import shutil
 import sqlite3
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from contextlib import suppress
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path, PureWindowsPath
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from mado.core.naming import aside_name, in_quarantine, quarantine_root
 
@@ -49,11 +51,15 @@ class Quarantine:
         """Whether `path` is a picture set aside, in one of its quarantine's day folders."""
         return in_quarantine(path, self.root(path))
 
-    def place(self, picture: Path, now: datetime) -> Path:
+    def place(self, picture: Path, now: datetime, *, claimed: Collection[str] = ()) -> Path:
         """Where setting a picture aside now would put it: today's folder of its drive's
-        quarantine, under its own name or the next free one."""
+        quarantine, under its own name or the next free one (nor one `claimed`, by the files set
+        aside with it, in any case)."""
         folder = self.root(picture) / now.date().isoformat()
-        return folder / aside_name(picture.name, lambda name: (folder / name).exists())
+        taken = {name.casefold() for name in claimed}
+        return folder / aside_name(
+            picture.name, lambda name: name.casefold() in taken or (folder / name).exists()
+        )
 
     def set_aside(self, picture: Path, now: datetime, *, to: Path | None = None) -> Path:
         """Moves a picture into today's folder of its drive's quarantine (or to `to`, a place
@@ -78,7 +84,7 @@ class Quarantine:
                 "where it is. Move that one, then try again."
             )
         move(aside, to)
-        _tidy(aside.parent)
+        tidy_day(aside.parent)
 
 
 def movable(path: Path) -> bool:
@@ -142,21 +148,28 @@ def _could_not(source: Path, error: OSError) -> MoveError:
     return MoveError(f"Mado couldn't move {source.name}: {error.strerror or error}.")
 
 
-def _tidy(day: Path) -> None:
+def tidy_day(day: Path) -> None:
     """A day's folder, then the quarantine itself, once nothing's left in them."""
     with suppress(OSError):
         day.rmdir()
         day.parent.rmdir()
 
 
-# What waits in quarantine, as History knows it.
-_ASIDE = "SELECT id, aside, aside_at FROM history WHERE aside IS NOT NULL AND cleared_at IS NULL"
+# What waits in quarantine, as History knows it: a deleted picture with the files beside it.
+# Never a line whose files are moving now (a deleting halfway, settled by History).
+_ASIDE = """SELECT id, kind, aside, aside_at, sidecars FROM history
+            WHERE aside IS NOT NULL AND cleared_at IS NULL AND moving IS NULL"""
+
+
+class MoreSetAsideError(Exception):
+    """A drive's quarantine holds more than the owner was shown when they asked to empty it."""
 
 
 def clear_out(
     conn: sqlite3.Connection, quarantine: Quarantine, *, now: datetime, days: int = DAYS
 ) -> int:
-    """Deletes what was set aside more than `days` ago. Returns how many pictures went."""
+    """Deletes what was set aside more than `days` ago. Returns how many pictures went. The
+    caller holds History's MOVES, so nothing is set aside or put back meanwhile."""
     cutoff = now - timedelta(days=days)
     old = [row for row in conn.execute(_ASIDE) if _before(row["aside_at"], cutoff)]
     cleared = _delete(conn, quarantine, old, now, "days")
@@ -165,15 +178,29 @@ def clear_out(
     return cleared
 
 
-def empty(conn: sqlite3.Connection, quarantine: Quarantine, drive: str, *, now: datetime) -> int:
+def empty(
+    conn: sqlite3.Connection,
+    quarantine: Quarantine,
+    drive: str,
+    *,
+    now: datetime,
+    shown: int | None = None,
+) -> int:
     """Deletes everything set aside on a drive ("D:") now, however recently: the owner asked, to
-    make room there. History says so. Returns how many bytes went."""
+    make room there. History says so. Returns how many bytes went. With `shown`, the pictures the
+    owner was shown waiting there: raises MoreSetAsideError, deleting nothing, when more wait now.
+    The caller holds History's MOVES, so nothing is set aside or put back meanwhile."""
     there = [
         row
         for row in conn.execute(_ASIDE)
         if PureWindowsPath(row["aside"]).drive.casefold() == drive.casefold()
     ]
-    freed = sum(_size(Path(row["aside"])) for row in there)
+    if shown is not None and waiting(conn).get(drive.upper(), Waiting()).pictures > shown:
+        raise MoreSetAsideError(
+            f"More was set aside on {drive.upper()} since you looked, so Mado deleted nothing. "
+            "Look again at what's there, then empty it if you still want to."
+        )
+    freed = sum(_size(path) for row in there for path in _files(row))
     cleared = _delete(conn, quarantine, there, now, "owner")
     if cleared:
         with conn:
@@ -189,7 +216,7 @@ def by_drive(conn: sqlite3.Connection) -> dict[str, int]:
     """What waits in quarantine on each drive ("D:"), in bytes."""
     found: dict[str, int] = {}
     for row in conn.execute(_ASIDE):
-        size = _size(Path(row["aside"]))
+        size = sum(_size(path) for path in _files(row))
         if size:
             drive = PureWindowsPath(row["aside"]).drive.upper() or "?"
             found[drive] = found.get(drive, 0) + size
@@ -219,16 +246,80 @@ def _delete(
         except OSError as error:
             log.warning("Mado couldn't clear %s out of quarantine: %s", aside, error)
             continue
+        stuck = False
+        for beside in _files(row)[1:]:  # a deleted picture's files beside it, Mado's alone
+            if not quarantine.holds(beside):
+                log.warning("Mado didn't clear %s out: it isn't in a quarantine folder", beside)
+                continue
+            try:
+                beside.unlink(missing_ok=True)
+            except OSError as error:  # its line stays, so it's tried again
+                log.warning("Mado couldn't clear %s out of quarantine: %s", beside, error)
+                stuck = True
+            emptied.add(beside.parent)
+        emptied.add(aside.parent)
+        if stuck:
+            continue
         with conn:
             conn.execute(
                 "UPDATE history SET cleared_at = ?, cleared_by = ? WHERE id = ?",
                 (now.isoformat(timespec="seconds"), by, row["id"]),
             )
         cleared += 1
-        emptied.add(aside.parent)
     for day in emptied:
-        _tidy(day)
+        tidy_day(day)
     return cleared
+
+
+@dataclass(frozen=True)
+class Waiting:
+    """What waits in a drive's quarantine, as emptying it would say: the pictures of each kind
+    and how much they hold, the files beside the deleted ones with them."""
+
+    deleted: int = 0  # pictures the owner deleted
+    duplicates: int = 0  # set aside from duplicates and bursts
+    originals: int = 0  # originals a made picture replaced
+    made: int = 0  # pictures Mado made, taken away
+    bytes: int = 0
+
+    @property
+    def pictures(self) -> int:
+        return self.deleted + self.duplicates + self.originals + self.made
+
+
+_KINDS = {"deleted": "deleted", "aside": "duplicates", "replaced": "originals", "made": "made"}
+
+
+def waiting(conn: sqlite3.Connection) -> dict[str, Waiting]:
+    """What waits in quarantine on each drive ("D:"), by kind; only what's still there."""
+    found: dict[str, Waiting] = {}
+    for row in conn.execute(_ASIDE):
+        files = _files(row)
+        if not files[0].exists():
+            continue  # gone already, or its drive isn't connected
+        drive = PureWindowsPath(row["aside"]).drive.upper() or "?"
+        was = found.get(drive, Waiting())
+        kind = _KINDS.get(row["kind"], "made")
+        size = sum(_size(path) for path in files)
+        found[drive] = replace(was, bytes=was.bytes + size, **{kind: getattr(was, kind) + 1})
+    return found
+
+
+def _files(row: sqlite3.Row) -> list[Path]:
+    """What a line has waiting in quarantine: its picture, then (a deleted picture's) the files
+    beside it, by where each waits."""
+    files = [Path(row["aside"])]
+    if row["kind"] != "deleted" or not row["sidecars"]:
+        return files
+    try:
+        kept: object = json.loads(row["sidecars"])
+    except ValueError:
+        return files
+    for each in cast("list[object]", kept) if isinstance(kept, list) else []:
+        pair = cast("list[object]", each) if isinstance(each, list) else []
+        if len(pair) == 2 and isinstance(pair[1], str) and pair[1]:
+            files.append(Path(pair[1]))
+    return files
 
 
 def _size(path: Path) -> int:

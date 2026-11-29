@@ -778,8 +778,18 @@ class Search:
             self._skipped.add((row["id"], row["size"], row["modified"]))
 
     def _tidy(self, conn: sqlite3.Connection) -> None:
-        """Lets go of the vectors of pictures no longer in the library, once reading is done."""
-        kept = {row[0] for row in conn.execute("SELECT id FROM pictures WHERE gone_at IS NULL")}
+        """Lets go of the vectors of pictures no longer in the library, once reading is done:
+        never those of pictures deleted that wait in quarantine, as History puts them back as
+        they were, search's vectors and all."""
+        kept = {
+            row[0]
+            for row in conn.execute(
+                """SELECT id FROM pictures WHERE gone_at IS NULL
+                   UNION SELECT picture_id FROM history
+                   WHERE kind = 'deleted' AND picture_id IS NOT NULL AND undone_at IS NULL
+                     AND aside IS NOT NULL AND cleared_at IS NULL"""
+            )
+        }
         with closing(self.vectors.connect()) as side:
             self.vectors.forget(side, kept)
 

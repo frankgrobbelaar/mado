@@ -13,6 +13,7 @@ import {
   DialogHeader,
 } from "@/components/ui/dialog";
 import type { BatchStart } from "@/features/batch/open";
+import { DeleteDialog } from "@/features/deleting/delete-dialog";
 import {
   type LibraryFolder,
   type PictureItem,
@@ -198,6 +199,26 @@ function Pictures(props: {
   };
   const tickedPictures = loaded.filter((picture) => ticked.has(picture.id));
   const place = chosen ? placeOf(chosen, shown.dir) : null;
+  const [deleting, setDeleting] = useState<PictureItem[] | null>(null);
+  const anyTicked = tickedPictures.length > 0;
+  const tickedNow = useRef(tickedPictures);
+  tickedNow.current = tickedPictures;
+
+  // The Delete key deletes the ticked pictures, asked first, as the ticked bar's Delete… does.
+  useEffect(() => {
+    if (!anyTicked) return;
+    function asked(event: KeyboardEvent) {
+      if (event.key !== "Delete" || event.defaultPrevented || event.repeat) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target?.closest("input, textarea, select, [role='dialog'], [contenteditable='true']"))
+        return;
+      event.preventDefault();
+      setDeleting(tickedNow.current);
+    }
+    window.addEventListener("keydown", asked);
+    return () => window.removeEventListener("keydown", asked);
+  }, [anyTicked]);
 
   return (
     <>
@@ -227,9 +248,22 @@ function Pictures(props: {
                 state: { ids: tickedPictures.map((picture) => picture.id) },
               })
             }
+            onDelete={() => setDeleting(tickedPictures)}
           />
         )}
       </div>
+      {deleting && (
+        <DeleteDialog
+          pictures={deleting.map((picture) => ({ id: picture.id, version: picture.version }))}
+          onClose={() => setDeleting(null)}
+          onDone={(change) => {
+            // What went is let go of; what stayed (open in another app, say) stays ticked.
+            const stayed = new Set(change.left.map((each) => each.name.toLowerCase()));
+            const kept = deleting.filter((picture) => stayed.has(picture.name.toLowerCase()));
+            setTicks({ list: listKey, ids: new Set(kept.map((picture) => picture.id)) });
+          }}
+        />
+      )}
       <Situation scan={scan.data} chosen={chosen ?? null} />
       {searching ? (
         <>

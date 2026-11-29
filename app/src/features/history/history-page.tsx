@@ -17,6 +17,7 @@ import {
   type BatchLine,
   type ChangeLine,
   type HistoryEntry,
+  madeAddress,
   pictureAddress,
   type ReviewLine,
   useBatchUndo,
@@ -43,8 +44,9 @@ type Keep = (typeof KEEP)[number]["value"];
  * History, as the History board draws it: what Mado did, a week of days at a time, newest
  * first. A new picture can be taken away (into quarantine) and put back; a replaced original
  * put back; a review of duplicates and bursts put back whole, or a picture of it; pictures
- * renamed by date taken given their names back, all of a renaming or a picture of it; and History
- * cleared of what's older than a day, a week or a month.
+ * renamed by date taken given their names back, all of a renaming or a picture of it; pictures
+ * deleted put back from quarantine, all of a deleting or a picture of it (a RAW and its JPEG
+ * deleted together, together); and History cleared of what's older than a day, a week or a month.
  */
 export function HistoryPage() {
   const [typed, setTyped] = useState("");
@@ -258,7 +260,10 @@ function Line(props: {
         <span className="text-13 text-fg-muted">{detail}</span>
       </span>
       {entry.canUndo &&
-        (entry.kind === "replaced" || entry.kind === "aside" || entry.kind === "renamed") && (
+        (entry.kind === "replaced" ||
+          entry.kind === "aside" ||
+          entry.kind === "renamed" ||
+          entry.kind === "deleted") && (
           <Button size="sm" disabled={props.busy} onClick={props.onUndo}>
             Put back
           </Button>
@@ -320,8 +325,9 @@ function grouped(lines: HistoryEntry[]): Folded[] {
   return found;
 }
 
-/** A renaming by date taken as one line, in the pattern of a review's: how many it renamed, Put
- * back for all of it, and each picture's own line under it when asked. */
+/** A renaming by date taken, or a deleting, as one line, in the pattern of a review's: how many
+ * it renamed or deleted, Put back for all of it, and each picture's own line under it when
+ * asked. */
 function Changed(props: {
   line: ChangeLine | undefined;
   lines: HistoryEntry[];
@@ -334,9 +340,11 @@ function Changed(props: {
   const [shown, setShown] = useState(PICTURES_AT_ONCE);
   const first = lines[0];
   if (!line || !first) return null;
-  const [title, detail] = changeWords(line);
+  const deleting = line.kind === "delete";
+  const [title, detail] = deleting ? deletingWords(line) : changeWords(line);
   const units = renamedTogether(lines);
   const left = line.left.length;
+  const stayed = deleting ? ["One stayed as it was.", "stayed as they were."] : null;
   return (
     <li className="border-edge border-t">
       <div className="flex items-center gap-3.5 px-4.5 py-3">
@@ -346,7 +354,10 @@ function Changed(props: {
           <span className="font-semibold text-14">{title}</span>
           <span className="text-13 text-fg-muted">
             {detail}
-            {left > 0 && (left === 1 ? " One kept its name." : ` ${count(left)} kept their names.`)}{" "}
+            {left > 0 &&
+              (left === 1
+                ? ` ${stayed?.[0] ?? "One kept its name."}`
+                : ` ${count(left)} ${stayed?.[1] ?? "kept their names."}`)}{" "}
             <button
               type="button"
               aria-expanded={open}
@@ -368,7 +379,11 @@ function Changed(props: {
             size="sm"
             disabled={props.busy}
             onClick={props.onPutBack}
-            aria-label={`Put back all ${count(line.pictures - line.back)} names`}
+            aria-label={
+              deleting
+                ? `Put back all ${count(line.pictures - line.back - line.cleared)}`
+                : `Put back all ${count(line.pictures - line.back)} names`
+            }
           >
             Put back
           </Button>
@@ -435,6 +450,13 @@ function togetherWords(unit: HistoryEntry[]): [string, string] {
   const names = unit.map((each) => each.name).join(" and ");
   const beside = unit.reduce((n, each) => n + each.sidecars.length, 0);
   const files = beside ? `, with ${beside === 1 ? "the file" : "the files"} beside them` : "";
+  if (unit[0]?.kind === "deleted") {
+    if (unit.every((each) => each.undoneAt)) {
+      return [`Put ${names} back`, `They're back where they were${files}.`];
+    }
+    const first = unit[0];
+    return [`Deleted ${names}`, `${goneWords(first, true)}${files ? ` They went${files}.` : ""}`];
+  }
   if (unit.every((each) => each.undoneAt)) {
     return [`Put back the names of ${names}`, `They're called ${names} again${files}.`];
   }
@@ -466,6 +488,52 @@ function changeWords(line: ChangeLine): [string, string] {
         ? ". You stopped it; the rest kept their names."
         : ".";
   return [title, `${where}${since}${why}`];
+}
+
+/** What a deleting's line says: "Deleted 3 pictures, 12.4 MB", "They're in quarantine on D: until
+ * 29 Dec", how many since put back or cleared out; once every one is back, so. */
+function deletingWords(line: ChangeLine): [string, string] {
+  const n = line.pictures;
+  const pictures = `${count(n)} ${n === 1 ? "picture" : "pictures"}`;
+  if (n > 0 && line.back === n) {
+    return [`Put back the ${pictures} you deleted`, "Every one is back where it was, as it was."];
+  }
+  const short = line.state === "cut" || line.state === "stopped";
+  const of = short ? ` of ${count(line.asked)}` : "";
+  const word = (short ? line.asked : n) === 1 ? "picture" : "pictures";
+  const title = `Deleted ${count(n)}${of} ${word}${line.bytes ? `, ${size(line.bytes)}` : ""}`;
+  const waiting = n - line.back - line.cleared;
+  const on = line.drives.length === 1 ? ` on ${line.drives[0]}` : "";
+  const until = line.asideUntil ? shortDay(line.asideUntil) : "their days are up";
+  const since = [
+    line.back ? `${count(line.back)} since put back` : null,
+    line.cleared ? `${count(line.cleared)} since cleared out of quarantine` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const why =
+    line.state === "cut"
+      ? " Mado closed before the rest, which stayed as they were."
+      : line.state === "stopped"
+        ? " You stopped it; the rest stayed as they were."
+        : "";
+  if (waiting === 0) {
+    return [title, `${since ? `${capital(since)}.` : "None waits in quarantine now."}${why}`];
+  }
+  const they = waiting === 1 && n === 1 ? "It's" : "They're";
+  return [title, `${they} in quarantine${on} until ${until}${since ? `, ${since}` : ""}.${why}`];
+}
+
+/** Where a deleted picture stands: in quarantine till its day, cleared out, or back. */
+function goneWords(entry: HistoryEntry, plural = false): string {
+  const until = entry.asideUntil ? shortDay(entry.asideUntil) : "its days are up";
+  const drive = entry.aside ? entry.aside.slice(0, 2) : "its drive";
+  if (entry.clearedAt) {
+    return entry.clearedBy === "owner"
+      ? `${plural ? "They" : "It"} went when you emptied the quarantine.`
+      : `${plural ? "They were" : "It was"} cleared out of quarantine after 30 days.`;
+  }
+  return `${plural ? "They wait" : "It waits"} in quarantine on ${drive} until ${until}.`;
 }
 
 /** A review of duplicates and bursts as one line, as the History board draws it: how many it set
@@ -706,8 +774,16 @@ function batchWords(line: BatchLine): [string, string] {
 }
 
 function Thumbnail({ entry, near = true }: { entry: HistoryEntry; near?: boolean }) {
+  // A deleted picture waiting in quarantine: the thumbnail Mado kept of it.
+  const waiting = entry.kind === "deleted" && !entry.undoneAt && !entry.clearedAt;
   const image = usePictureImage(
-    near && entry.picture ? pictureAddress(entry.picture, "thumbnail") : null,
+    !near
+      ? null
+      : entry.picture
+        ? pictureAddress(entry.picture, "thumbnail")
+        : waiting
+          ? madeAddress(entry.id)
+          : null,
   );
   if (image.address) {
     return (
@@ -733,6 +809,13 @@ function words(entry: HistoryEntry): [string, string] {
   const until = entry.asideUntil ? shortDay(entry.asideUntil) : null;
   const drive = entry.aside ? entry.aside.slice(0, 2) : "its drive";
   switch (entry.kind) {
+    case "deleted": {
+      const beside = entry.sidecars.length
+        ? `, with ${entry.sidecars.length === 1 ? "the file" : "the files"} beside it`
+        : "";
+      if (entry.undoneAt) return [`Put ${entry.name} back`, `It's back where it was${beside}.`];
+      return [`Deleted ${entry.name}`, `${goneWords(entry)}${beside ? ` It went${beside}.` : ""}`];
+    }
     case "renamed": {
       const beside = entry.sidecars.length
         ? `, with ${entry.sidecars.length === 1 ? "the file" : "the files"} beside it`

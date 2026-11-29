@@ -4370,6 +4370,105 @@
         }
       }
     },
+    "/deleting": {
+      "post": {
+        "summary": "Plan",
+        "description": "What deleting the pictures picked takes, for the dialog that asks first: nothing is\ndeleted till the owner says. A picture changed since it was shown, waiting in the queue, on a\ndrive that isn't connected, pasted, or in a quarantine already is left out, saying why.",
+        "operationId": "plan_deleting_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletingPlan"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/deleting/{plan_id}": {
+      "post": {
+        "summary": "Delete",
+        "description": "Deletes what the dialog showed (with the pictures of the same moment, when asked), into\nquarantine in the background, a picture at a time, each checked first: `/changes/{id}` says\nhow it goes, and History puts them back. 409 while another change runs.",
+        "operationId": "delete_deleting__plan_id__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/changes/running": {
       "get": {
         "summary": "Running",
@@ -5304,7 +5403,7 @@
     "/history/changes/{change_id}/undo": {
       "post": {
         "summary": "Undo Change",
-        "description": "Puts back every picture of a change, newest first: a renamed picture's name and the names\nof the files beside it, each checked first and never over a file that has taken one since.\nEach picture's own line says why one couldn't be.",
+        "description": "Puts back every picture of a change, newest first: a renamed picture's name and the names\nof the files beside it, or a deleted picture with the files beside it, each checked first and\nnever over a file that has taken one since. Each picture's own line says why one couldn't\nbe.",
         "operationId": "undo_change_history_changes__change_id__undo_post",
         "security": [
           {
@@ -5418,7 +5517,7 @@
     "/history/{entry_id}/undo": {
       "post": {
         "summary": "Undo",
-        "description": "Takes a new picture away (into quarantine, put back from here), puts a replaced original\nback (the made picture going into quarantine in its place), or puts a picture set aside from\nits duplicates back where it was (the library reads it again).",
+        "description": "Takes a new picture away (into quarantine, put back from here), puts a replaced original\nback (the made picture going into quarantine in its place), puts a picture set aside from\nits duplicates back where it was (the library reads it again), or a deleted one, with the\nfiles beside it and the pictures deleted with it (the library knows it again as it was).",
         "operationId": "undo_history__entry_id__undo_post",
         "security": [
           {
@@ -7011,6 +7110,32 @@
             },
             "type": "array",
             "title": "Left"
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          },
+          "cleared": {
+            "type": "integer",
+            "title": "Cleared"
+          },
+          "drives": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Drives"
+          },
+          "asideUntil": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asideuntil"
           }
         },
         "type": "object",
@@ -7025,7 +7150,11 @@
           "folders",
           "canUndo",
           "picture",
-          "left"
+          "left",
+          "bytes",
+          "cleared",
+          "drives",
+          "asideUntil"
         ],
         "title": "ChangeLine",
         "description": "A change the owner approved (renaming by date taken) as History's one line for it: what\nit changed, and what puts all of it back."
@@ -7656,6 +7785,252 @@
         ],
         "title": "DayCount"
       },
+      "DeleteAsk": {
+        "properties": {
+          "partners": {
+            "type": "boolean",
+            "title": "Partners",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "DeleteAsk"
+      },
+      "DeletingIn": {
+        "properties": {
+          "pictures": {
+            "items": {
+              "$ref": "#/components/schemas/DeletingPicture"
+            },
+            "type": "array",
+            "maxItems": 100000,
+            "title": "Pictures"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pictures"
+        ],
+        "title": "DeletingIn"
+      },
+      "DeletingLeft": {
+        "properties": {
+          "why": {
+            "type": "string",
+            "enum": [
+              "gone",
+              "changed",
+              "pasted",
+              "aside",
+              "queued",
+              "away",
+              "unlisted"
+            ],
+            "title": "Why"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Names"
+          }
+        },
+        "type": "object",
+        "required": [
+          "why",
+          "count",
+          "names"
+        ],
+        "title": "DeletingLeft",
+        "description": "Pictures that can't go now, for one reason."
+      },
+      "DeletingPicture": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version"
+        ],
+        "title": "DeletingPicture"
+      },
+      "DeletingPlan": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "pictures": {
+            "type": "integer",
+            "title": "Pictures"
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Names"
+          },
+          "shown": {
+            "items": {
+              "$ref": "#/components/schemas/PictureRef"
+            },
+            "type": "array",
+            "title": "Shown"
+          },
+          "sidecars": {
+            "type": "integer",
+            "title": "Sidecars"
+          },
+          "sidecarNames": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sidecarnames"
+          },
+          "sidecarsWith": {
+            "type": "integer",
+            "title": "Sidecarswith"
+          },
+          "sidecarNamesWith": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sidecarnameswith"
+          },
+          "drives": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Drives"
+          },
+          "outside": {
+            "type": "integer",
+            "title": "Outside"
+          },
+          "partners": {
+            "type": "integer",
+            "title": "Partners"
+          },
+          "partnerRaws": {
+            "type": "integer",
+            "title": "Partnerraws"
+          },
+          "partnerNames": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Partnernames"
+          },
+          "partnerBytes": {
+            "type": "integer",
+            "title": "Partnerbytes"
+          },
+          "favourites": {
+            "type": "integer",
+            "title": "Favourites"
+          },
+          "favouritesWith": {
+            "type": "integer",
+            "title": "Favouriteswith"
+          },
+          "favouriteNames": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Favouritenames"
+          },
+          "wallpaper": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Wallpaper"
+          },
+          "wallpaperWith": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Wallpaperwith"
+          },
+          "daily": {
+            "type": "boolean",
+            "title": "Daily"
+          },
+          "dailyWith": {
+            "type": "boolean",
+            "title": "Dailywith"
+          },
+          "left": {
+            "items": {
+              "$ref": "#/components/schemas/DeletingLeft"
+            },
+            "type": "array",
+            "title": "Left"
+          },
+          "running": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "pictures",
+          "bytes",
+          "names",
+          "shown",
+          "sidecars",
+          "sidecarNames",
+          "sidecarsWith",
+          "sidecarNamesWith",
+          "drives",
+          "outside",
+          "partners",
+          "partnerRaws",
+          "partnerNames",
+          "partnerBytes",
+          "favourites",
+          "favouritesWith",
+          "favouriteNames",
+          "wallpaper",
+          "wallpaperWith",
+          "daily",
+          "dailyWith",
+          "left",
+          "running"
+        ],
+        "title": "DeletingPlan"
+      },
       "DepthAsk": {
         "properties": {
           "version": {
@@ -7887,13 +8262,38 @@
           "bytes": {
             "type": "integer",
             "title": "Bytes"
+          },
+          "pictures": {
+            "type": "integer",
+            "title": "Pictures"
+          },
+          "deleted": {
+            "type": "integer",
+            "title": "Deleted"
+          },
+          "duplicates": {
+            "type": "integer",
+            "title": "Duplicates"
+          },
+          "originals": {
+            "type": "integer",
+            "title": "Originals"
+          },
+          "made": {
+            "type": "integer",
+            "title": "Made"
           }
         },
         "type": "object",
         "required": [
           "drive",
           "folder",
-          "bytes"
+          "bytes",
+          "pictures",
+          "deleted",
+          "duplicates",
+          "originals",
+          "made"
         ],
         "title": "DriveAside"
       },
@@ -8217,6 +8617,17 @@
           "drive": {
             "type": "string",
             "title": "Drive"
+          },
+          "pictures": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pictures"
           }
         },
         "type": "object",
@@ -8242,7 +8653,8 @@
               "replaced",
               "emptied",
               "aside",
-              "renamed"
+              "renamed",
+              "deleted"
             ],
             "title": "Kind"
           },

@@ -48,6 +48,7 @@ type PictureState = Literal["ready", "waiting", "broken"]
 PAGE = 200  # pictures a page, unless asked for fewer
 _KEEP = {"Cache-Control": "private, max-age=31536000, immutable"}  # its address names its version
 _NOT_HERE = "That picture isn't in your library any more."
+_DELETED = "You deleted that picture: it waits in quarantine for 30 days, and History puts it back."
 
 
 class GroupTag(ApiModel):
@@ -449,7 +450,12 @@ def _row(conn: sqlite3.Connection, picture_id: int) -> sqlite3.Row:
         "SELECT * FROM pictures WHERE id = ? AND gone_at IS NULL", (picture_id,)
     ).fetchone()
     if row is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, _NOT_HERE)
+        deleted = conn.execute(
+            """SELECT 1 FROM history WHERE kind = 'deleted' AND picture_id = ?
+               AND undone_at IS NULL AND aside IS NOT NULL AND cleared_at IS NULL LIMIT 1""",
+            (picture_id,),
+        ).fetchone()
+        raise HTTPException(status.HTTP_404_NOT_FOUND, _DELETED if deleted else _NOT_HERE)
     return row
 
 

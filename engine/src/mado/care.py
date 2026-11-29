@@ -12,7 +12,7 @@ from collections.abc import Callable
 from contextlib import closing
 from datetime import date, datetime, timedelta
 
-from mado import backups, db, favourites, outside
+from mado import backups, db, favourites, history, outside
 from mado.backups import BackupError
 from mado.config import DataPaths
 from mado.quarantine import Quarantine, clear_out
@@ -67,7 +67,8 @@ class Care:
                 self._resting_until = now + _REST
         if self._cleared_on != now.date():
             with closing(db.connect(self._paths.database)) as conn:
-                clear_out(conn, self._quarantine, now=now)
+                with history.MOVES:  # nothing set aside or put back meanwhile
+                    clear_out(conn, self._quarantine, now=now)
                 outside.forget(conn, now=now, pasted=self._paths.pasted, copies=self._forget)
                 favourites.forget_gone(conn, now=now)
             self._cleared_on = now.date()

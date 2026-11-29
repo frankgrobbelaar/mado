@@ -85,7 +85,11 @@ its own; renamed in the background a picture at a time, each checked first, the 
 every picture renamed; History puts every name back); and undo before applying, at the owner's
 word (Undo and Redo, with Ctrl+Z and Ctrl+Y, for every choice on a picture's page before Save, on
 every tab, for a batch or a recipe being set up, and for the review pages' choices before they're
-applied: duplicates and bursts, each choice written back as it's undone, and renaming).
+applied: duplicates and bursts, each choice written back as it's undone, and renaming); and
+deleting pictures, at the owner's word (asked first from a picture's page, the Library's ticks or
+the Delete key; set aside into quarantine a picture at a time with the files beside it, each
+checked first; a note with Undo, and History puts each back as it was; emptying a quarantine asked
+twice).
 Next: the rest of the Later list, by [What's next](#whats-next).
 
 ## Ground rules
@@ -1185,8 +1189,8 @@ Everything decided so far. Don't ask again; change only with the owner.
   let go when a scan ends or a name is put back, the reviews once a renaming ends) and is asked
   afresh on every change; it says every row's key and the pictures of each pair, so the primary
   action's count is exact, and Rename waits for the rows of the review it renames. Renaming is the
-  first checked change (`mado/changes.py`, which deleting pictures and shrinking the library are to
-  use): one at a time on a thread, a unit at a time, progress and the picture it's on, Stop after
+  first checked change (`mado/changes.py`, which deleting pictures uses too and shrinking the
+  library is to): one at a time on a thread, a unit at a time, progress and the picture it's on, Stop after
   it, cut short by Mado closing. Each unit, under History's MOVES and the library's new CHANGING:
   checked (its record where the review showed it, its file there as it was, its drive connected, not
   in the queue, not open in another app, every new name free; a drive found away or a folder Windows
@@ -1312,6 +1316,89 @@ Everything decided so far. Don't ask again; change only with the owner.
   saved keeping a folder's name typed after an undo; and Ctrl+Z reaching under "Keep as a recipe":
   all mended, each with its test. Found on the way (from before this piece): opening a neighbour
   Mado had read already said the last picture's edits were let go.
+- Deleting pictures, as built (2026-11-29, the owner, 2026-11-24: "Also we should be able to delete
+  photos"; Claude's calls while the owner is away; docs/stack/deleting.md): asked first, each
+  picture checked, set aside into its drive's quarantine with the files beside it, History putting
+  it back as it was, and only the 30-day clear-out or the owner's twice-asked emptying deleting
+  anything for good. No board draws it, so it's drawn in Graphite's patterns (a card over the page,
+  the duplicates review's Set aside, a note at the window's foot). Where: a picture's page has
+  "Delete…" last and apart (after a rule) in the row of its own actions under the picture (More
+  like this, Show in folder, Copy path: Kura's ⋮ menu's place for it), and beside Show in folder
+  and Try again for a picture that won't open, with the Delete key on every tab (a bin in the
+  header, tried first, pushed the header onto two rows beside Undo and Redo); the Library's ticked
+  bar has "Delete…" last and apart after Clear, and the Delete key with pictures ticked, in a
+  search's results and Favourites alike. A picture from outside the library is offered it by the
+  same rules, as "Open in Mado" and Open with make Mado a viewer for any picture and the quarantine
+  keeps it as safe (its record kept while its line waits); not a paste (Mado's own copy, let go by
+  itself a month on) nor a picture in a quarantine. Always asked, no "don't ask again": the card
+  names what goes ("Delete 3 pictures?", "Delete Harbour at dusk.jpg?"), what it holds with the
+  files beside it, that it waits in quarantine on its drive for 30 days and History can put it
+  back, the first few as thumbnails, the files beside them that go (renaming's sidecars: one named
+  after a picture's whole name is that picture's, one after the name before the extension goes only
+  when every picture of that name goes), a favourite keeping its heart, one on the desktop (the
+  wallpaper stays: it's Mado's own copy) and the daily change not choosing it while it's gone, what
+  a picture's page chose and didn't save going with it (an edit, its fixes, restoring it, its depth
+  tools, held in the page's undo history, which another picture starts afresh: never brought
+  back), and what stays
+  and why (changed since it was shown, by the version the window sent; pasted; in a quarantine;
+  waiting in the queue; on a drive not connected; a folder Mado couldn't look in; not in the
+  library). A camera's RAW and its JPEG of one moment are two pictures, as the Library shows them:
+  deleting one asks about the other ("Also delete IMG_4821.CR3"), unticked, so only what was asked
+  goes: a mistake that way loses nothing and shows itself (the other tile is still there), while
+  the other could lose a RAW unseen once its 30 days are up; ticked, or both asked for, they go and
+  come back as one, what they share with them. The plan is the engine's (`POST /deleting`, the
+  last four kept, let go when a deleting ends), so what goes is what the card showed. Deleting is
+  renaming's runner (`mado/changes.py`, kind 'delete'), a unit at a time under History's MOVES and
+  the library's CHANGING: checked (its drive, its record at the path shown with the size and time
+  shown and its file the same, not in the queue, not open in another app nor any file beside it; a
+  drive found away or a folder Windows won't let Mado move pictures out of leaving the rest there at
+  once), placed (a free name in today's folder, none two files of a unit share), its `deleted`
+  lines written `moving` (each file beside it with where it waits, its record's number, size and
+  time), its files moved as one (`moves.move_together`, copying across where a library folder is a
+  drive mounted in a folder), then its record's `gone_at` with the lines in one transaction. The
+  record stays: favourite, History, search's words and vectors (kept while it waits, as
+  `Search._tidy` keeps a deleted picture's), prints and the edits' masks stay its own; the daily
+  wallpaper skips it as it skips anything gone, and the heart is forgotten 30 days gone as before.
+  The card shows the deleting going on ("Moving 340 of 1,000 into quarantine…", the picture it's
+  on, Stop after this one; closing it lets it go on), and once it's over a note at the window's
+  foot says what went and what stayed and why, with Undo (the deleting's Put back), for 12 s and
+  longer while it's pointed at; a picture's page moves on to the next picture in its list (never one
+  deleted with it), else back to the list, Home for one from outside, and a deleted picture's page
+  says "You deleted this picture" with Open History. History shows a deleting as one line
+  ("Deleted 3 pictures, 12.4 MB", "They're in quarantine on D: until 29 Dec", since put back or
+  cleared) with Put back for all, each picture's own Put back, a RAW and its JPEG deleted together
+  one line put back together, each thumbnail the one the library kept (`/history/{id}/thumbnail`).
+  Putting back checks each line of the unit (its drive, waiting in quarantine, every place free,
+  the picture's and each file's beside it), makes again a folder emptied and removed since, and
+  never writes over a file that took a place since ("Another file named Harbour at dusk.jpg is in
+  its place now, so Mado left the one you deleted in quarantine"), all or none; the record comes
+  back by its number as it was when it's still the one deleted, else a scan finds it. `settle`
+  settles a stop halfway by the disk, as for renaming. Settings › Your data's "Empty now…" (there
+  already, asked once) now asks twice: what that drive's quarantine holds, kind by kind ("30
+  pictures you deleted", "12 duplicates and bursts set aside", "6 originals made pictures
+  replaced"), then "Delete 48 pictures for good?", saying it can't be undone; the clear-out and
+  emptying take a deleted picture's files beside it, Mado deleting only what's in its own
+  quarantine. Migration 17 makes History again with 'deleted' (and an index by picture). Measured on
+  the owner's PC, 1,000 made-up pictures with 100 XMPs: the card's plan in 0.47 s, deleting them in
+  8.8 to 9.8 s (about 9 ms a picture), putting them all back in 6.4 s, every one under its own
+  number (48 s before each picture stopped looking up the whole deleting's lines). A fresh agent's
+  review found, and Claude mended, each with its test first: emptying a quarantine took what was
+  set aside after the owner looked, and could clear a line whose picture was still on its way in
+  (now it takes the count shown, 409 when more wait, skips lines still `moving`, and runs, as the
+  clear-out does, under History's MOVES); putting back took another file found in a picture's
+  place for it when its quarantine copy was gone (now only the file itself, by its size and time);
+  pictures of one name deleted apart went back together (now each line keeps its unit,
+  `unit_id`); the card stayed waiting after another change ended, lost the deleting when closed
+  before Mado answered, read its progress aloud every half second, and said the RAW's tick's
+  shared files, desktop and daily wallpaper wrongly; the renaming review called a deleting a
+  renaming; renaming's put back blamed duplicates for a deleted picture's name; any partner was
+  "the camera's JPEG"; a finished copy across drives was left in quarantine by a stop; a file
+  beside a picture that wouldn't clear out was never tried again; a deleted line's thumbnail could
+  be a file found at its name since; an Undo's error carried to the next note; a deleted
+  picture's page still offered its actions; the Library dropped the ticks of pictures that
+  stayed. Left as it is: a file put at a deleted picture's path while it waits is taken by the
+  next scan as that record, as for a duplicate set aside (putting back then says the place is
+  taken).
 - The name (the owner, 2026-11-22: "Go with Mado"), the pick of six (Mado, Akari, Kagami, Iro,
   Sumi, Gaku): Kura the storehouse, Maku the curtain, Tansu the chest of drawers, Mado the window
   you see your pictures through. The only namesake found was an obscure "MadoPhoto" listing.
@@ -1366,7 +1453,8 @@ Everything decided so far. Don't ask again; change only with the owner.
   `cache\hdr`), and `pasted\`
   (pictures pasted from the clipboard, till a month after they were last opened).
 - Next to the pictures: `Mado quarantine` at the top of each drive, a folder a day, holding
-  replaced originals and pictures taken away for 30 days; Mado deletes only what's in a day's
+  replaced originals, pictures taken away and pictures the owner deleted (with the files beside
+  them) for 30 days; Mado deletes only what's in a day's
   folder there, whatever its records say.
 - Export: one zip (the database, settings, the library's folders, every picture with what Mado
   read of it as CSV, and a manifest), growing with the schema.
@@ -1458,11 +1546,15 @@ Everything decided so far. Don't ask again; change only with the owner.
    for every choice before Save; while setting up a batch or a recipe; and on the review pages
    before they're applied (duplicates and bursts, and renaming; shrinking uses the same hook when
    it comes): done.
-6. Later: people (faces grouped, on the PC only), renaming by date taken, shrinking the library
+6. Deleting pictures (the owner, 2026-11-24: "Also we should be able to delete photos"): from a
+   picture's page, the Library's ticks or the Delete key, asked first; set aside into quarantine a
+   picture at a time with the files beside it, each checked first; a note with Undo, History putting
+   each back as it was; emptying a quarantine asked twice: done.
+7. Later: people (faces grouped, on the PC only), renaming by date taken, shrinking the library
    (AVIF or JPEG XL, originals to quarantine), and captions. Built: renaming by date taken (a
    folder, the pictures ticked or the whole library, reviewed first; renamed in the background
    with the library following; History puts every name back), and with it the checked changes
-   that deleting pictures and shrinking the library are to use.
+   that deleting pictures uses and shrinking the library is to use.
 
 The owner, 2026-11-22, going AFK: "you can develop, review & test mado ... release all when you
 want, it does not have to be a v1.0.0 release when you are done ... I saw you had some other 1.1

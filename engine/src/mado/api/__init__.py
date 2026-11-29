@@ -49,6 +49,7 @@ from mado.api import (
 )
 from mado.api import batches as batches_api
 from mado.api import changes as changes_api
+from mado.api import deleting as deleting_api
 from mado.api import recipes as recipes_api
 from mado.api import renames as renames_api
 from mado.api import search as search_api
@@ -63,6 +64,7 @@ from mado.core.hardware import Place
 from mado.core.models import BEST_PHOTO
 from mado.core.search import Reader as SearchReader
 from mado.core.search import reader_for
+from mado.deleting import Deletes
 from mado.depth import Depths
 from mado.desktop import Desktop, NoDesktop
 from mado.directml import Sessions
@@ -325,7 +327,8 @@ def create_app(
     app.state.scanner = Scanner(paths, app.state.previews, ended=scan_ended, settle=settled)
     app.state.watcher = None  # set while it watches
 
-    # Checked changes the owner approves, made a picture at a time: renaming by date taken.
+    # Checked changes the owner approves, made a picture at a time: renaming by date taken, and
+    # deleting pictures.
     app.state.changes = Changes(paths, now=_now)
 
     def renamed(run: Run) -> None:
@@ -342,6 +345,18 @@ def create_app(
 
     app.state.renames = Renames(app.state.changes, now=_now, ended=renamed)
     app.state.quarantine = quarantine or Quarantine()
+
+    def deleted(_run: Run) -> None:
+        """A deleting ended: duplicates and bursts are found again without what went, and a
+        review asked for next looks at the folders again."""
+        try:
+            with closing(db.connect(paths.database)) as conn:
+                app.state.finder.regroup(conn)
+        except sqlite3.Error:
+            log.exception("Mado couldn't group duplicates again after deleting")
+        app.state.renames.forget()
+
+    app.state.deletes = Deletes(app.state.changes, app.state.quarantine, now=_now, ended=deleted)
     app.state.care = Care(
         paths, app.state.quarantine, now=_now, forget=lambda ids: app.state.previews.forget(ids)
     )
@@ -490,6 +505,7 @@ def create_app(
         recipes_api,
         duplicates,
         renames_api,
+        deleting_api,
         changes_api,
         search_api,
         wallpaper_api,
