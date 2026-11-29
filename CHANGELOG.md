@@ -8,6 +8,8 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+## 0.17.0 - 2026-11-29
+
 ### Fixed
 - Nothing is cut off any more. The Library's "No favourites yet", an empty folder's and an empty
   library's cards had lost their top line under the page's title, as had the buttons in search's
