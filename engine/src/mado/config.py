@@ -23,6 +23,12 @@ class DataPaths:
         return self.root / "search.db"
 
     @property
+    def faces(self) -> Path:
+        """Each face's 128 numbers, for people: beside the database, never in a backup or the
+        export, read again when it's lost (see mado/people.py)."""
+        return self.root / "faces.db"
+
+    @property
     def backups(self) -> Path:
         """Copies of the database, one a night (see mado/backups.py)."""
         return self.root / "backups"

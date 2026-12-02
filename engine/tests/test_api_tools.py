@@ -97,4 +97,6 @@ def test_the_engine_offers_what_it_fetches_itself_and_not_the_installers(paths: 
         ("style-monet-water-lilies-1915", "asked"),
         ("style-seurat-gravelines", "asked"),
         ("microast", "asked"),
+        ("yunet", "asked"),
+        ("sface", "asked"),
     ]

@@ -4,6 +4,64 @@
 // "harbour/style=monet/paint=.8", see app/src/test/shots.ts); `placeScenes` draws each where the
 // page shows it. Never a real photo, and never a painting: a style is drawn by SVG's own filters.
 
+// Made-up people for People's screens, drawn as friendly cartoons (never a real face): each a
+// face, hair and shoulders at a place in the scene's frame. `FACES` says where each face is, so
+// its round square is the scene's region round it.
+const PEOPLE = {
+  ana: { skin: "#f1c9a5", hair: "#3b2a20", shirt: "#d0574b", fringe: "side" },
+  bea: { skin: "#c68b63", hair: "#1f1a17", shirt: "#3f7cc0", fringe: "bun" },
+  cai: { skin: "#8d5b3c", hair: "#16120f", shirt: "#4a9a63", fringe: "short" },
+  dev: { skin: "#f6dcc4", hair: "#c58b3f", shirt: "#e0a83a", fringe: "side" },
+  eli: { skin: "#a8704a", hair: "#5a3a26", shirt: "#8d5bb8", fringe: "long" },
+};
+
+function person(who, cx, cy, r) {
+  const { skin, hair, shirt, fringe } = PEOPLE[who];
+  const back =
+    fringe === "long"
+      ? `<ellipse cx="${cx}" cy="${cy + r * 0.35}" rx="${r * 1.2}" ry="${r * 1.45}" fill="${hair}"/>`
+      : fringe === "bun"
+        ? `<circle cx="${cx}" cy="${cy - r * 1.1}" r="${r * 0.45}" fill="${hair}"/>`
+        : "";
+  const front =
+    fringe === "short"
+      ? `<path d="M${cx - r} ${cy - r * 0.2} Q${cx} ${cy - r * 1.55} ${cx + r} ${cy - r * 0.2} Q${cx} ${cy - r * 0.75} ${cx - r} ${cy - r * 0.2} Z" fill="${hair}"/>`
+      : `<path d="M${cx - r * 1.05} ${cy} Q${cx - r * 0.9} ${cy - r * 1.35} ${cx + r * 0.2} ${cy - r * 1.05} Q${cx + r * 1.1} ${cy - r * 0.9} ${cx + r * 1.05} ${cy} Q${cx + r * 0.3} ${cy - r * 0.75} ${cx - r * 1.05} ${cy} Z" fill="${hair}"/>`;
+  const eye = (x) =>
+    `<ellipse cx="${x}" cy="${cy - r * 0.05}" rx="${r * 0.12}" ry="${r * 0.15}" fill="#2a211c"/>` +
+    `<circle cx="${x + r * 0.04}" cy="${cy - r * 0.1}" r="${r * 0.04}" fill="#ffffff"/>`;
+  return `<path d="M${cx - r * 1.5} ${cy + r * 2.6} Q${cx - r * 1.4} ${cy + r * 1.15} ${cx} ${cy + r * 1.1} Q${cx + r * 1.4} ${cy + r * 1.15} ${cx + r * 1.5} ${cy + r * 2.6} Z" fill="${shirt}"/>
+${back}<rect x="${cx - r * 0.28}" y="${cy + r * 0.7}" width="${r * 0.56}" height="${r * 0.55}" fill="${skin}"/>
+<ellipse cx="${cx}" cy="${cy}" rx="${r * 0.92}" ry="${r}" fill="${skin}"/>
+${front}${eye(cx - r * 0.34)}${eye(cx + r * 0.34)}
+<circle cx="${cx - r * 0.55}" cy="${cy + r * 0.3}" r="${r * 0.14}" fill="#e98b7a" opacity=".45"/>
+<circle cx="${cx + r * 0.55}" cy="${cy + r * 0.3}" r="${r * 0.14}" fill="#e98b7a" opacity=".45"/>
+<path d="M${cx - r * 0.3} ${cy + r * 0.42} Q${cx} ${cy + r * 0.68} ${cx + r * 0.3} ${cy + r * 0.42}" stroke="#7a3b32" stroke-width="${r * 0.08}" fill="none" stroke-linecap="round"/>`;
+}
+
+/** Where each made-up person's face is in each people scene: [cx, cy, r] in its 400 x 300 frame. */
+export const FACES = {
+  picnic: { ana: [118, 128, 34], bea: [212, 120, 32], cai: [300, 136, 30] },
+  "beach-day": { ana: [150, 132, 40], dev: [262, 140, 36] },
+  birthday: { bea: [92, 120, 28], cai: [178, 112, 28], eli: [262, 118, 28], dev: [336, 124, 26] },
+  portrait: { eli: [200, 128, 70] },
+  "lake-walk": { ana: [140, 142, 30], eli: [250, 138, 30] },
+};
+
+/** The region of a people scene that's a person's round square: their face and a little round it. */
+export function faceRegion(scene, who) {
+  const [cx, cy, r] = FACES[scene][who];
+  const side = r * 2.7;
+  const round4 = (value) => Math.round(value * 1e4) / 1e4;
+  return [(cx - side / 2) / 400, (cy - side / 2.2) / 300, side / 400, side / 300].map(round4);
+}
+
+function people(scene) {
+  return Object.entries(FACES[scene])
+    .map(([who, [cx, cy, r]]) => person(who, cx, cy, r))
+    .join("\n");
+}
+
 /** Each scene: its sky (the boards' CSS gradient, from top to bottom), what's drawn on it in a
  * frame 400 by 300, and its parts, for a look or a cut-out on just that part. */
 export const SCENES = {
@@ -165,6 +223,46 @@ export const SCENES = {
 <path d="M0 120 C60 60 120 150 190 90 S320 50 400 110 L400 150 C320 100 260 170 190 130 S70 120 0 170 Z" fill="#3cf0a6" opacity=".35"/>
 <path d="M0 100 C80 50 150 120 220 70 S340 40 400 80 L400 105 C330 70 270 120 210 98 S90 90 0 130 Z" fill="#84f6d4" opacity=".25"/>
 <path d="M0 230 L70 180 L130 214 L200 160 L270 210 L330 176 L400 214 L400 300 L0 300 Z" fill="#071019"/>`,
+    parts: {},
+  },
+  picnic: {
+    sky: ["#9fd0f0 0", "#dff1fb .55"],
+    body: `<rect x="0" y="190" width="400" height="110" fill="#6fae58"/>
+<ellipse cx="60" cy="170" rx="70" ry="40" fill="#4f8f45"/>
+<ellipse cx="350" cy="165" rx="80" ry="42" fill="#4a8a40"/>
+${people("picnic")}
+<rect x="40" y="250" width="320" height="50" fill="#e9d8b4"/>
+<path d="M40 250 L360 250" stroke="#d1556a" stroke-width="6" stroke-dasharray="16 16"/>`,
+    parts: {},
+  },
+  "beach-day": {
+    sky: ["#7cc0ea 0", "#cfe9f8 .6"],
+    body: `<circle cx="330" cy="58" r="22" fill="#fff4cf"/>
+<rect x="0" y="178" width="400" height="60" fill="#3d8fc4"/>
+<rect x="0" y="232" width="400" height="68" fill="#ecd7a6"/>
+${people("beach-day")}`,
+    parts: {},
+  },
+  birthday: {
+    sky: ["#3a2a4a 0", "#6b4a63 .7"],
+    body: `<rect x="0" y="0" width="400" height="300" fill="#4a3448" opacity=".35"/>
+<circle cx="60" cy="40" r="5" fill="#ffd27a"/><circle cx="340" cy="30" r="4" fill="#f29bb6"/>
+${people("birthday")}
+<rect x="0" y="236" width="400" height="64" fill="#7a5238"/>
+<rect x="160" y="200" width="80" height="40" rx="6" fill="#f7e3ea"/>
+<rect x="196" y="184" width="8" height="18" fill="#9fd0ff"/><circle cx="200" cy="180" r="4" fill="#ffd27a"/>`,
+    parts: {},
+  },
+  portrait: {
+    sky: ["#c9d6c2 0", "#e8efe3 .8"],
+    body: `${people("portrait")}`,
+    parts: {},
+  },
+  "lake-walk": {
+    sky: ["#bcd8ea 0", "#e7f2f8 .55"],
+    body: `<path d="M0 170 L80 120 L150 160 L230 110 L320 150 L400 120 L400 200 L0 200 Z" fill="#7c9a8a"/>
+<rect x="0" y="196" width="400" height="104" fill="#5f8fae"/>
+${people("lake-walk")}`,
     parts: {},
   },
   "garden-rose": {

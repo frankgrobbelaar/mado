@@ -678,4 +678,57 @@ MIGRATIONS: Final[tuple[str, ...]] = (
             FROM captions AS c WHERE c.picture_id = old.id AND c.own IS NOT NULL;
     END;
     """,
+    # 20. People: the faces Mado finds in the library's pictures once the owner says yes, and the
+    # people they're grouped into (mado/people.py). A face is its box and five points, as shares
+    # of the picture as shown, how sure YuNet was of it, and its person (none for one on its
+    # own); its 128 numbers are kept beside the database in faces.db by its `key`, never in a
+    # backup or the export: they're a face as numbers, and reading makes them again. A person is
+    # the owner's name for them (or none) and whether they hid them. `refused` is what the owner
+    # said a face isn't ("Not Ana"), which grouping never undoes. `faces_read` says which file
+    # each picture was read from for faces, and how many it had too small, cut off or turned away
+    # to tell who they are.
+    """
+    CREATE TABLE people (
+        id      INTEGER PRIMARY KEY,
+        name    TEXT,              -- the owner's; NULL till they give one
+        hidden  INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
+        made_at TEXT NOT NULL
+    ) STRICT;
+    CREATE UNIQUE INDEX people_by_name ON people (name COLLATE NOCASE) WHERE name IS NOT NULL;
+
+    CREATE TABLE faces (
+        id         INTEGER PRIMARY KEY,
+        key        INTEGER NOT NULL UNIQUE,  -- its numbers' in faces.db
+        picture_id INTEGER NOT NULL REFERENCES pictures (id) ON DELETE CASCADE,
+        x          REAL NOT NULL,            -- its box, as shares of the picture as shown
+        y          REAL NOT NULL,
+        w          REAL NOT NULL,
+        h          REAL NOT NULL,
+        points     TEXT NOT NULL,            -- JSON: its five points' x and y, as shares too
+        score      REAL NOT NULL,
+        person_id  INTEGER REFERENCES people (id) ON DELETE SET NULL,
+        placed     INTEGER NOT NULL DEFAULT 0 CHECK (placed IN (0, 1))  -- grouping looked at it
+    ) STRICT;
+    CREATE INDEX faces_by_picture ON faces (picture_id);
+    -- What the People page counts, read from the index alone.
+    CREATE INDEX faces_by_person ON faces (person_id, picture_id, w, h, key)
+        WHERE person_id IS NOT NULL;
+    CREATE INDEX faces_to_place ON faces (id) WHERE placed = 0;
+
+    CREATE TABLE refused (
+        face_id   INTEGER NOT NULL REFERENCES faces (id) ON DELETE CASCADE,
+        person_id INTEGER NOT NULL REFERENCES people (id) ON DELETE CASCADE,
+        PRIMARY KEY (face_id, person_id)
+    ) STRICT, WITHOUT ROWID;
+
+    CREATE TABLE faces_read (
+        picture_id INTEGER PRIMARY KEY REFERENCES pictures (id) ON DELETE CASCADE,
+        size       INTEGER NOT NULL,  -- its file as it was read
+        modified   INTEGER NOT NULL,
+        small      INTEGER NOT NULL,  -- faces too small to tell who they are
+        edge       INTEGER NOT NULL,  -- cut off by the picture's edge
+        turned     INTEGER NOT NULL,  -- turned well away
+        at         TEXT NOT NULL
+    ) STRICT;
+    """,
 )

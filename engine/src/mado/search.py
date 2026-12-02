@@ -11,7 +11,8 @@ reader for the words in it, and what a search finds (docs/stack/search.md).
   turns with the queue and edits at the graphics card's one lock (mado/directml.py), a picture's
   work at a time; while the queue makes a picture, it rests between its turns on the card, so
   the queue keeps nearly all of it. Captions (mado/captions.py) are written on the same thread
-  once search has read the library, a few pictures a turn, and pause with it.
+  once search has read the library, a few pictures a turn, and pause with it; people's reading
+  for faces (mado/people.py) takes its turns on it too, after each of search's.
 - Keeping: the words in the database (`words_read`, and FTS5's `words`); each picture's vector,
   768 numbers kept as 16-bit floats, in search.db beside it, made again by reading when it's
   lost or damaged (it never goes into a backup or the export).
@@ -153,6 +154,12 @@ class Captioning(Protocol):
     ) -> bool: ...
 
     def again(self) -> None: ...
+
+
+class Also(Protocol):
+    """Other reading the background reader does in turn with search's (people's faces)."""
+
+    def read_some(self, conn: sqlite3.Connection, stop: Callable[[], bool]) -> bool: ...
 
 
 @dataclass(frozen=True)
@@ -442,10 +449,13 @@ class Search:
         busy: Callable[[], bool] = lambda: False,
         now: Callable[[], datetime],
         captions: Captioning | None = None,
+        also: Sequence[Also] = (),
+        named: Callable[[sqlite3.Connection, str], tuple[list[int], str]] = lambda _c, w: ([], w),
     ) -> None:
         """`reader` says which words reader is in use (the owner's choice, or as this PC suits);
         `busy` whether the queue is making a picture; `captions`, written in turn after search's
-        own reading."""
+        own reading; `also`, reading done in turn with it; `named`, the people a search names by
+        the owner's names for them, and its other words."""
         self.vectors = Vectors(paths.search)
         self._paths = paths
         self._previews = previews
@@ -456,6 +466,8 @@ class Search:
         self._reader = reader
         self._busy = busy
         self._now = now
+        self.also = list(also)
+        self.named = named
         self._lock = threading.Lock()
         self._wake = threading.Event()
         self._stopping = threading.Event()
@@ -697,8 +709,9 @@ class Search:
 
     def _read_some(self) -> bool:
         """Reads the next few pictures not read as they are now: first the captions pages wait
-        for, then search's own reading, and once that has none, captions. False when there was
-        nothing to read, or reading is paused."""
+        for, then search's own reading with the reading done in turn with it (people's faces, a
+        few pictures after each of search's turns), and once those have none, captions. False when
+        there was nothing to read, or reading is paused."""
         with closing(db.connect(self._paths.database)) as conn:
             captions = self.captions
             # A picture the owner asked to have described, even while reading is paused.
@@ -723,10 +736,22 @@ class Search:
             with self._lock:
                 asked = self._asked
             settled = self._settled
+            worked = False
             if settled is None or settled[0] != asked or time.monotonic() - settled[1] > SETTLED:
-                if self._read_search(conn):
+                worked = self._read_search(conn)
+                if not worked:
+                    self._settled = (asked, time.monotonic())  # nothing for search for now
+
+            def stop_or_pressed() -> bool:
+                # A page waiting for its caption has it first: the faces wait a turn.
+                return stop() or (captions is not None and captions.pressing(conn))
+
+            for each in self.also:
+                if stop_or_pressed():
                     return True
-                self._settled = (asked, time.monotonic())  # nothing for search for now
+                worked = each.read_some(conn, stop_or_pressed) or worked
+            if worked:
+                return True
             return captions is not None and captions.read_some(conn, stop, self._stopping.wait)
 
     def _read_search(self, conn: sqlite3.Connection) -> bool:

@@ -125,7 +125,8 @@ draws it; it's drawn in the renaming review's patterns.
      words and vectors, prints for duplicates, edits, choices and captions stay its own; its path,
      name, size, time and format the new file's. What search read of it is kept for the new file
      (`Search.follow`), and its captions say they're of it (Mado's isn't written again, the owner's
-     words aren't said to be from before it changed): it looks the same.
+     words aren't said to be from before it changed), and so are the faces people read of it: it
+     looks the same.
 - **Pause** waits after the picture it's on till Go on (from the review, whichever way it was
   opened); **Stop** ends after it. Mado closing stops after the picture it's on and says the change
   was cut short: what's done is in History, the rest untouched. A crash or power cut leaves a line

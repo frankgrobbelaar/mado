@@ -7,7 +7,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
 
 from mado import favourites
 from mado.api.common import ApiModel, Copies, Database, Finding, Scans, Watching
@@ -154,14 +154,20 @@ def new_folder(body: NewFolder, conn: Database, scanner: Scans, watcher: Watchin
 
 @router.delete("/folders/{folder_id}", status_code=status.HTTP_204_NO_CONTENT)
 def forget_folder(
-    folder_id: int, conn: Database, copies: Copies, watcher: Watching, finder: Finding
+    folder_id: int,
+    conn: Database,
+    copies: Copies,
+    watcher: Watching,
+    finder: Finding,
+    request: Request,
 ) -> Response:
-    """Takes a folder out of the library, with Mado's copies of its pictures. The pictures
-    themselves stay exactly where they are."""
+    """Takes a folder out of the library, with Mado's copies of its pictures and the faces found
+    in them. The pictures themselves stay exactly where they are."""
     forgotten = remove_folder(conn, folder_id)
     if forgotten is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That folder isn't in your library.")
     copies.forget(forgotten)
+    request.app.state.people.let_go()  # its faces went with its pictures' records
     if watcher is not None:
         watcher.follow()
     finder.regroup(conn)  # its pictures leave their groups

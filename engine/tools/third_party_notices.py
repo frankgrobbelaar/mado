@@ -368,8 +368,11 @@ def assets() -> list[Part]:
 
 def adapted() -> list[Part]:
     """Code adapted from elsewhere into the engine, with the licence it came under: the words
-    reader's pre- and post-processing, ported from RapidOCR's (engine/src/mado/core/ocr.py)."""
+    reader's pre- and post-processing, ported from RapidOCR's (engine/src/mado/core/ocr.py), and
+    finding faces and laying them on their template, ported from OpenCV's FaceDetectorYN and
+    FaceRecognizerSF (engine/src/mado/core/faces.py)."""
     rapidocr = (ROOT / "engine/src/mado/core/LICENSE-RapidOCR.txt").read_text(encoding="utf-8")
+    opencv = (ROOT / "engine/src/mado/core/LICENSE-OpenCV.txt").read_text(encoding="utf-8")
     return [
         Part(
             "RapidOCR's pre- and post-processing, adapted in Mado's reader of words",
@@ -377,7 +380,14 @@ def adapted() -> list[Part]:
             "Apache-2.0",
             "https://github.com/RapidAI/RapidOCR",
             (rapidocr,),
-        )
+        ),
+        Part(
+            "OpenCV's FaceDetectorYN decoding and FaceRecognizerSF template, adapted for people",
+            "5.1.0",
+            "Apache-2.0",
+            "https://github.com/opencv/opencv",
+            (opencv,),
+        ),
     ]
 
 

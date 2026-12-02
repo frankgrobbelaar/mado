@@ -13,6 +13,7 @@ import type {
   DuplicateGroup,
   Duplicates,
   EngineStatus,
+  Face,
   GroupPicture,
   HistoryEntry,
   Job,
@@ -23,6 +24,8 @@ import type {
   Monitor,
   PartPlan,
   Pc,
+  PeopleState,
+  Person,
   Picked,
   PictureChoice,
   PictureDetails,
@@ -115,6 +118,7 @@ export const DATA: DataSizes = {
   pasted: 0,
   wallpapers: 0,
   search: 0,
+  faces: 0,
 };
 
 export const NO_BACKUPS: Backups = { backups: [], restored: null };
@@ -1381,6 +1385,7 @@ export function searchResults(
     search,
     groups,
     total: groups.reduce((sum, group) => sum + group.pictures.length, 0),
+    people: [],
     english: true,
     unreadable: null,
     state: searchState(),
@@ -1601,6 +1606,79 @@ export function driveAside(overrides: Partial<DriveAside> = {}): DriveAside {
     originals: 6,
     made: 0,
     shrunk: 0,
+    ...overrides,
+  };
+}
+
+/** People's models as the engine's downloads list them: YuNet and SFace, `done` of each. */
+export function faceModels(state: ToolState = "ready", problem: string | null = null): Tool[] {
+  return [
+    ["yunet", "YuNet", "MIT", 230_823],
+    ["sface", "SFace", "Apache-2.0", 38_707_711],
+  ].map(([id, name, licence, size]) => ({
+    id: String(id),
+    name: String(name),
+    version: "models-4",
+    purpose: "Finds and reads the faces in your pictures, for People.",
+    licence: String(licence),
+    size: Number(size),
+    when: "asked" as const,
+    state,
+    done: state === "ready" ? Number(size) : state === "downloading" ? Number(size) / 3 : 0,
+    problem,
+  }));
+}
+
+/** People as the engine says it is: on, its models here, the library read. */
+export function peopleState(overrides: Partial<PeopleState> = {}): PeopleState {
+  return {
+    on: true,
+    answered: true,
+    ready: true,
+    models: faceModels(),
+    read: 4812,
+    of: 4812,
+    reading: false,
+    paused: false,
+    failed: 0,
+    problem: null,
+    faces: 1240,
+    people: 3,
+    hidden: 0,
+    unshown: 0,
+    ...overrides,
+  };
+}
+
+/** A made-up person, their face drawn by code where a screen is shot. */
+export function person(
+  id: number,
+  name: string | null,
+  pictures: number,
+  overrides: Partial<Person> = {},
+): Person {
+  return {
+    id,
+    name,
+    hidden: false,
+    pictures,
+    face: 100 + id,
+    faceVersion: `${id}a.1`,
+    ...overrides,
+  };
+}
+
+/** A face in a picture, at a made-up box. */
+export function face(id: number, overrides: Partial<Face> = {}): Face {
+  return {
+    id,
+    pictureId: 1,
+    box: [0.2, 0.25, 0.12, 0.16],
+    person: null,
+    name: null,
+    hidden: false,
+    shown: false,
+    version: `${id}f.1`,
     ...overrides,
   };
 }

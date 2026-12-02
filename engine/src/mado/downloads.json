@@ -699,6 +699,62 @@
           "sha256": "e8f0b2c00854430149f8af45b20ac30320634cda110eaa490b9ff577ba4c6c54"
         }
       ]
+    },
+    {
+      "id": "yunet",
+      "name": "YuNet",
+      "version": "models-4",
+      "purpose": "Finds the faces in your library's pictures, with five points on each, for People. Mado fetches it the first time you turn People on; nothing it finds leaves this PC.",
+      "licence": "MIT",
+      "home": "https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet",
+      "url": null,
+      "size": 230823,
+      "sha256": null,
+      "keep": null,
+      "by": "mado",
+      "when": "asked",
+      "files": [
+        {
+          "name": "face-detection-yunet-2026may.onnx",
+          "url": "https://github.com/frankgrobbelaar/mado/releases/download/models-4/face-detection-yunet-2026may.onnx",
+          "size": 229738,
+          "sha256": "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0"
+        },
+        {
+          "name": "LICENSE-YuNet.txt",
+          "url": "https://github.com/frankgrobbelaar/mado/releases/download/models-4/LICENSE-YuNet.txt",
+          "size": 1085,
+          "sha256": "c83b8120c50ccbd4c4f96edf53141bdd566ebb8f8e9227e415326aa1b1aba958"
+        }
+      ]
+    },
+    {
+      "id": "sface",
+      "name": "SFace",
+      "version": "models-4",
+      "purpose": "Reads each face Mado finds into 128 numbers, so the same person's faces are put together, for People. Mado fetches it the first time you turn People on; no face, number or name leaves this PC.",
+      "licence": "Apache-2.0",
+      "home": "https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface",
+      "url": null,
+      "size": 38707711,
+      "sha256": null,
+      "keep": null,
+      "by": "mado",
+      "when": "asked",
+      "files": [
+        {
+          "name": "face-recognition-sface-2021dec.onnx",
+          "url": "https://github.com/frankgrobbelaar/mado/releases/download/models-4/face-recognition-sface-2021dec.onnx",
+          "size": 38696353,
+          "sha256": "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79"
+        },
+        {
+          "name": "LICENSE-SFace.txt",
+          "url": "https://github.com/frankgrobbelaar/mado/releases/download/models-4/LICENSE-SFace.txt",
+          "size": 11358,
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      ]
     }
   ]
 }

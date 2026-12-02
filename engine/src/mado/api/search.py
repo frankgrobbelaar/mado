@@ -10,6 +10,7 @@ from dataclasses import replace
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, status
+from pydantic import Field
 
 from mado import favourites
 from mado.api.common import ApiModel, Captioning, Database, Finding, Searching, Toolbox
@@ -45,7 +46,7 @@ from mado.tools import Tools
 router = APIRouter()
 
 MOST = 500  # pictures a group shows at most
-type Kind = Literal["words", "described", "name", "like"]
+type Kind = Literal["words", "described", "name", "like", "people"]
 
 
 class WordsPiece(ApiModel):
@@ -121,8 +122,16 @@ class SearchState(ApiModel):
     captions: CaptionsState
 
 
+class SearchPerson(ApiModel):
+    id: int
+    name: str
+
+
 class SearchResults(ApiModel):
-    search: str  # what was searched for: the words, or (like) the picture's name
+    search: str  # what was searched for: the words (but the people it names), or (like) the
+    # picture's name
+    # The people it named: only pictures they're all in.
+    people: list[SearchPerson] = Field(default_factory=list[SearchPerson])
     groups: list[SearchGroup]  # those that found anything: words, then described, then name
     total: int  # pictures found, each once
     english: bool  # describing works in English: a search in another language isn't described
@@ -142,17 +151,25 @@ def search(
     """What the Library's search box finds, in a folder or the whole library (or the
     favourites): pictures whose words match, those that look like what was described (SigLIP's
     score, raised where a caption says it, past its cut, best first), and those with every word
-    in their name. Fetches what reading needs, the first time the library is searched."""
+    in their name. A person's name (people on, not hidden) finds the pictures they're in,
+    joined with the other words ("Ana beach"). Fetches what reading needs, the first time
+    the library is searched."""
+    shown, named = with_names(conn, finding, shown)
     words = shown.words.strip()
     state = _state(conn, finding, toolbox, captions)
     _fetch(finding, state, captions)
     english = in_english(words)
     readable = reads(state.words.reader, state.words.languages)
-    groups = found_groups(conn, finding, shown, english=english, captions=captions) if words else []
+    groups = (
+        found_groups(conn, finding, shown, english=english, captions=captions)
+        if words or named
+        else []
+    )
     hits = _hits(conn, finder, groups, words, captions)
     shown_groups = [group for group in hits if group.pictures]
     return SearchResults(
         search=words,
+        people=_people_named(conn, named),
         groups=shown_groups,
         total=sum(group.total for group in shown_groups),
         english=english,
@@ -240,8 +257,11 @@ def found_groups(
     first (each once, in the first group that holds it), their scores and their words. Those
     that look like what was described are SigLIP's, with the pictures whose captions say it
     (mado/core/captions.py): the owner's words always, in any language, Mado's raising SigLIP's
-    own score."""
+    own score. A search of nothing but people's names is one group, every picture they're all
+    in."""
     words = shown.words.strip()
+    if not words and shown.people:
+        return [("people", _named_ids(conn, shown), {}, {})]
     worded: list[int] = []
     texts: dict[int, str] = {}
     query = match_query(words)
@@ -286,6 +306,7 @@ def found_ids(conn: sqlite3.Connection, finding: Search, shown: Shown) -> list[i
             nearest = []
         ids, _scores = _fresh(conn, nearest, replace(shown, words="", like=None))
         return ids
+    shown, _named = with_names(conn, finding, shown)
     groups = found_groups(conn, finding, shown, english=in_english(shown.words))
     return [each for _kind, ids, _scores, _texts in groups for each in ids]
 
@@ -306,6 +327,28 @@ def _fresh_likeness(
         for picture_id, size, modified, alike in found
         if allowed.get(picture_id) == (size, modified)
     }
+
+
+def with_names(conn: sqlite3.Connection, finding: Search, shown: Shown) -> tuple[Shown, list[int]]:
+    """A search with the people it names taken out of its words, as people its pictures must
+    hold."""
+    named, rest = finding.named(conn, shown.words)
+    if not named:
+        return shown, []
+    return replace(shown, words=rest, people=(*shown.people, *named)), named
+
+
+def _people_named(conn: sqlite3.Connection, named: Sequence[int]) -> list[SearchPerson]:
+    if not named:
+        return []
+    names = {
+        row["id"]: row["name"]
+        for row in conn.execute(
+            "SELECT id, name FROM people WHERE id IN (SELECT value FROM json_each(?))",
+            (json.dumps(list(named)),),
+        )
+    }
+    return [SearchPerson(id=each, name=names[each]) for each in named if names.get(each)]
 
 
 def _fresh(

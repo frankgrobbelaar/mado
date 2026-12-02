@@ -89,15 +89,19 @@ applied: duplicates and bursts, each choice written back as it's undone, and ren
 deleting pictures, at the owner's word (asked first from a picture's page, the Library's ticks or
 the Delete key; set aside into quarantine a picture at a time with the files beside it, each
 checked first; a note with Undo, and History puts each back as it was; emptying a quarantine asked
-twice); and shrinking the library, the second of the Later list (smaller files that look the same
-or are exactly the same: each JPEG a JPEG XL that keeps every bit of it, or an AVIF, PNGs, TIFFs and
+twice); and shrinking the library, the second of the Later list (smaller files that look the same or
+are exactly the same: each JPEG a JPEG XL that keeps every bit of it, or an AVIF, PNGs, TIFFs and
 BMPs lossless WebP; proposed for a folder, the pictures ticked or the whole library and reviewed
 with an estimate; each new file checked before its original goes into quarantine, the library
 following; History puts each original back; Mado reads the JPEG XL files it makes everywhere); and
-captions, the third (a sentence for every library picture saying what it shows, written on the PC
-by Florence-2 once search has read the library, the picture open first; on its page under its
-name, marked as Mado's guess, changed or written by the owner and never written over; found by
-search; a picture from outside the library described when asked).
+captions, the third (a sentence for every library picture saying what it shows, written on the PC by
+Florence-2 once search has read the library, the picture open first; on its page under its name,
+marked as Mado's guess, changed or written by the owner and never written over; found by search; a
+picture from outside the library described when asked); and people, the fourth (once the owner says
+yes, the faces in the library's pictures found by YuNet and read by SFace on the processor, each
+person's grouped, named by the owner in the Library's People place or on a picture's page, which
+says who's in it, and found by name in a search; nothing leaves the PC, off is one switch, and
+Forget the faces removes every face, number and name, from the backups too).
 Next: the rest of the Later list, by [What's next](#whats-next).
 
 ## Ground rules
@@ -1601,6 +1605,92 @@ Everything decided so far. Don't ask again; change only with the owner.
   said. Measured on the owner's PC: a caption in 0.46 s with the card (0.32 s of it there, 812 MB
   kept) and 3.24 s on the processor's two cores; the made-up library of 1,000 read by search in 295
   s and captioned in 440 s beside it.
+- People, as built (the owner, 2026-11-24: "do it"; Claude's calls while the owner is away;
+  docs/stack/people.md): the faces in the library's pictures found, each person's put together,
+  named by the owner and found by name, all on the PC: no face, crop, number or name is uploaded,
+  synced or shared, nothing is looked up online, and Mado never guesses who anyone is (never a name
+  from a caption either). Nothing reads a face till the owner says yes: the Library has a People
+  place under Favourites (its count beside it once on), and till they answer it's an invitation
+  saying plainly what Mado does, that it stays on this PC and what it fetches; the `people` setting
+  is absent till then. Off is one switch (Settings › General › People): reading stops and people
+  leave the Library, search and every picture's page (the engine answers 409 for a person, a name or
+  a face's square, and a person's pictures find none), what was found kept, so on again brings it
+  back. Forget the faces, asked once, says what goes (faces, numbers, names, groupings) and that the
+  pictures stay as they are, and empties every place they're kept: a picture being read then keeps
+  nothing (a generation moved on) and lets faces.db go, which is deleted (or, held by something
+  else, emptied where it is, and Settings says so), the people tables wiped with SQLite's
+  `secure_delete` and the log checkpointed, `cache/faces` deleted, and the same tables and the
+  `people` setting emptied in every backup (one being written too) and every copy of the records set
+  aside as damaged (vacuumed after), so a restore can't bring them back nor turn people on unasked;
+  a copy that won't open is left as it is and named. The invitation shows again. YuNet 2026may (MIT)
+  and SFace 2021dec (Apache-2.0), OpenCV Zoo's own files from `models-4` (39 MB), are fetched the
+  first time people is turned on, never in Setup, listed in `downloads.json`, checked by SHA-256,
+  and run on two of the processor's threads, never the card: the card would save at most a tenth of
+  a second a picture of background work, while a DirectML session keeps its share of the card for
+  good (0.27 GB, one a shape, as YuNet takes every picture's shape) and its one lock would make the
+  queue and edits wait. Reading is search's background reader's (`mado/search.py`'s `also`): a few
+  pictures a turn after each of search's, pausing with search's Pause, never a picture from outside
+  the library, in a quarantine, that won't open or marked as damaged, nor one on a drive away; again
+  once a file changes. Each picture is decoded at 2048 at most, YuNet looks at it with its longer
+  side at 1280 and at 320 (sides padded to 32), finds of 0.9 and more kept and joined; a face cut
+  off by the edge (a point outside, or more than a quarter of its box), too small (eyes under 16 px
+  apart at 2048) or turned well away (its nose more than 0.4 of the eye gap from the eyes' middle)
+  is counted for its picture, never read; a crowd's biggest 50 read. Each face is laid on SFace's
+  112 template by Umeyama's similarity (shrunk smoothly first when more than twice its size) and
+  read into 128 numbers. The port (`core/faces.py`, OpenCV's FaceDetectorYN and FaceRecognizerSF in
+  NumPy and Pillow, its Apache-2.0 notice beside it and in the notices; no OpenCV) gives the
+  round-four reference's results to the last bit on 53 drawn faces. A face's box, points and score
+  (as shares of the picture as shown) are in the database (migration 20: `people`, `faces`,
+  `refused`, `faces_read`), its numbers in faces.db by a random key (a face as numbers: never in a
+  backup or the export; a picture with a face whose numbers went is read again), and a 192 px square
+  of it in `cache/faces`, made as it's read: kept rather than made when shown, as a page of fifty
+  faces would otherwise decode fifty 12 MP pictures. Grouping (`core/people.py`) never joins faces
+  to faces, which on a big library chains strangers end to end: a face joins the person whose middle
+  (their faces' numbers added up) it's likest from 0.45, stricter than SFace's 0.363 (chosen on
+  made-up faces: 0.40 ran look-alikes together), never a person the owner said it isn't, one face a
+  picture; a person starts only when a new face has three faces waiting (itself among them) each
+  0.50 like it, in pictures of their own, a star and never a chain, the waiting faces like their
+  middle joining; new faces join the people there without grouping anything again (each costs a
+  comparison with each person's middle and each face waiting), grouping's copy in memory, kept up to
+  date as faces come, change and go. What the owner says always wins: grouping only places faces
+  with no person, never moves one, joins two people, renames or unhides. The People page shows a
+  person in three pictures or more, or named (one picture then), most pictures first; faces seen
+  once or twice are said in a line and named from their picture's page. A person's page is the
+  Library's grid of their pictures (`/pictures?person=`) with their top: their face, name or "Add a
+  name" typed in place (the owner's own names offered as they type, never those of people hidden,
+  never a guess; a name someone else has, however it's written ("Zoe", "Zoë"), asks "The same
+  person", the window asking afresh when the engine knew of someone it didn't), "The same person
+  as…" (a card of everyone, filtered as typed), Hide or Show again, "Not Ana" on the ticked
+  pictures, its search searching theirs. A picture's page says who's in it under its name: the named
+  with their names, the rest as faces, a crowd's first ten, the faces too hard to tell in words, a
+  face's card (name it, their pictures, "Not Ana"); people hidden are left out. A search with a
+  person's name (on, not hidden) finds their pictures, the rest of its words narrowing them ("Ana
+  beach"); a name alone is one group, "Pictures of Ana". A picture changed is read again and its
+  faces matched to the ones before by their boxes (half or more), keeping their person and what was
+  said; one set aside keeps its faces, out of sight, till it's put back, and one gone a month takes
+  them; one renamed by Mado keeps its number; one Mado shrinks (or whose original it puts back)
+  keeps its faces without being read again, its `faces_read` following its file in
+  `library.follow_shrunk` as search's words and captions do; one moved in File Explorer is followed
+  as favourites are (one query: 2,000 gone of 50,000 in 0.05 s); a person with no face left goes,
+  and their page says they aren't there any more. Names and faces are never written into a file:
+  Save doesn't offer XMP's face regions, as a saved copy is what gets shared and photo services read
+  them. The export has `people.json` (names, hidden, each person's pictures and boxes): names and
+  groupings, never the numbers, which are a template anyone with SFace could match. Measured on the
+  owner's PC with made-up data: 1,000 made-up 12 MP pictures (none, one or ten faces drawn by code)
+  read in 252 s, a picture 0.16, 0.19 and 0.35 s (decoding at 2048 made smaller with a box filter,
+  not Lanczos, which took 346 s); 50,000 made-up faces' numbers (1,500 people, 10,000 faces seen
+  once) grouped with 99.8% of the people's faces grouped and none in another's group, a fifth of the
+  people alike at 0.4 too, the last passes 5.8 ms for 20 faces (a fifth very alike, past SFace's own
+  bar, ran 76 pairs together: look-alikes are where it errs); on a library of 20,000 pictures and
+  1,496 people, the People page in 79 ms, a person's in 22 ms, who's in a picture in 22 ms (the
+  People page took 994 ms till it counted from the faces' own index). No real face was used: drawn
+  faces test the pipeline (YuNet finds them) and made-up numbers spread as SFace's are test
+  grouping, as SFace calls every drawn face alike, so how real faces group is for the owner to see
+  on their own pictures. A fresh agent's review found nine faults in the engine (Forget leaving
+  faces.db while the reader held it and people's setting in the backups, a square made as the faces
+  went, grouping stopped by a folder taken out, numbers read again counted twice, people answered
+  while off, quarantined pictures read, names told apart by accents) and six in the window, all
+  mended, each with its test.
 - The name (the owner, 2026-11-22: "Go with Mado"), the pick of six (Mado, Akari, Kagami, Iro,
   Sumi, Gaku): Kura the storehouse, Maku the curtain, Tansu the chest of drawers, Mado the window
   you see your pictures through. The only namesake found was an obscure "MadoPhoto" listing.
@@ -1646,7 +1736,8 @@ Everything decided so far. Don't ask again; change only with the owner.
 - A pure core behind small interfaces, as in Kura.
 
 **Data**
-- `%LOCALAPPDATA%\Mado`: mado.db, nightly backups (keep 7), logs (30 days), `tools\` (ffmpeg,
+- `%LOCALAPPDATA%\Mado`: mado.db, faces.db (each face's numbers, for people: never in a backup or
+  the export), nightly backups (keep 7), logs (30 days), `tools\` (ffmpeg,
   downloaded on first run, see docs/stack/ffmpeg.md; LibRaw, the first time a camera RAW is read,
   see docs/stack/libraw.md; libjxl, the first time pictures are shrunk exactly, see
   docs/stack/jpegxl.md; and the AI models fetched when asked; each with its licence files),
@@ -1758,9 +1849,10 @@ Everything decided so far. Don't ask again; change only with the owner.
    with the library following; History puts every name back), and with it the checked changes
    that deleting pictures and shrinking the library use; shrinking the library (JPEGs as JPEG XL
    keeping every bit, or AVIF; lossless pictures as WebP; reviewed with an estimate, each new file
-   checked before its original goes into quarantine; History puts each original back); and
-   captions (Florence-2, after search's own reading, on a picture's page and found by search, the
-   owner's own words kept).
+   checked before its original goes into quarantine; History puts each original back); and captions
+   (Florence-2, after search's own reading, on a picture's page and found by search, the owner's own
+   words kept); and people (the faces found and grouped on the PC once the owner says yes, named,
+   found by name, forgotten on asking).
 
 The owner, 2026-11-22, going AFK: "you can develop, review & test mado ... release all when you
 want, it does not have to be a v1.0.0 release when you are done ... I saw you had some other 1.1

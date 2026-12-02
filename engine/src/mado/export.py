@@ -26,8 +26,9 @@ def export_data(paths: DataPaths, folder: Path, now: datetime | None = None) -> 
     in JSON, each a .cube file any app opens), their painting styles (listed in JSON with each
     one's numbers, and the small copy each keeps of its picture), their recipes and watch folders
     as JSON, what they decided of duplicates and bursts as JSON, their favourites and the
-    wallpaper studio as JSON, the changes they approved (renaming by date taken) as JSON, and a
-    manifest saying which Mado wrote it.
+    wallpaper studio as JSON, the changes they approved (renaming by date taken) as JSON, the
+    people Mado found with the owner's names for them and the pictures they're in as JSON (never a
+    face's numbers, which stay in faces.db), and a manifest saying which Mado wrote it.
 
     Returns None when Mado has no data yet. Never overwrites a file: a second
     export on the same day becomes `Mado export <date> (2).zip`.
@@ -60,6 +61,7 @@ def export_data(paths: DataPaths, folder: Path, now: datetime | None = None) -> 
             favourite = _favourites(source)
             studio = _studio(source)
             approved = _changes(source)
+            known_people = _people(source)
             schema_version = db.schema_version(source)
 
         manifest = {
@@ -88,6 +90,7 @@ def export_data(paths: DataPaths, folder: Path, now: datetime | None = None) -> 
             archive.writestr("favourites.json", json.dumps(favourite, indent=2))
             archive.writestr("wallpaper.json", json.dumps(studio, indent=2))
             archive.writestr("changes.json", json.dumps(approved, indent=2))
+            archive.writestr("people.json", json.dumps(known_people, indent=2))
             archive.writestr("manifest.json", json.dumps(manifest, indent=2))
     return target
 
@@ -111,6 +114,32 @@ def _changes(conn: sqlite3.Connection) -> list[dict[str, object]]:
         }
         for row in conn.execute("SELECT * FROM changes ORDER BY id")
     ]
+
+
+def _people(conn: sqlite3.Connection) -> list[dict[str, object]]:
+    """The people Mado found and the owner named or hid, each with the pictures they're in (by
+    path) and their face's box there, as shares of the picture as shown: names and groupings
+    only. A face's 128 numbers are a face as numbers, kept in faces.db and never exported."""
+    if not _has_table(conn, "people"):
+        return []
+    people: dict[int, dict[str, object]] = {}
+    pictures: dict[int, list[dict[str, object]]] = {}
+    for row in conn.execute("SELECT * FROM people ORDER BY id"):
+        pictures[row["id"]] = []
+        people[row["id"]] = {
+            "name": row["name"],
+            "hidden": bool(row["hidden"]),
+            "pictures": pictures[row["id"]],
+        }
+    for row in conn.execute(
+        """SELECT f.person_id, p.path, f.x, f.y, f.w, f.h FROM faces AS f
+           JOIN pictures AS p ON p.id = f.picture_id
+           WHERE f.person_id IS NOT NULL ORDER BY p.path"""
+    ):
+        pictures[row["person_id"]].append(
+            {"path": row["path"], "box": [round(row[each], 4) for each in ("x", "y", "w", "h")]}
+        )
+    return [each for each in people.values() if each["pictures"]]
 
 
 def _favourites(conn: sqlite3.Connection) -> list[dict[str, object]]:

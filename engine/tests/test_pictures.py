@@ -130,6 +130,14 @@ def test_a_picture_is_decoded_the_way_its_shown_and_no_bigger_than_asked(tmp_pat
     assert decode(large, "picture", longest=1000).size == (400, 300)  # never made bigger
 
 
+def test_a_reader_in_a_hurry_has_a_picture_made_smaller_with_its_own_filter(tmp_path: Path):
+    large = draw(tmp_path / "large.png", size=(400, 300))
+    quick = decode(large, "picture", longest=100, resample=Image.Resampling.BOX)
+    assert quick.size == (100, 75)
+    smooth = decode(large, "picture", longest=100)
+    assert quick.tobytes() != smooth.tobytes()  # Lanczos unless asked
+
+
 def test_a_jpeg_too_big_for_the_screen_is_decoded_at_a_smaller_scale_first(tmp_path: Path):
     large = draw(tmp_path / "large.jpg", size=(2000, 1500))
 

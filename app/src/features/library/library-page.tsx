@@ -1,6 +1,6 @@
 import { FolderOpen, MoreVertical, Search } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { EngineProblem } from "@/components/engine-problem";
 import { Loading, Skeleton } from "@/components/skeleton";
@@ -14,7 +14,10 @@ import {
 } from "@/components/ui/dialog";
 import type { BatchStart } from "@/features/batch/open";
 import { DeleteDialog } from "@/features/deleting/delete-dialog";
+import { PeoplePlace } from "@/features/people/people-place";
+import { PersonGone, PersonTop } from "@/features/people/person-top";
 import {
+  EngineError,
   type LibraryFolder,
   type PictureItem,
   type Scan,
@@ -22,16 +25,21 @@ import {
   type Shown,
   shownFrom,
   shownQuery,
+  type TakenOut,
   useEngineQuery,
   useFolders,
   useLibrary,
   useLike,
+  usePeopleAction,
+  usePeopleState,
+  usePerson,
   usePictures,
   useRemoveFolder,
   useSearch,
 } from "@/lib/engine";
 import { openFolder, useExplorer } from "@/lib/explorer";
 import { about, count, pictures as picturesWord, stem } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { useAddFolderPicker } from "./add-folder";
 import { EmptyLibrary } from "./empty-library";
 import { FolderTree } from "./folder-tree";
@@ -53,7 +61,13 @@ export function LibraryPage() {
   const shown = useMemo(() => shownFrom(query), [query]);
   const folders = useFolders();
   const favourites = useLibrary().data?.favourites ?? 0;
+  const peopleState = usePeopleState().data;
   const adding = useAddFolderPicker();
+  // A person's pictures while people is off: the People place says it's off, and how to turn it
+  // back on. A person who isn't there any more (joined with someone else) says so.
+  const peopleOff = shown.person !== null && peopleState !== undefined && !peopleState.on;
+  const someone = usePerson(shown.person ?? null, peopleState?.on === true);
+  const gone = someone.error instanceof EngineError && someone.error.status === 404;
 
   // A folder no longer in the library (taken out, then Back): all the pictures instead.
   const missing =
@@ -70,6 +84,7 @@ export function LibraryPage() {
           <FolderTree
             folders={folders.data}
             favourites={favourites}
+            people={peopleState?.on ? peopleState.people : null}
             shown={shown}
             onAdd={adding.pick}
             adding={adding.busy}
@@ -97,9 +112,13 @@ export function LibraryPage() {
               problem={adding.problem}
             />
           </>
+        ) : shown.people || peopleOff ? (
+          <PeoplePlace />
+        ) : gone ? (
+          <PersonGone />
         ) : (
           <Pictures
-            key={`${shown.favourites}:${shown.folder}:${shown.dir}`}
+            key={`${shown.favourites}:${shown.folder}:${shown.dir}:${shown.person}`}
             shown={shown}
             folders={folders.data}
             foldersQuery={folders}
@@ -219,6 +238,9 @@ function Pictures(props: {
     window.addEventListener("keydown", asked);
     return () => window.removeEventListener("keydown", asked);
   }, [anyTicked]);
+  const person = usePerson(shown.person ?? null).data;
+  const notThem = usePeopleAction<TakenOut>();
+  const personName = useRef<HTMLHeadingElement>(null);
 
   return (
     <>
@@ -232,6 +254,7 @@ function Pictures(props: {
           words={words}
           onWords={setWords}
           onShow={onShow}
+          nameRef={personName}
         />
         {tickedPictures.length > 0 && (
           <TickedBar
@@ -254,7 +277,36 @@ function Pictures(props: {
               })
             }
             onDelete={() => setDeleting(tickedPictures)}
+            notThem={
+              shown.person
+                ? {
+                    name: person?.name ?? null,
+                    busy: notThem.isPending,
+                    onNot: () =>
+                      notThem.mutate(
+                        {
+                          path: `/people/${shown.person}/not`,
+                          body: { pictures: tickedPictures.map((picture) => picture.id) },
+                        },
+                        {
+                          onSuccess: (out) => {
+                            setTicks({ list: listKey, ids: NONE });
+                            // No face of theirs left: they're gone, and People is where to go.
+                            if (out.person === null) void navigate("/library?people=1");
+                            // The ticked bar goes with the ticks: the focus goes to their name.
+                            else personName.current?.focus();
+                          },
+                        },
+                      ),
+                  }
+                : undefined
+            }
           />
+        )}
+        {notThem.isError && (
+          <p role="alert" className="text-13 text-broken-fg">
+            {notThem.error.message}
+          </p>
         )}
       </div>
       {deleting && (
@@ -282,7 +334,13 @@ function Pictures(props: {
           {found && found.total === 0 && (
             <NothingFound
               found={found}
-              where={shown.favourites ? "your favourites" : (place?.name ?? "your library")}
+              where={
+                shown.person
+                  ? `${person?.name ?? "this person"}'s pictures`
+                  : shown.favourites
+                    ? "your favourites"
+                    : (place?.name ?? "your library")
+              }
               like={liking}
               onClear={clear}
             />
@@ -300,7 +358,11 @@ function Pictures(props: {
             </Loading>
           )}
           {pages && days.length === 0 && (
-            <Nothing shown={shown} name={place?.name ?? null} scan={scan.data} />
+            <Nothing
+              shown={shown}
+              name={shown.person ? (person?.name ?? "this person") : (place?.name ?? null)}
+              scan={scan.data}
+            />
           )}
           {pages && days.length > 0 && (
             <PictureGrid
@@ -338,20 +400,40 @@ function Header(props: {
   words: string;
   onWords: (words: string) => void;
   onShow: (shown: Shown) => void;
+  /** A person's name at the top, where the focus goes once the ticked bar has gone. */
+  nameRef?: RefObject<HTMLHeadingElement | null>;
 }) {
   const { shown, place, onShow } = props;
   const navigate = useNavigate();
   const loved = shown.favourites;
   const liking = shown.like !== null;
+  const someone = shown.person ?? null;
+  const person = usePerson(someone).data;
   const title = loved ? "Favourites" : (place?.name ?? "Library");
   const newest = shown.order === "newest";
-  const searching = loved ? "your favourites" : place ? place.name : "your library";
+  const searching = someone
+    ? `${person?.name ?? "their"}${person?.name ? "'s" : ""} pictures`
+    : loved
+      ? "your favourites"
+      : place
+        ? place.name
+        : "your library";
   const searched = shown.q.trim() !== "" || liking;
   return (
     <header className="flex flex-wrap items-center gap-x-3.5 gap-y-2.5">
-      <h1 className="type-title">{title}</h1>
+      {someone ? (
+        <PersonTop id={someone} nameRef={props.nameRef} />
+      ) : (
+        <h1 className="type-title">{title}</h1>
+      )}
       {/* A long path stays on one line, whole on hovering. */}
-      <p className="min-w-0 max-w-full truncate text-14 text-fg-muted" title={place?.path}>
+      <p
+        className={cn(
+          "min-w-0 max-w-full truncate text-14 text-fg-muted",
+          someone && !searched && "hidden",
+        )}
+        title={place?.path}
+      >
         {props.total === undefined ? (
           "…"
         ) : liking ? (
@@ -392,8 +474,8 @@ function Header(props: {
           searched={searched}
         />
       )}
-      {!props.chosen && !loved && !searched && <LibraryMenu />}
-      {(searched || loved) && (props.total ?? 0) > 0 && (
+      {!props.chosen && !loved && !someone && !searched && <LibraryMenu />}
+      {(searched || loved) && !someone && (props.total ?? 0) > 0 && (
         <Button
           size="sm"
           className="font-medium"
@@ -642,10 +724,25 @@ function Situation({ scan, chosen }: { scan: Scan | undefined; chosen: LibraryFo
   );
 }
 
-/** An empty grid, saying why: no favourites yet, or the folder has no pictures yet (a search
- * says what it found in its own place). */
+/** An empty grid, saying why: no favourites yet, a person in no picture now (theirs set aside,
+ * gone, or taken out), or the folder has no pictures yet (a search says what it found in its
+ * own place). */
 function Nothing(props: { shown: Shown; name: string | null; scan: Scan | undefined }) {
   const where = props.shown.favourites ? "your favourites" : (props.name ?? "your library");
+  if (props.shown.person) {
+    return (
+      <section className="flex flex-col items-start gap-2 rounded-8 border border-dash border-dashed bg-surface px-5 py-6">
+        <h2 className="font-semibold text-16">No pictures of {props.name} now</h2>
+        <p className="text-13 text-fg-muted leading-normal">
+          Their pictures were set aside, taken out of the library, or said not to be them. A picture
+          put back brings them back.
+        </p>
+        <Button asChild size="sm" className="mt-1">
+          <Link to="/library?people=1">Show everyone</Link>
+        </Button>
+      </section>
+    );
+  }
   if (props.shown.favourites) {
     return (
       <section className="flex flex-col items-start gap-2 rounded-8 border border-dash border-dashed bg-surface px-5 py-6">

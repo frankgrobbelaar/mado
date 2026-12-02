@@ -8,6 +8,20 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+### Added
+- People, on this PC alone. The Library has a People place under Favourites: Mado asks first,
+  saying plainly what it does, and once you say yes it finds the faces in your library's pictures
+  in the background, puts each person's together, and shows everyone in three pictures or more,
+  round, those in the most pictures first. Give someone a name where their name goes, or on a
+  picture's page, which now says who's in it; then a search finds their pictures by it, with other
+  words too ("Ana beach"). Two people who are one join with The same person, a face that isn't
+  someone comes out with "Not Ana" (on a picture's page, or the pictures ticked on theirs) and is
+  never put back, and anyone can be hidden. Mado never guesses who anyone is, and nothing about a
+  face leaves your PC. Settings › General › People turns it off with one switch, keeping what was
+  found, and Forget the faces removes every face, number and name, from Mado's backups too,
+  leaving your pictures as they are; Settings › Your data shows the room the faces take. It needs
+  two small AI models, YuNet and SFace (39 MB), fetched the first time you turn it on.
+
 ## 0.20.0 - 2026-12-02
 
 ### Added

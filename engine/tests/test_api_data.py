@@ -26,6 +26,7 @@ def test_each_part_of_the_data_folder_is_measured(
     (paths.tools / "ffmpeg").mkdir()
     (paths.tools / "ffmpeg" / "ffmpeg.exe").write_bytes(bytes(25))  # a folder's files count
     paths.search.write_bytes(bytes(40))  # what search read, beside the database
+    paths.faces.write_bytes(bytes(20))  # the faces' numbers, beside it too
 
     found = client.get("/data").json()
 
@@ -39,6 +40,7 @@ def test_each_part_of_the_data_folder_is_measured(
         "pasted": 30,
         "wallpapers": 70,
         "search": found["search"],
+        "faces": 20,
     }
     assert found["database"] > 0
     assert found["search"] >= 40

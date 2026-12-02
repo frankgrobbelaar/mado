@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { UndoButtons, useUndoKeys } from "@/components/undo";
 import { DeleteDialog } from "@/features/deleting/delete-dialog";
+import { PicturePeople } from "@/features/people/picture-people";
 import {
   type DepthRead,
   type DepthStep,
@@ -41,6 +42,7 @@ import {
   useMarkDamaged,
   useNeighbours,
   usePc,
+  usePerson,
   usePicture,
   usePictureJobs,
   usePlan,
@@ -580,7 +582,12 @@ export function PicturePage() {
   const outside = picture.data?.outside ?? (own && !picture.data);
   const listed =
     shown.folder === null ? undefined : folders.data?.find((f) => f.id === shown.folder);
-  const back = shown.dir ? (shown.dir.split("/").at(-1) ?? shown.dir) : (listed?.name ?? "Library");
+  const person = usePerson(shown.person ?? null).data;
+  const back = shown.person
+    ? (person?.name ?? "Their pictures")
+    : shown.dir
+      ? (shown.dir.split("/").at(-1) ?? shown.dir)
+      : (listed?.name ?? "Library");
   const looking = tool === "looks";
   const undoHere = Boolean(picture.data && !picture.data.aside);
   const editingNow = tool === "edit";
@@ -629,6 +636,9 @@ export function PicturePage() {
               </p>
             )}
             {picture.data && <CaptionLine key={picture.data.id} picture={picture.data} />}
+            {picture.data && !picture.data.outside && (
+              <PicturePeople key={`people-${id}`} id={id} />
+            )}
           </div>
           {picture.data && !picture.data.aside && !picture.isError && (
             // Its heart, and the wallpaper studio with it chosen: the picture's own, on any tab.

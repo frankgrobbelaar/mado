@@ -14,7 +14,7 @@ const UNLIT = "text-fg-muted hover:bg-tint/6 hover:text-fg";
 const STEP = 16; // px each folder sits further in than the one holding it
 
 /**
- * The Library's folders: All pictures and Favourites, then each library folder with the folders
+ * The Library's folders: All pictures, Favourites and People, then each library folder with the folders
  * inside it as a tree, and Add a folder. The folder showing stays lit, and the folders holding it
  * open.
  */
@@ -22,6 +22,8 @@ export function FolderTree(props: {
   folders: LibraryFolder[];
   /** The favourites there now, from outside the library too. */
   favourites: number;
+  /** The people the People page shows; null while people is off. */
+  people: number | null;
   shown: Shown;
   onAdd: () => void;
   adding: boolean;
@@ -40,11 +42,21 @@ export function FolderTree(props: {
     setToggled((before) => new Map(before).set(`${folderId}:${dir}`, !isOpen(folderId, dir)));
   // A folder opened afresh: no search, nor the pictures most like one.
   const to = (folder: number | null, dir = "") => {
-    const query = shownQuery({ ...shown, favourites: false, folder, dir, q: "", like: null });
+    const query = shownQuery({
+      ...shown,
+      favourites: false,
+      folder,
+      dir,
+      q: "",
+      like: null,
+      person: null,
+      people: false,
+    });
     return query ? `/library?${query}` : "/library";
   };
-  const loved = `/library?${shownQuery({ ...shown, favourites: true, folder: null, dir: "", q: "", like: null })}`;
-  const all = shown.folder === null && !shown.favourites;
+  const loved = `/library?${shownQuery({ ...shown, favourites: true, folder: null, dir: "", q: "", like: null, person: null, people: false })}`;
+  const someone = Boolean(shown.people || shown.person);
+  const all = shown.folder === null && !shown.favourites && !someone;
 
   return (
     <nav aria-label="Folders" className="flex flex-col gap-0.5">
@@ -64,6 +76,16 @@ export function FolderTree(props: {
       >
         Favourites
         <span className="ml-auto font-mono text-12">{count(props.favourites)}</span>
+      </Link>
+      <Link
+        to="/library?people=1"
+        aria-current={someone ? "page" : undefined}
+        className={cn(ROW, "pl-2", someone ? LIT : UNLIT)}
+      >
+        People
+        {props.people !== null && (
+          <span className="ml-auto font-mono text-12">{count(props.people)}</span>
+        )}
       </Link>
       {folders.map((folder) => (
         <Branch

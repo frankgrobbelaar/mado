@@ -171,7 +171,7 @@ describe("the made-up scenes", () => {
   });
 
   it("draws each scene the boards draw, as an SVG that fills its place", () => {
-    assert.equal(Object.keys(SCENES).length, 12);
+    assert.equal(Object.keys(SCENES).length, 17);
     for (const name of Object.keys(SCENES)) {
       const svg = drawScene(name);
       assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 400 300"/, name);

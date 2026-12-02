@@ -53,6 +53,7 @@ def test_export_writes_one_zip_with_the_database_settings_and_manifest(
             "looks.json",
             "mado.db",
             "manifest.json",
+            "people.json",
             "pictures.csv",
             "recipes.json",
             "settings.json",

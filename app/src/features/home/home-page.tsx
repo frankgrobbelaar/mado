@@ -18,6 +18,7 @@ import {
   useEngineQuery,
   useLibrary,
   useMadeToday,
+  usePeopleState,
   usePictureImage,
   useSearchState,
   useSeenBatch,
@@ -374,9 +375,11 @@ function Made({ made }: { made: MadeToday }) {
 }
 
 /** The library at a glance: its pictures, each folder's share of them, and how far it's been
- * read for search and its captions written, while they are. */
+ * read for search and its captions written, and read for faces once people is on, while they
+ * are. */
 function YourLibrary({ library }: { library: Library }) {
   const search = useSearchState().data;
+  const faces = usePeopleState().data;
   const parts = library.parts.filter((part) => part.pictures > 0);
   const whole = parts.reduce((sum, part) => sum + part.pictures, 0);
   return (
@@ -434,6 +437,12 @@ function YourLibrary({ library }: { library: Library }) {
               value={`${count(search.captions.written)} of ${count(search.captions.of)}`}
             />
           )}
+        {faces?.on && faces.ready && faces.read + faces.failed < faces.of && (
+          <Row
+            label={faces.paused ? "Read for faces, paused" : "Read for faces"}
+            value={`${count(faces.read)} of ${count(faces.of)}`}
+          />
+        )}
       </dl>
     </section>
   );

@@ -3,8 +3,8 @@
 Mado is three programs that work as one: a thin **shell** that owns the window, a **UI** inside it,
 and an **engine** that does the real work. Everything runs on this PC; the only network traffic is
 fetching what the installer lists (ffmpeg; LibRaw the first time a camera RAW is read; the bigger
-AI models when first asked for, search's the first time the library is searched) and checking for
-updates.
+AI models when first asked for, search's the first time the library is searched, people's the
+first time the owner turns people on) and checking for updates.
 
 ```mermaid
 flowchart LR
@@ -27,7 +27,7 @@ flowchart LR
 | --- | --- | --- |
 | Shell | `app/src-tauri` | The window and its title bar, one instance at a time, the engine's lifetime, updates, the tray; the paths Windows hands Mado, the files copied in File Explorer, and File Explorer's "Open in Mado" |
 | UI | `app/src` | Every screen. Reads and changes things only through the engine's API |
-| Engine | `engine/src/mado` | The library (its folders, the scan, the watcher, the copies the window shows, duplicates and bursts, favourites, search: the library read for what each picture shows and the words in it, and its captions written), editing pictures by clicking, fixing them (noise, blur, JPEG blocks, dark photos) and restoring old photos (scratches and dust, colour, faded colours), making them right for a screen (the AI models on the graphics card), giving them depth (portrait blur, fog, tilt-shift) and a look, and saving them (an HDR photo with its gain map, or a picture as it is), 3D photos (a video of a picture moving by its depth), many at once in the queue with recipes and watch folders, renaming by date taken (reviewed, then a picture at a time, the library following), the wallpaper studio (the monitors and Windows' wallpaper, every day if wanted), History and the quarantine, this PC's check, Setup's downloads, settings, backups, the export, the database |
+| Engine | `engine/src/mado` | The library (its folders, the scan, the watcher, the copies the window shows, duplicates and bursts, favourites, search: the library read for what each picture shows and the words in it, and its captions written, people: the faces in it found and grouped once the owner says yes), editing pictures by clicking, fixing them (noise, blur, JPEG blocks, dark photos) and restoring old photos (scratches and dust, colour, faded colours), making them right for a screen (the AI models on the graphics card), giving them depth (portrait blur, fog, tilt-shift) and a look, and saving them (an HDR photo with its gain map, or a picture as it is), 3D photos (a video of a picture moving by its depth), many at once in the queue with recipes and watch folders, renaming by date taken (reviewed, then a picture at a time, the library following), the wallpaper studio (the monitors and Windows' wallpaper, every day if wanted), History and the quarantine, this PC's check, Setup's downloads, settings, backups, the export, the database |
 
 The shell stays small on purpose: logic that isn't about the window or the process belongs in the
 engine, where it is easy to test.
@@ -259,6 +259,33 @@ flowchart LR
 | Writing and keeping | `mado/captions.py` | Writing on search's thread (pausing with it, resting while the queue has the card), the owner's own words (kept when a record goes, following a picture moved: `follow` after each scan), a picture from outside the library on asking, what a search's words find |
 | The API | `mado/api/captions.py`, `mado/api/search.py` | `/pictures/{id}/caption` (and keeping the owner's words, still right, writing it now); captions' progress in `/search/state`; captions in what `/search` finds |
 | The UI | `features/picture/caption.tsx`, `features/settings/search-panel.tsx`, `features/library/search-results.tsx` | The caption under a picture's name, edited in place; Settings' switch and progress; the notes and a found picture's caption |
+
+## People
+
+Once the owner says yes, the library is read for faces by search's background reader, in turns
+with search's own reading: YuNet finds each face and its five points, the face is laid on SFace's
+template and read into 128 numbers, and grouping places it with the person whose faces it's like.
+The owner names people, joins two, says a face isn't someone, or hides one, and what they say
+always wins. Nothing leaves the PC; Forget the faces removes it all, from the backups too.
+docs/stack/people.md has the models, the bars, what's kept where and what was measured.
+
+```mermaid
+flowchart LR
+    yes["the owner says yes (People place, Settings)"] -- "/people/state" --> people["mado/people.py"]
+    reader["search's background reader (mado/search.py)"] -- "a turn after each of its own" --> people
+    people -- "the picture at 2048: YuNet at 1280 and 320, SFace (processor)" --> found["faces: boxes and points (database), numbers (faces.db), squares (cache/faces)"]
+    found --> grouping["grouping (mado/core/people.py): middles, stars, one face a picture"]
+    owner["names, the same person, Not Ana, hidden"] -- "/people/{id}/..., /faces/{id}/..." --> people
+    grouping --> place["the People place, a person's pictures, a picture's page, search by name"]
+```
+
+| Part | File | Does |
+| --- | --- | --- |
+| The rules | `mado/core/faces.py`, `mado/core/people.py` | Pure: YuNet's input and answer, overlaps, the two looks joined, a face on its template, which faces can be read, its square; faces matched again by their boxes, grouping, who's shown, names in a search |
+| The models | `mado/faces.py` | YuNet and SFace on two of the processor's threads, fetched the first time people is turned on |
+| People | `mado/people.py` | On or off; reading in turns with search's; what's kept (the database, faces.db, the cache); grouping's copy in memory; what the owner says; a picture moved followed; tidying; Forget the faces (backups too) |
+| The API | `mado/api/people.py` | `/people`, `/people/state`, `/people/{id}/…`, `/faces/{id}/…`, `/pictures/{id}/faces`; a person's pictures (`/pictures?person=`) and names in a search (`api/search.py`) |
+| The UI | `features/people/`, `features/settings/people-panel.tsx` | The People place, a person's top, who's in a picture, the name field; Settings › General › People |
 
 ## Making a picture right for a screen
 
@@ -600,6 +627,10 @@ Change a contract on both sides in the same commit.
 | `GET /pictures/{id}`, `GET /pictures/{id}/neighbours` | One picture in full (from outside the library too: where it lives, pasted, in a quarantine; looked at as its file is now, 404 with why once it went; asking counts as opening it), with an HDR photo's gain map as its headers say now (`gainMap`: whether Mado reads it and why not, how many stops brighter, an HDR base, colour, its size); the pictures either side of it in the list it was opened from (a search's results, or More like this, in their order), none for one from outside |
 | `GET /search` | What the Library's search box finds (`q`, in a folder, `dir`, or the favourites): the pictures whose words match (the words, the matched ones marked), those that look like what was described (SigLIP's score, raised where a caption says it, past its cut, best first, each with its caption), and those with every word in their name, each picture once, those on a drive away marked; whether the search reads as English, a writing the words reader can't read; how far reading has got and what it waits for. The first search fetches what reading needs |
 | `GET /search/like/{id}` | The library's pictures most like one, nearest first (it read there and then when it hasn't been) |
+| `GET /people/state`, `PUT /people/state`, `POST /people/again`, `POST /people/forget` | Whether people is on (and whether the owner answered), its models, how far reading for faces has got, what's found; turning it on (its models fetched) or off (kept); trying again; forgetting every face, number, name and grouping, from the backups too |
+| `GET /people`, `GET /people/{id}` | The people the People page shows (named, or in three pictures or more), most pictures first, or those hidden (`hidden`), with the faces not shown; one person |
+| `PUT /people/{id}/name`, `PUT /people/{id}/hidden`, `POST /people/{id}/join`, `POST /people/{id}/not` | A name given or taken away (409 when someone else has it); hiding or showing; another person the same as this one; faces that aren't them, by face or picture, never to join them again |
+| `GET /pictures/{id}/faces`, `PUT /faces/{id}/name`, `POST /faces/{id}/not`, `GET /faces/{id}/square` | Who's in a picture (read there and then when it isn't yet) and the faces too small, cut off or turned away; a face given a name (its person named, joined to someone who has it, or a person started); a face that isn't its person; its small square (WebP) |
 | `GET /search/state`, `POST /search/pause`, `POST /search/resume` | How far reading the library for search has got (read, of, reading, paused, the queue on the card, pictures that couldn't be read now, a reader that couldn't run), SigLIP's download and the words reader (the owner's choice, the one in use, its download, Windows' languages, where Best runs), and writing captions (on, written, of, writing now, couldn't be read, a writer that couldn't run, seconds each lately, the queue on the card, Florence-2's download, where it reads); pausing it (captions too), and going on, which tries again what couldn't be read |
 | `GET /pictures/{id}/caption`, `PUT /pictures/{id}/caption`, `POST /pictures/{id}/caption/still-right`, `POST /pictures/{id}/caption/write` | A picture's caption (the owner's words or Mado's, Mado's for the editor, whether the picture changed since the owner wrote theirs, and why there's none: being written, paused, the model, off, too small, nothing to say, couldn't be read, from outside the library); asking for one of the library's writes it next. The owner's own words kept (empty, or Mado's own, gives Mado's back; 500 letters at most, 422 past it), still right after the picture changed, or written now (from outside the library there and then; Florence-2 fetched first when it isn't here) |
 | `POST /open` | Paths dropped, picked, pasted or handed over by Windows: one picture as Mado knows it, with what else came and was left out; several, or a folder, as Many at once takes them; 404 or 422, with why, when none of it is a picture |
@@ -662,7 +693,8 @@ Change a contract on both sides in the same commit.
 
 - **The data folder**, `%LOCALAPPDATA%\Mado`: `mado.db` (everything Mado knows), `search.db`
   (what SigLIP read each picture into, for search: read again when it's lost, never in a backup or
-  the export), `logs/`
+  the export), `faces.db` (each face's 128 numbers, for people: read again when lost, never in a
+  backup or the export, deleted by Forget the faces), `logs/`
   (`engine.log`, kept 30 days), `tools/` (ffmpeg, LibRaw once a camera RAW is read, and the AI
   models fetched when asked, each with its licence files), `pasted/` (pictures pasted from the
   clipboard, till a month after last opened), `wallpapers/` (the wallpapers Mado made, those
@@ -672,7 +704,8 @@ Change a contract on both sides in the same commit.
   picture's depth in `cache/depth`, by picture and version, let go after a month unused: anything
   in it can go, a mask made again from its clicks and depth read again; the last few 3D photos
   made in `cache/motion`, cleared as the engine starts; and `cache/hdr`, where a HEIC's gain map
-  waits for ffmpeg for a moment and is deleted), and `backups/` (the last 7 nights, each checked as it's made, and apart from them the
+  waits for ffmpeg for a moment and is deleted; and `cache/faces`, a small square of each face for
+  the People page, made again from its picture when gone), and `backups/` (the last 7 nights, each checked as it's made, and apart from them the
   last 7 made by hand, before a restore and from an export; none is ever written over).
   `mado/care.py` makes tonight's backup from 03:00 (or the first chance after). A backup chosen in
   Settings is restored as the engine starts again, before anything opens the database, once it
@@ -697,7 +730,7 @@ Change a contract on both sides in the same commit.
   picture with what Mado read of it (`pictures.csv`, marked as damaged when it is, and
   whether it's an HDR photo), the words read
   in each for search (`words.csv`), each picture's captions (`captions.csv`: Mado's caption and the
-  owner's own words, theirs for pictures not in the library now too), History (`history.csv`, with what each picture was made for and with, what was edited, what restoring, the fixes and the depth tools did, each picture set aside, the one kept and its review, each picture renamed or deleted, its change and the files beside it that went with it), the changes the owner approved (`changes.json`: renaming by date taken and deleting, what they chose and how it ended), the owner's looks (`looks.json`, and each as a `.cube` file in `looks/`), their painting styles (`styles.json`, each style's numbers, and the small copy it's known by in `styles/`), their recipes (`recipes.json`) and watch folders (`watch-folders.json`), what they decided of duplicates and bursts (`duplicates.json`: pictures not the same, which they keep, each setting aside), their favourites (`favourites.json`) and the wallpaper studio (`wallpaper.json`), and a manifest. It grows with the
+  owner's own words, theirs for pictures not in the library now too), History (`history.csv`, with what each picture was made for and with, what was edited, what restoring, the fixes and the depth tools did, each picture set aside, the one kept and its review, each picture renamed or deleted, its change and the files beside it that went with it), the changes the owner approved (`changes.json`: renaming by date taken and deleting, what they chose and how it ended), the owner's looks (`looks.json`, and each as a `.cube` file in `looks/`), their painting styles (`styles.json`, each style's numbers, and the small copy it's known by in `styles/`), their recipes (`recipes.json`) and watch folders (`watch-folders.json`), what they decided of duplicates and bursts (`duplicates.json`: pictures not the same, which they keep, each setting aside), their favourites (`favourites.json`), the wallpaper studio (`wallpaper.json`), the people Mado found with the owner's names for them and the pictures they're in (`people.json`; never a face's numbers), and a manifest. It grows with the
   schema. Settings imports one too: the database it holds
   is restored like a backup as the engine starts again, and what Mado knew till then is backed up
   first. An export from a newer Mado waits for an update.

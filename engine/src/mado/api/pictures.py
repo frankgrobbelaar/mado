@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse
 
 from mado import favourites, hdr, outside
@@ -141,17 +141,24 @@ class Shown:
     order: Order
     favourites: bool = False  # only the owner's favourites, from outside the library too
     like: int | None = None  # the pictures most like this one (/search/like)
+    people: tuple[int, ...] = ()  # only the pictures every one of these people is in
 
 
 def _shown(
+    conn: Database,
+    request: Request,
     folder: int | None = None,
     inside: Annotated[str, Query(alias="dir")] = "",
     q: str = "",
     order: Order = "newest",
     favourites: bool = False,
     like: int | None = None,
+    person: int | None = None,
 ) -> Shown:
-    return Shown(folder, inside.strip("/"), q, order, favourites, like)
+    people = (person,) if person is not None else ()
+    if person is not None and not request.app.state.people.on(conn):
+        people = (0,)  # people is off: a person's pictures are out of sight, so none
+    return Shown(folder, inside.strip("/"), q, order, favourites, like, people)
 
 
 Showing = Annotated[Shown, Depends(_shown)]
@@ -427,14 +434,17 @@ def group_tags(found: Found, chosen: Mapping[int, bool]) -> dict[int, GroupTag]:
 
 def shown_where(shown: Shown) -> tuple[str, list[object]]:
     """The pictures a list shows, as SQL: those in the grid (the library's, never one opened
-    from outside it, unless it's a favourite and the list is the favourites), in a folder, with
-    every word."""
+    from outside it, unless it's a favourite and the list is the favourites), with every person
+    asked for, in a folder, with every word."""
     clauses = ["gone_at IS NULL", "read_at IS NOT NULL"]
     if shown.favourites:
         clauses.append("id IN (SELECT picture_id FROM favourites)")
     else:
         clauses.append("folder_id IS NOT NULL")
     values: list[object] = []
+    for person in shown.people:  # a person's pictures: those with a face of theirs
+        clauses.append("id IN (SELECT picture_id FROM faces WHERE person_id = ?)")
+        values.append(person)
     if shown.folder is not None:
         clauses.append("folder_id = ?")
         values.append(shown.folder)

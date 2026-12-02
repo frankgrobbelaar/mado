@@ -239,7 +239,7 @@
     "/folders/{folder_id}": {
       "delete": {
         "summary": "Forget Folder",
-        "description": "Takes a folder out of the library, with Mado's copies of its pictures. The pictures\nthemselves stay exactly where they are.",
+        "description": "Takes a folder out of the library, with Mado's copies of its pictures and the faces found\nin them. The pictures themselves stay exactly where they are.",
         "operationId": "forget_folder_folders__folder_id__delete",
         "security": [
           {
@@ -487,6 +487,22 @@
               ],
               "title": "Like"
             }
+          },
+          {
+            "name": "person",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Person"
+            }
           }
         ],
         "responses": {
@@ -664,6 +680,22 @@
                 }
               ],
               "title": "Like"
+            }
+          },
+          {
+            "name": "person",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Person"
             }
           }
         ],
@@ -5016,7 +5048,7 @@
     "/search": {
       "get": {
         "summary": "Search",
-        "description": "What the Library's search box finds, in a folder or the whole library (or the\nfavourites): pictures whose words match, those that look like what was described (SigLIP's\nscore, raised where a caption says it, past its cut, best first), and those with every word\nin their name. Fetches what reading needs, the first time the library is searched.",
+        "description": "What the Library's search box finds, in a folder or the whole library (or the\nfavourites): pictures whose words match, those that look like what was described (SigLIP's\nscore, raised where a caption says it, past its cut, best first), and those with every word\nin their name. A person's name (people on, not hidden) finds the pictures they're in,\njoined with the other words (\"Ana beach\"). Fetches what reading needs, the first time\nthe library is searched.",
         "operationId": "search_search_get",
         "security": [
           {
@@ -5098,6 +5130,22 @@
                 }
               ],
               "title": "Like"
+            }
+          },
+          {
+            "name": "person",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Person"
             }
           }
         ],
@@ -5240,6 +5288,616 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/people/state": {
+      "get": {
+        "summary": "People State",
+        "description": "Whether people is on, its models, how far reading has got and what's found.",
+        "operationId": "people_state_people_state_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleState"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Turn",
+        "description": "Turns people on (its models fetched now, the library read for faces) or off (reading stops,\nand people are left out of every screen and search; what was found is kept).",
+        "operationId": "turn_people_state_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurnPeople"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/people/again": {
+      "post": {
+        "summary": "Again",
+        "description": "Tries again: a model that couldn't run, pictures that couldn't be read, and the models'\ndownloads that failed.",
+        "operationId": "again_people_again_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleState"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/people/forget": {
+      "post": {
+        "summary": "Forget",
+        "description": "Every face, number, name and grouping forgotten, from the backups too, and people off; the\npictures stay as they are.",
+        "operationId": "forget_people_forget_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Forgot"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/people": {
+      "get": {
+        "summary": "People",
+        "description": "The people the People page shows (named, or in three pictures or more), most pictures\nfirst; or, `hidden`, those the owner hid.",
+        "operationId": "people_people_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hidden",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Hidden"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{person_id}": {
+      "get": {
+        "summary": "Person",
+        "operationId": "person_people__person_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Person Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{person_id}/name": {
+      "put": {
+        "summary": "Rename",
+        "description": "Gives a person a name, or takes it away. 409 when someone else has it: the window offers\nto join them.",
+        "operationId": "rename_people__person_id__name_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Person Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonName"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{person_id}/hidden": {
+      "put": {
+        "summary": "Hide",
+        "description": "Hides a person (left out of People, search and their pictures' pages), or shows them.",
+        "operationId": "hide_people__person_id__hidden_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Person Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonHidden"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{person_id}/join": {
+      "post": {
+        "summary": "Join",
+        "description": "The same person: `other`'s faces join this one, who takes their name if they had none.",
+        "operationId": "join_people__person_id__join_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Person Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Join"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{person_id}/not": {
+      "post": {
+        "summary": "Take Out",
+        "description": "Faces that aren't this person (\"Not Ana\"), given themselves or by their pictures: they\nleave them and never join them again.",
+        "operationId": "take_out_people__person_id__not_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Person Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TakeOut"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakenOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/faces/{face_id}/square": {
+      "get": {
+        "summary": "Square",
+        "description": "A face's small square (WebP), made again from its picture when the cache lost it.",
+        "operationId": "square_faces__face_id__square_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "face_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Face Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/webp": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pictures/{picture_id}/faces": {
+      "get": {
+        "summary": "Picture Faces",
+        "description": "Who's in a picture: its faces, each with its person (or none), read now when it isn't\nread as it is; and how many faces were too small, cut off or turned away to tell.",
+        "operationId": "picture_faces_pictures__picture_id__faces_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "picture_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Picture Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PictureFacesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/faces/{face_id}/name": {
+      "put": {
+        "summary": "Name Face",
+        "description": "A face given a name: its person (none named yet) takes it, or it joins the person who has\nit, or a person starts with it.",
+        "operationId": "name_face_faces__face_id__name_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "face_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Face Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FaceName"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/faces/{face_id}/not": {
+      "post": {
+        "summary": "Not Face",
+        "description": "A face that isn't its person (\"Not Ana\" on its picture's page).",
+        "operationId": "not_face_faces__face_id__not_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "face_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Face Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakenOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/wallpaper": {
@@ -8340,6 +8998,10 @@
           "search": {
             "type": "integer",
             "title": "Search"
+          },
+          "faces": {
+            "type": "integer",
+            "title": "Faces"
           }
         },
         "type": "object",
@@ -8352,7 +9014,8 @@
           "tools",
           "pasted",
           "wallpapers",
-          "search"
+          "search",
+          "faces"
         ],
         "title": "DataSizes"
       },
@@ -9604,6 +10267,84 @@
         ],
         "title": "Exported"
       },
+      "FaceName": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "FaceName"
+      },
+      "FaceOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "pictureId": {
+            "type": "integer",
+            "title": "Pictureid"
+          },
+          "box": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Box"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "hidden": {
+            "type": "boolean",
+            "title": "Hidden"
+          },
+          "shown": {
+            "type": "boolean",
+            "title": "Shown"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "pictureId",
+          "box",
+          "person",
+          "name",
+          "hidden",
+          "shown",
+          "version"
+        ],
+        "title": "FaceOut"
+      },
       "Favourite": {
         "properties": {
           "favourite": {
@@ -9892,6 +10633,37 @@
         ],
         "title": "FolderNode",
         "description": "A folder inside a library folder."
+      },
+      "Forgot": {
+        "properties": {
+          "faces": {
+            "type": "integer",
+            "title": "Faces"
+          },
+          "people": {
+            "type": "integer",
+            "title": "People"
+          },
+          "named": {
+            "type": "integer",
+            "title": "Named"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "faces",
+          "people",
+          "named",
+          "notes"
+        ],
+        "title": "Forgot"
       },
       "Format": {
         "type": "string",
@@ -10646,6 +11418,19 @@
           "failed",
           "cancelled"
         ]
+      },
+      "Join": {
+        "properties": {
+          "other": {
+            "type": "integer",
+            "title": "Other"
+          }
+        },
+        "type": "object",
+        "required": [
+          "other"
+        ],
+        "title": "Join"
       },
       "JpegIn": {
         "properties": {
@@ -12321,6 +13106,213 @@
         ],
         "title": "Pc"
       },
+      "PeopleList": {
+        "properties": {
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/PersonOut"
+            },
+            "type": "array",
+            "title": "People"
+          },
+          "hidden": {
+            "type": "integer",
+            "title": "Hidden"
+          },
+          "unshown": {
+            "type": "integer",
+            "title": "Unshown"
+          }
+        },
+        "type": "object",
+        "required": [
+          "people",
+          "hidden",
+          "unshown"
+        ],
+        "title": "PeopleList"
+      },
+      "PeopleState": {
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "title": "On"
+          },
+          "answered": {
+            "type": "boolean",
+            "title": "Answered"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/Tool"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "read": {
+            "type": "integer",
+            "title": "Read"
+          },
+          "of": {
+            "type": "integer",
+            "title": "Of"
+          },
+          "reading": {
+            "type": "boolean",
+            "title": "Reading"
+          },
+          "paused": {
+            "type": "boolean",
+            "title": "Paused"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "faces": {
+            "type": "integer",
+            "title": "Faces"
+          },
+          "people": {
+            "type": "integer",
+            "title": "People"
+          },
+          "hidden": {
+            "type": "integer",
+            "title": "Hidden"
+          },
+          "unshown": {
+            "type": "integer",
+            "title": "Unshown"
+          }
+        },
+        "type": "object",
+        "required": [
+          "on",
+          "answered",
+          "ready",
+          "models",
+          "read",
+          "of",
+          "reading",
+          "paused",
+          "failed",
+          "problem",
+          "faces",
+          "people",
+          "hidden",
+          "unshown"
+        ],
+        "title": "PeopleState",
+        "description": "Whether people is on, its models, how far reading for faces has got, and what's found."
+      },
+      "PersonHidden": {
+        "properties": {
+          "hidden": {
+            "type": "boolean",
+            "title": "Hidden"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hidden"
+        ],
+        "title": "PersonHidden"
+      },
+      "PersonName": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "PersonName"
+      },
+      "PersonOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "hidden": {
+            "type": "boolean",
+            "title": "Hidden"
+          },
+          "pictures": {
+            "type": "integer",
+            "title": "Pictures"
+          },
+          "face": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Face"
+          },
+          "faceVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Faceversion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "hidden",
+          "pictures",
+          "face",
+          "faceVersion"
+        ],
+        "title": "PersonOut"
+      },
       "PickIn": {
         "properties": {
           "how": {
@@ -12739,6 +13731,48 @@
           "savesTo"
         ],
         "title": "PictureDetails"
+      },
+      "PictureFacesOut": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "off",
+              "never",
+              "waiting",
+              "read"
+            ],
+            "title": "State"
+          },
+          "faces": {
+            "items": {
+              "$ref": "#/components/schemas/FaceOut"
+            },
+            "type": "array",
+            "title": "Faces"
+          },
+          "small": {
+            "type": "integer",
+            "title": "Small"
+          },
+          "edge": {
+            "type": "integer",
+            "title": "Edge"
+          },
+          "turned": {
+            "type": "integer",
+            "title": "Turned"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "faces",
+          "small",
+          "edge",
+          "turned"
+        ],
+        "title": "PictureFacesOut"
       },
       "PictureItem": {
         "properties": {
@@ -15298,6 +16332,24 @@
         "title": "SearchHit",
         "description": "A picture a search found."
       },
+      "SearchPerson": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "SearchPerson"
+      },
       "SearchProblem": {
         "properties": {
           "reader": {
@@ -15326,6 +16378,13 @@
           "search": {
             "type": "string",
             "title": "Search"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/SearchPerson"
+            },
+            "type": "array",
+            "title": "People"
           },
           "groups": {
             "items": {
@@ -16673,6 +17732,50 @@
         "title": "SubjectIn",
         "description": "Cut out the picture's subject, found without a click."
       },
+      "TakeOut": {
+        "properties": {
+          "faces": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Faces"
+          },
+          "pictures": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Pictures"
+          }
+        },
+        "type": "object",
+        "title": "TakeOut"
+      },
+      "TakenOut": {
+        "properties": {
+          "faces": {
+            "type": "integer",
+            "title": "Faces"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "faces",
+          "person"
+        ],
+        "title": "TakenOut"
+      },
       "Takes": {
         "properties": {
           "words": {
@@ -17003,6 +18106,19 @@
         "type": "object",
         "title": "TouchesIn",
         "description": "Each finishing touch's amount, 0 (off) to 100."
+      },
+      "TurnPeople": {
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "title": "On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "on"
+        ],
+        "title": "TurnPeople"
       },
       "Unopened": {
         "properties": {
@@ -17544,7 +18660,8 @@
           "words",
           "described",
           "name",
-          "like"
+          "like",
+          "people"
         ]
       },
       "mado__api__styles__KeepIn": {

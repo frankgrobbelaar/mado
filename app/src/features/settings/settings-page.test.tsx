@@ -39,6 +39,7 @@ const DATA: DataSizes = {
   pasted: 0,
   wallpapers: 0,
   search: 0,
+  faces: 0,
 };
 
 /** A local time `daysAgo` days back, as the engine writes a backup's: "2026-11-22T03:00". */
@@ -596,6 +597,15 @@ describe("Settings: saving, this PC, downloads and what's set aside", () => {
 
     expect(await screen.findByText("Search")).toBeVisible();
     expect(screen.getByText("read again when it's lost")).toBeVisible();
+  });
+
+  it("shows the faces' numbers as a part of the data folder once there are some", async () => {
+    fakeEngine({ "/health": HEALTH, "/data": { ...DATA, faces: 2_400_000 } });
+    renderSettings("data");
+
+    expect(await screen.findByText("Faces")).toBeVisible();
+    expect(screen.getByText("2.4 MB")).toBeVisible();
+    expect(screen.getByText("never in a backup or export")).toBeVisible();
   });
 
   it("says what this PC can do, which way each kind starts, and tests it again", async () => {

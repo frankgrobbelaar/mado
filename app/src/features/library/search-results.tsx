@@ -44,6 +44,7 @@ export function FoundGroups(props: {
           key={group.kind}
           group={group}
           search={props.found.search}
+          people={props.found.people.map((each) => each.name)}
           opened={opened}
           ticked={props.ticked}
           onTick={props.onTick}
@@ -56,6 +57,7 @@ export function FoundGroups(props: {
 function FoundGroup(props: {
   group: SearchGroup;
   search: string;
+  people: string[];
   opened: (picture: SearchHit) => string;
   ticked: ReadonlySet<number>;
   onTick: (id: number, run: boolean) => void;
@@ -66,7 +68,7 @@ function FoundGroup(props: {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-2.5">
       <h2 id={id} className="flex flex-wrap items-baseline gap-x-2.5 font-semibold text-15">
-        {headingOf(group, props.search)}{" "}
+        {headingOf(group, props.search, props.people)}{" "}
         <span className="font-mono font-normal text-12 text-fg-faint">
           {picturesWord(group.total)}
           {group.kind === "described" && " · the closest first"}
@@ -103,9 +105,11 @@ function FoundGroup(props: {
 }
 
 /** "With the words “zumi”", "Looks like “a red boat”", "“boat” in the name", "Most like Harbour at
- * dusk". */
-function headingOf(group: SearchGroup, search: string): string {
+ * dusk", "Pictures of Ana and Bea". */
+function headingOf(group: SearchGroup, search: string, people: string[]): string {
   switch (group.kind) {
+    case "people":
+      return `Pictures of ${listed(people)}`;
     case "words":
       return `With the words “${search}”`;
     case "described":
@@ -115,6 +119,12 @@ function headingOf(group: SearchGroup, search: string): string {
     case "like":
       return `Most like ${stem(search)}`;
   }
+}
+
+/** "Ana", "Ana and Bea", "Ana, Bea and Cai". */
+export function listed(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 /** A picture's words, those the search matched bold. */
@@ -159,6 +169,11 @@ export function SearchNotes(props: { found: SearchResults; like?: boolean }) {
     <>
       <ModelsNote state={state} />
       <ReadingNote state={state} />
+      {!props.like && found.people.length > 0 && found.search && (
+        <Note shape="status-waiting">
+          Only pictures with {listed(found.people.map((each) => each.name))}, by the name you gave.
+        </Note>
+      )}
       {readable(state) && state.read + state.failed >= state.of && <CaptionsNote state={state} />}
       {!props.like && !found.english && (
         <Note shape="status-waiting">
@@ -469,7 +484,9 @@ function Figure({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Note(props: { shape: string; alert?: boolean; children: React.ReactNode }) {
+/** A status line as the Library's say a scan's: its shape, then what it says (an alert when
+ * something went wrong). */
+export function Note(props: { shape: string; alert?: boolean; children: React.ReactNode }) {
   return (
     <div
       role={props.alert ? "alert" : "status"}

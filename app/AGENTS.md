@@ -18,7 +18,10 @@ a batch done, Space on the drives, Made today, Add a folder), the wallpaper stud
 across all, cut by dragging and zooming, This wallpaper and Every day, picking, saving as pictures,
 putting back; it takes what's dropped or pasted through `components/shell/claim.tsx`), favourites
 (the heart, `components/heart.tsx`, on a picture's page and its tile; the Library's Favourites),
-the review of duplicates and bursts
+people (`features/people/`: the People place in the Library, under Favourites, its invitation
+first; each person round with their name or "Add a name"; a person's pictures with their top,
+named in place, the same person as someone, hidden, "Not Ana" on the ticked; who's in a picture
+under its name, a face's card; `features/settings/people-panel.tsx`), the review of duplicates and bursts
 (`features/duplicates/`: the groups, keeping another or more than one, Not the same, setting the
 rest aside, a picture big beside the one kept), renaming by date taken (`features/rename/`: the review of new names a folder at a
 time, opened from a folder's menu, the ticked bar or All pictures' menu, its choices one plain

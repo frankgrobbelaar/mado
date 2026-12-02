@@ -17,6 +17,7 @@ from mado import db
 from mado.api import create_app
 from mado.captions import Writer
 from mado.config import DataPaths
+from mado.faces import FaceModels
 from mado.hardware import Here
 from mado.jobs import Jobs
 from mado.jpegxl import DLL as JXL_DLL
@@ -28,6 +29,7 @@ from mado.scan import Scanner
 from mado.search import BestWords, Describer, FastWords
 from mado.tools import Tools
 from tests.fake_captions import FakeFlorence
+from tests.fake_faces import FakeFaces
 from tests.fake_search import FakeSiglip, FakeWords
 
 TOKEN = "test-token"
@@ -125,13 +127,15 @@ def made_app(
     best_words: BestWords | None = None,
     jpegxl: JpegXLTools | None = None,
     captioner: Writer | None = None,
+    faces: FaceModels | None = None,
 ) -> FastAPI:
     """The API as the tests have it. Without LibRaw, a camera RAW waits for its reader, which
     is never fetched, as libjxl isn't unless a test passes it: no test reaches the internet
     unasked. Nor is the library read for search, unless a test hands it readers
     (tests/fake_search.py): they stand in as SigLIP and PP-OCRv6 not downloaded (and never
     fetched) and Windows' own reader with no language; Florence-2 too, unless a test hands it a
-    caption writer (tests/fake_captions.py)."""
+    caption writer (tests/fake_captions.py). Nor for faces, unless a test hands it face models
+    (tests/fake_faces.py): they stand in as not downloaded."""
     return create_app(
         TOKEN,
         paths,
@@ -145,6 +149,7 @@ def made_app(
         best_words=best_words or FakeWords({}, ready=False),
         jpegxl_tools=jpegxl or JpegXLTools(lambda: None),
         captioner=captioner or FakeFlorence(ready=False),
+        faces=faces or FakeFaces(ready=False),
     )
 
 

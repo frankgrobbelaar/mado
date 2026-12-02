@@ -367,8 +367,8 @@ def follow_shrunk(
     """Mado's records of a picture it shrank (or put back) follow it to its new file, within the
     caller's transaction (under CHANGING): its record by its number, so all that's its own stays
     its own; and what was read or chosen of it by its file (search's words, duplicates' prints,
-    the owner's choice to keep it, a "not the same", its captions), which still holds for a file
-    that looks the same (its bytes' digest goes: they changed)."""
+    the owner's choice to keep it, a "not the same", its captions, the faces read of it), which
+    still holds for a file that looks the same (its bytes' digest goes: they changed)."""
     before = conn.execute(
         "SELECT size, modified FROM pictures WHERE id = ?", (picture_id,)
     ).fetchone()
@@ -380,9 +380,9 @@ def follow_shrunk(
     if before is None:
         return
     was = (before["size"], before["modified"])
-    for table in ("words_read", "prints", "choices"):
+    for table in ("words_read", "prints", "choices", "faces_read"):
         conn.execute(
-            f"UPDATE {table} SET size = ?, modified = ? "  # noqa: S608 - three known tables
+            f"UPDATE {table} SET size = ?, modified = ? "  # noqa: S608 - four known tables
             "WHERE picture_id = ? AND size = ? AND modified = ?",
             (size, modified, picture_id, *was),
         )

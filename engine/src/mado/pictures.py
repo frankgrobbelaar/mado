@@ -187,10 +187,12 @@ def decode(
     longest: int | None,
     ffmpeg: Command | None = None,
     reader: Reader | None = None,
+    resample: Image.Resampling = Image.Resampling.LANCZOS,
 ) -> Image.Image:
     """The picture, decoded and turned the way it's shown, no longer on its longer side than
     `longest` (None: as big as it is; never made bigger), in pixels the window can show: RGB,
-    RGBA or grey."""
+    RGBA or grey. `resample` makes it smaller (a reader that needs it quickly, not to show it,
+    asks for BOX: a 12 MP photo at 2048 in a third of Lanczos's time)."""
     if not path.is_file():
         raise PictureGoneError(path)
     if kind == "heif":
@@ -198,7 +200,7 @@ def decode(
     if kind == "raw":
         shown = _raw(path, reader, lambda library: _developed(library, path, longest))
         if longest is not None:
-            shown.thumbnail((longest, longest), Image.Resampling.LANCZOS)
+            shown.thumbnail((longest, longest), resample)
         return shown
     try:
         with Image.open(path) as image:
@@ -224,7 +226,7 @@ def decode(
     except (SyntaxError, ValueError) as error:
         raise UnreadableError(f"{_DAMAGED}: {error}.") from None
     if longest is not None:
-        shown.thumbnail((longest, longest), Image.Resampling.LANCZOS)
+        shown.thumbnail((longest, longest), resample)
     return shown
 
 

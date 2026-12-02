@@ -21,6 +21,7 @@ export function TickedBar({
   onRename,
   onShrink,
   onDelete,
+  notThem,
 }: {
   ticked: PictureItem[];
   onClear: () => void;
@@ -33,6 +34,8 @@ export function TickedBar({
   onShrink: () => void;
   /** Deleting them, asked first. */
   onDelete: () => void;
+  /** On a person's pictures: these aren't them ("Not Ana"). */
+  notThem?: { name: string | null; busy: boolean; onNot: () => void };
 }) {
   const [note, setNote] = useState<{ text: string; problem: boolean } | null>(null);
   const days = new Set(ticked.map((picture) => picture.takenAt.slice(0, 10))).size;
@@ -94,6 +97,18 @@ export function TickedBar({
             Rename by date taken…
           </Button>
         </Toolbar.Button>
+        {notThem && (
+          <Toolbar.Button asChild>
+            <Button
+              size="sm"
+              className="font-medium"
+              disabled={notThem.busy}
+              onClick={notThem.onNot}
+            >
+              {notThem.name ? `Not ${notThem.name}` : "Not this person"}
+            </Button>
+          </Toolbar.Button>
+        )}
         <Toolbar.Button asChild>
           <Button size="sm" className="font-medium" onClick={onShrink}>
             Shrink…

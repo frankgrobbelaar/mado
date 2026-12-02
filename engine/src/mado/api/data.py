@@ -22,6 +22,7 @@ class DataSizes(ApiModel):
     pasted: int  # pictures pasted from the clipboard, kept till they're saved
     wallpapers: int  # the wallpapers Mado made and set, and its copy of the owner's own
     search: int  # what SigLIP read each picture into, for search: read again when it's lost
+    faces: int  # each face's numbers, for people: read again when they're lost
 
 
 class ExportRequest(ApiModel):
@@ -47,6 +48,7 @@ def your_data(paths: Paths) -> DataSizes:
         pasted=found.pasted,
         wallpapers=found.wallpapers,
         search=found.search,
+        faces=found.faces,
     )
 
 

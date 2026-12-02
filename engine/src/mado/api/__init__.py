@@ -40,6 +40,7 @@ from mado.api import (
     motion,
     opening,
     pc,
+    people,
     pictures,
     queue,
     records,
@@ -75,6 +76,7 @@ from mado.directml import Sessions
 from mado.duplicates import Finder
 from mado.editing import Editor
 from mado.events import Notify
+from mado.faces import FaceModels, Faces
 from mado.florence import FLORENCE, Florence
 from mado.hardware import Here
 from mado.history import settle
@@ -86,6 +88,7 @@ from mado.making import Picture as Picture_
 from mado.motion import Motions
 from mado.ocr import PPOCR, Best, Fast
 from mado.pc_check import Check, PcCheck, check_in_own_process
+from mado.people import People
 from mado.pictures import Command
 from mado.previews import Previews
 from mado.quarantine import Quarantine
@@ -167,6 +170,7 @@ def create_app(
     best_words: BestWords | None = None,
     jpegxl_tools: JpegXLTools | None = None,
     captioner: Writer | None = None,
+    faces: FaceModels | None = None,
 ) -> FastAPI:
     """The API, with its parts. Tests pass their own tools, ffmpeg, quarantine (one of their own
     rather than the drive's), where the AI models run (the processor), PC check, desktop (a
@@ -178,8 +182,9 @@ def create_app(
     wallpaper) and checks this PC, and `watch` keeps the library current (mado/watch.py): `mado
     serve` turns both on, and passes `notify`, which tells the app what's worth a notification.
     Tests pass their own SigLIP (`describer`) and readers of words (`words`, Windows' own;
-    `best_words`, PP-OCRv6), so the library is read for search only where they ask it to be, and
-    their own caption writer (`captioner`, Florence-2)."""
+    `best_words`, PP-OCRv6), so the library is read for search only where they ask it to be,
+    their own caption writer (`captioner`, Florence-2), and their own face models (`faces`), so
+    it's read for people only where they ask too."""
     expected = token.encode()
 
     def require_token(
@@ -345,8 +350,8 @@ def create_app(
     )
 
     def scan_ended() -> None:
-        """A scan ended: favourites and captions follow pictures it found moved or renamed (and
-        the owner's words go back to a folder's pictures added again), and what it read is
+        """A scan ended: favourites, captions and faces follow pictures it found moved or renamed
+        (and the owner's words go back to a folder's pictures added again), and what it read is
         looked at for duplicates."""
         try:
             with closing(db.connect(paths.database)) as conn:
@@ -354,7 +359,13 @@ def create_app(
                 follow_captions(conn)  # the owner's words never stay on a record that's gone
         except sqlite3.Error:
             log.exception("Mado couldn't look for favourites and captions that moved")
+        try:
+            with closing(db.connect(paths.database)) as conn:
+                app.state.people.follow(conn)  # and faces, pictures moved or renamed
+        except sqlite3.Error:
+            log.exception("Mado couldn't look for faces whose pictures moved")
         app.state.finder.wake()
+        app.state.people.forget_skipped()
         app.state.search.wake(again=True)  # what couldn't be read is tried once more
         app.state.renames.forget()  # a review asked for next looks at the folders again
 
@@ -527,6 +538,16 @@ def create_app(
         now=_now,
     )
 
+    # People: the faces in the library's pictures, read in turn with search once the owner says
+    # yes, by YuNet and SFace on the processor, and grouped.
+    app.state.people = People(
+        paths,
+        faces or Faces(app.state.sessions, app.state.tools),
+        ffmpeg=decoder,
+        reader=app.state.reader,
+        wake=lambda: app.state.search.wake(),
+        now=_now,
+    )
     app.state.search = Search(
         paths,
         app.state.previews,
@@ -538,6 +559,8 @@ def create_app(
         busy=app.state.jobs.busy,
         now=_now,
         captions=app.state.captions,
+        also=[app.state.people],
+        named=app.state.people.named_in,
     )
     app.state.pc = PcCheck(
         paths,
@@ -585,6 +608,7 @@ def create_app(
         shrinks_api,
         changes_api,
         search_api,
+        people,
         wallpaper_api,
         history,
         pc,

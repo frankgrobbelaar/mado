@@ -204,6 +204,7 @@ const CHANGED_ON_ITS_OWN = [
   "/duplicates",
   "/space",
   "/search",
+  "/people",
 ];
 
 /** Asks again for what the engine may have changed by itself, once it tells of something. */
@@ -312,6 +313,8 @@ export interface DataSizes {
   wallpapers: number;
   /** What SigLIP read each picture into, for search: read again when it's lost. */
   search: number;
+  /** Each face's numbers, for people: read again when they're lost. */
+  faces: number;
 }
 
 export const useDataSizes = () => useEngineQuery<DataSizes>("/data");
@@ -555,12 +558,18 @@ export interface Shown {
   favourites: boolean;
   /** The pictures most like this one (More like this). */
   like: number | null;
+  /** Only the pictures this person is in (their page in the Library). */
+  person?: number | null;
+  /** The People place itself: the people Mado found, not a list of pictures. */
+  people?: boolean;
 }
 
 /** A list's address's query: "folder=3&dir=2026&order=oldest", leaving out what's as usual. */
 export function shownQuery(shown: Shown): string {
   const query = new URLSearchParams();
   if (shown.favourites) query.set("favourites", "1");
+  if (shown.people) query.set("people", "1");
+  if (shown.person) query.set("person", String(shown.person));
   if (shown.folder !== null) query.set("folder", String(shown.folder));
   if (shown.folder !== null && shown.dir) query.set("dir", shown.dir);
   if (shown.q.trim()) query.set("q", shown.q.trim());
@@ -573,6 +582,7 @@ export function shownQuery(shown: Shown): string {
 export function shownFrom(query: URLSearchParams): Shown {
   const folder = Number(query.get("folder"));
   const like = Number(query.get("like"));
+  const person = Number(query.get("person"));
   return {
     folder: Number.isInteger(folder) && folder > 0 ? folder : null,
     dir: query.get("dir") ?? "",
@@ -580,6 +590,8 @@ export function shownFrom(query: URLSearchParams): Shown {
     order: query.get("order") === "oldest" ? "oldest" : "newest",
     favourites: query.get("favourites") === "1",
     like: Number.isInteger(like) && like > 0 ? like : null,
+    person: Number.isInteger(person) && person > 0 ? person : null,
+    people: query.get("people") === "1",
   };
 }
 
@@ -852,7 +864,8 @@ export interface SearchHit extends PictureItem {
   away: boolean;
 }
 
-export type SearchKind = "words" | "described" | "name" | "like";
+/** "people": a search of nothing but people's names, every picture they're all in. */
+export type SearchKind = "words" | "described" | "name" | "like" | "people";
 
 export interface SearchGroup {
   /** How its pictures were found. */
@@ -929,8 +942,10 @@ export interface SearchProblem {
 }
 
 export interface SearchResults {
-  /** What was searched for: the words, or (like) the picture's name. */
+  /** What was searched for: the words (but the people it named), or (like) the picture's name. */
   search: string;
+  /** The people it named, by the owner's names for them: only pictures they're all in. */
+  people: { id: number; name: string }[];
   /** Those that found anything: words, then described, then name. */
   groups: SearchGroup[];
   /** Pictures found, each once. */
@@ -996,6 +1011,148 @@ export const useSearchState = () =>
 
 /** Pauses reading, or goes on: `reading.mutate({ path: "/search/pause" })`. */
 export const useSearchReading = () => useEngineAction<SearchState>(["/search"]);
+
+// People: the faces in the library's pictures, found and grouped on this PC once the owner says
+// yes (engine/src/mado/people.py).
+
+/** Whether people is on, its models, how far reading for faces has got, and what's found. */
+export interface PeopleState {
+  on: boolean;
+  /** The owner answered the invitation (on, or off since). */
+  answered: boolean;
+  /** Its models are here. */
+  ready: boolean;
+  /** YuNet's and SFace's downloads. */
+  models: Tool[];
+  /** Pictures read for faces as they are now. */
+  read: number;
+  /** The library's pictures that open, on drives connected (or read before). */
+  of: number;
+  reading: boolean;
+  /** The background reader is paused (Settings › General › Search). */
+  paused: boolean;
+  /** Pictures that couldn't be read now: tried again after the next scan. */
+  failed: number;
+  /** A model that couldn't run, and what it said. */
+  problem: string | null;
+  /** Faces found in the library's pictures. */
+  faces: number;
+  /** People the People page shows. */
+  people: number;
+  hidden: number;
+  /** Faces the People page doesn't show: seen in fewer than three pictures, and not named. */
+  unshown: number;
+}
+
+export interface Person {
+  id: number;
+  name: string | null;
+  hidden: boolean;
+  /** The library's pictures they're in now. */
+  pictures: number;
+  /** The face shown for them, and its square's version. */
+  face: number | null;
+  faceVersion: string | null;
+}
+
+export interface PeopleList {
+  /** Most pictures first. */
+  people: Person[];
+  hidden: number;
+  unshown: number;
+}
+
+/** A face in a picture: its box as shares of the picture as shown, and its person. */
+export interface Face {
+  id: number;
+  pictureId: number;
+  box: [number, number, number, number];
+  /** Null for a face on its own. */
+  person: number | null;
+  name: string | null;
+  /** Its person is hidden. */
+  hidden: boolean;
+  /** Its person is on the People page. */
+  shown: boolean;
+  version: string;
+}
+
+export interface PictureFaces {
+  /** "off": people is off; "never": a picture reading doesn't read; "waiting": not read yet. */
+  state: "off" | "never" | "waiting" | "read";
+  faces: Face[];
+  /** Faces too small, cut off by the edge, or turned away to tell who they are. */
+  small: number;
+  edge: number;
+  turned: number;
+}
+
+export interface TakenOut {
+  faces: number;
+  /** Them now; null once they have no face left. */
+  person: Person | null;
+}
+
+/** What Forget the faces forgot, and what it couldn't. */
+export interface Forgot {
+  faces: number;
+  people: number;
+  named: number;
+  /** What Mado couldn't forget, and why, a sentence each: a copy of its records that won't open,
+   * or faces.db emptied where it is as Windows wouldn't let it go. */
+  notes: string[];
+}
+
+const modelsComing = (state: PeopleState | undefined) =>
+  !!state?.models.some((tool) => busy(tool.state));
+
+/** Whether reading for faces is under way, or its models are on their way. */
+export const readingFaces = (state: PeopleState | undefined) =>
+  !!state &&
+  state.on &&
+  (modelsComing(state) ||
+    (state.ready &&
+      !state.paused &&
+      !state.problem &&
+      (state.reading || state.read + state.failed < state.of)));
+
+/** People's state, asked again while its models come or the library is read for faces. */
+export const usePeopleState = () =>
+  useEngineQuery<PeopleState>("/people/state", (state) => (readingFaces(state) ? 2000 : false));
+
+/** The people the People page shows (or those hidden), asked again while faces are read. */
+export const usePeople = (hidden = false, enabled = true, reading = false) =>
+  useEngineQuery<PeopleList>(
+    `/people${hidden ? "?hidden=true" : ""}`,
+    () => (reading ? 4000 : false),
+    enabled,
+  );
+
+/** A person, while people is on (`enabled`): off, the engine keeps them out of sight. */
+export const usePerson = (id: number | null, enabled = true) =>
+  useEngineQuery<Person>(`/people/${id}`, undefined, id !== null && enabled);
+
+/** Who's in a picture (read there and then, when it isn't yet). */
+export const usePictureFaces = (id: number, enabled = true) =>
+  useEngineQuery<PictureFaces>(
+    `/pictures/${id}/faces`,
+    (found) => (found?.state === "waiting" ? 3000 : false),
+    enabled,
+  );
+
+const PEOPLE = ["/people", "/pictures", "/search", "/faces"];
+
+/** What the owner says of people: `/people/3/name`, `/people/3/join`, `/faces/9/name`… */
+export const usePeopleAction = <T,>(method: "POST" | "PUT" = "POST") =>
+  useEngineAction<T>(PEOPLE, method);
+
+/** Forget the faces, then Settings' sizes and backups, which it changed too. */
+export const useForgetFaces = () => useEngineAction<Forgot>([...PEOPLE, "/data", "/backups"]);
+
+/** A face's small square, kept by the window: its address carries its version. */
+export function faceAddress(face: { id: number; version: string }): string {
+  return `/faces/${face.id}/square?v=${encodeURIComponent(face.version)}`;
+}
 
 // Making a picture right for a screen or a print (the Size tab), the jobs that make them, History
 // and the quarantine, and this PC.

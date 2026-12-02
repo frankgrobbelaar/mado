@@ -120,11 +120,15 @@ Deleting a picture asks first, then keeps it in quarantine for 30 days with the 
 and History puts it back as it was. To make room, Mado can shrink the library once you've looked
 it over: each JPEG becomes a JPEG XL that keeps every bit of it (the very JPEG can be made again
 from it), or, if you'd rather save more, an AVIF that looks the same; PNGs become lossless WebP.
-Each new file is checked before its original goes into quarantine, and History puts it back.
-Mado writes a caption for each picture, a sentence saying what it shows, there on its page for you
-to change or write your own, and a search finds a picture from a few words describing it, its
-caption, or the words it shows. A picture doesn't have to be in the library: drop it on the
-window, paste it, or right-click it in File Explorer (on Windows 11, under Show more options).
+Each new file is checked before its original goes into quarantine, and History puts it back. Mado
+writes a caption for each picture, a sentence saying what it shows, there on its page for you to
+change or write your own, and a search finds a picture from a few words describing it, its
+caption, or the words it shows. Turn on People and Mado finds the faces in your pictures and puts
+each person's together, so you can give them a name, see every picture they're in, and find them
+in a search ("Ana beach"). It asks first, and it all stays on your PC: no face or name ever leaves
+it, Mado never guesses who anyone is, one switch turns it off, and Forget the faces forgets every
+face. A picture doesn't have to be in the library: drop it on the window, paste it, or right-click
+it in File Explorer (on Windows 11, under Show more options).
 
 ![The Library: your folders, and their pictures by the day they were taken](docs/readme/library.png)
 
@@ -184,6 +188,8 @@ it, and each runs on your PC.
 | SigLIP base | Reads what each picture shows, so a search finds it from a few words describing it, and finds pictures like one (downloaded the first time you search, 208 MB) | Apache-2.0 |
 | PP-OCRv6 small | Best: reads the words in pictures, so a search finds them by what they say (downloaded the first time you search, 31 MB); Fast is Windows' own reader | Apache-2.0 |
 | Florence-2 base | Writes a caption for each picture saying what it shows, on its page and found by search (downloaded the first time you search, 265 MB) | MIT |
+| YuNet | Finds the faces in your library's pictures, for People, once you turn it on (downloaded then, 0.2 MB) | MIT |
+| SFace | Reads each face into 128 numbers, so the same person's faces are put together; the numbers never leave your PC, nor go in a backup or the export (downloaded with YuNet, 39 MB) | Apache-2.0 |
 | SCUNet | Takes noise out, and the noise brightening a dark photo brings out; JPEG blocks at Fast (downloaded the first time, 73 MB) | Apache-2.0, MIT |
 | FBCNN | Best: takes JPEG blocks and the halos round letters out, as hard as you choose (downloaded the first time, 288 MB) | Apache-2.0, MIT |
 | NAFNet | Mends blur from a shaking camera or a moving subject, held back where a picture is flat (downloaded the first time, 69 MB) | MIT, Apache-2.0 |

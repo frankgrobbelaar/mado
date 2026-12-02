@@ -22,6 +22,7 @@ import { BackupsPanel } from "./backups-panel";
 import { ExportPanel } from "./export-panel";
 import { LookChoice } from "./look-choice";
 import { Panel } from "./panel";
+import { PeoplePanel } from "./people-panel";
 import { ManyAtOncePanel, SavingPanel } from "./saving-panel";
 import { SearchPanel } from "./search-panel";
 import { SetAsidePanel } from "./set-aside-panel";
@@ -146,6 +147,7 @@ function General() {
       <SavingPanel />
       <ManyAtOncePanel />
       <SearchPanel />
+      <PeoplePanel />
     </>
   );
 }
@@ -182,6 +184,13 @@ const PARTS: {
     label: "Search",
     note: "read again when it's lost",
     color: "bg-fg-soft",
+    some: true,
+  },
+  {
+    key: "faces",
+    label: "Faces",
+    note: "never in a backup or export",
+    color: "bg-done",
     some: true,
   },
 ];

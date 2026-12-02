@@ -85,6 +85,8 @@ def test_the_list_says_what_each_download_is_and_where_it_comes_from():
         "style-monet-water-lilies-1915",
         "style-seurat-gravelines",
         "microast",
+        "yunet",
+        "sface",
     ]
     for item in items:
         addresses = [each.url for each in item.files] if item.files else [item.url]
@@ -315,6 +317,8 @@ def test_only_mados_own_downloads_are_offered_by_the_engine(paths: DataPaths):
         "style-monet-water-lilies-1915",
         "style-seurat-gravelines",
         "microast",
+        "yunet",
+        "sface",
     ]
     with pytest.raises(KeyError):
         tools.start("webview2")
