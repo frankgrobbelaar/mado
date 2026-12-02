@@ -77,7 +77,7 @@ type How = Literal[
 MOST = 10_000  # pictures a batch holds at most
 _WALKED = 50_000  # files looked at in folders dropped, at most
 _FOCUS = (0.5, 0.5)  # where a picture's subject is reckoned to be, for what it takes
-_JPEGS = (".jpg", ".jpeg", ".jpe", ".jfif")  # a JPEG's names, for what its fixes take
+_JPEGS = (".jpg", ".jpeg", ".jpe", ".jfif", ".jxl")  # a JPEG's names (a JPEG XL keeps one)
 
 
 class BatchError(ValueError):

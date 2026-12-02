@@ -33,6 +33,7 @@ export const sections: Section[] = [
 const BELONGS: Record<string, string> = {
   "/batch": "/library",
   "/rename": "/library",
+  "/shrink": "/library",
   "/recipes": "/queue",
   "/duplicates": "/",
   "/pictures": "/",

@@ -160,5 +160,5 @@ function nothingIn(picked: Picked): string {
   const [first] = picked.leftOut;
   return picked.leftOut.length === 1 && first
     ? `${first.name}: ${first.why}`
-    : "None of those are pictures Mado reads: JPEG, PNG, HEIC, WebP, AVIF, TIFF, BMP or GIF.";
+    : "None of those are pictures Mado reads: JPEG, PNG, HEIC, WebP, AVIF, JPEG XL, TIFF, BMP or GIF.";
 }

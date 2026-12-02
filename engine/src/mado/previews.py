@@ -19,13 +19,19 @@ from pathlib import Path
 
 from PIL import Image
 
-from mado import hdr
+from mado import hdr, jpegxl
 from mado.config import DataPaths
 from mado.core.files import Kind, kind_of
 from mado.core.gains import shown_with
 from mado.encode import with_gain_map
 from mado.libraw import Reader
-from mado.pictures import Command, PictureGoneError, UnreadableError, decode
+from mado.pictures import (
+    Command,
+    PictureGoneError,
+    UnreadableError,
+    WaitsForJpegXLError,
+    decode,
+)
 
 THUMBNAIL = 512  # pixels on its longer side
 VIEW = 2560
@@ -136,6 +142,8 @@ class Previews:
             made = self._hdr_copy(picture, "full", None, quality=95)
             if made is not None:
                 return made, "image/jpeg"
+        if picture.format == jpegxl.FORMAT:  # the window shows no JPEG XL: the JPEG inside it
+            return self._rebuilt(picture), "image/jpeg"
         target = self._full / f"{picture.id}-{picture.version}.png"
         if target.is_file():
             return target, "image/png"
@@ -151,6 +159,33 @@ class Previews:
                 save_copy(image, target, "PNG", compress_level=1)
                 self._prune()
         return target, "image/png"
+
+    def _rebuilt(self, picture: Source) -> Path:
+        """A JPEG XL's JPEG, rebuilt byte for byte, kept with the full-size copies."""
+        target = self._full / f"{picture.id}-{picture.version}.jpg"
+        if target.is_file():
+            return target
+        with self._lock_for(target):
+            if not target.is_file():
+                if not picture.path.is_file():
+                    raise PictureGoneError(picture.path)
+                try:
+                    jpeg = jpegxl.jpeg_of(picture.path)
+                except jpegxl.NeedsJpegXLError as error:
+                    raise WaitsForJpegXLError(str(error)) from None
+                except OSError as error:
+                    raise UnreadableError(str(error)) from None
+                self._full.mkdir(parents=True, exist_ok=True)
+                partial = target.with_name(f"{target.name}.{secrets.token_hex(4)}.partial")
+                partial.write_bytes(jpeg)
+                try:
+                    partial.replace(target)
+                except OSError:
+                    partial.unlink(missing_ok=True)
+                    if not target.is_file():
+                        raise
+                self._prune()
+        return target
 
     def _hdr_copy(
         self, picture: Source, purpose: str, longest: int | None, *, quality: int

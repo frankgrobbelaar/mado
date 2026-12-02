@@ -30,13 +30,14 @@ from pathlib import Path, PureWindowsPath
 from typing import Literal, cast
 
 from mado.core.naming import QUARANTINE, in_quarantine
-from mado.library import CHANGING, follow_file, holder
+from mado.core.shrinking import PARTIAL, format_of_name
+from mado.library import CHANGING, follow_file, follow_shrunk, holder
 from mado.moves import MovesError, denied, in_use, move_together, rename_together, taken
-from mado.quarantine import MoveError, Quarantine, tidy_day
+from mado.quarantine import MoveError, Quarantine, movable, tidy_day
 
 log = logging.getLogger(__name__)
 
-type Kind = Literal["made", "replaced", "emptied", "aside", "renamed", "deleted"]
+type Kind = Literal["made", "replaced", "emptied", "aside", "renamed", "deleted", "shrunk"]
 type Moving = Literal["forth", "back"]
 
 DAYS_A_PAGE = 7
@@ -77,6 +78,10 @@ class Entry:
     unit_id: int | None = None  # 'deleted': the first line of the pictures deleted with it
     size: int | None = None  # its file's size and last-written time (ns) as renamed or deleted:
     modified: int | None = None  # its name goes back to that file; its record comes back as it was
+    result_size: int | None = None  # 'shrunk': the new file's size and time (ns) as Mado wrote
+    result_modified: int | None = None  # it: taken away when it's put back only while it's that
+    note: str | None = None  # 'shrunk': what putting it back left as it was, in a sentence
+    result_aside: str | None = None  # 'shrunk': where the new file goes as it's put back
 
 
 @dataclass(frozen=True)
@@ -100,6 +105,20 @@ class Gone:
     sidecars: tuple[tuple[str, Path], ...] = ()
     picture: int | None = None  # its record's number: the library knows it again by it
     bytes: int = 0  # its file's and the files' beside it
+
+
+@dataclass(frozen=True)
+class Shrunk:
+    """A picture Mado shrinks: where it is, the new file that takes its place, where the original
+    waits in quarantine, the files beside it renamed with it (named after its whole name: their
+    names before and after), its record's number and what the new file frees."""
+
+    original: Path
+    result: Path
+    aside: Path
+    sidecars: tuple[tuple[str, str], ...] = ()
+    picture: int | None = None
+    freed: int = 0
 
 
 @dataclass(frozen=True)
@@ -266,6 +285,48 @@ def deleting(
         return ids
 
 
+def shrinking(
+    conn: sqlite3.Connection, *, now: datetime, change_id: int | None, picture: Shrunk
+) -> int:
+    """The line for a picture about to be shrunk, saying its files are moving till the new file
+    is in place, the original in quarantine and the library follows (`moved`); written before
+    the new file is, so a stop at any point leaves a line to settle by."""
+    stamp = now.isoformat(timespec="seconds")
+    size, modified = _file(picture.original)  # as checked, just before it changes
+    with conn:
+        row = conn.execute(
+            """INSERT INTO history (at, kind, name, original, result, aside, aside_at, bytes,
+                                    change_id, sidecars, moving, picture_id, size, modified)
+               VALUES (?, 'shrunk', ?, ?, ?, ?, ?, ?, ?, ?, 'forth', ?, ?, ?) RETURNING id""",
+            (
+                stamp,
+                picture.original.name,
+                str(picture.original),
+                str(picture.result),
+                str(picture.aside),
+                stamp,
+                picture.freed,
+                change_id,
+                json.dumps([list(pair) for pair in picture.sidecars]),
+                picture.picture,
+                size,
+                modified,
+            ),
+        ).fetchone()
+    entry_id: int = row["id"]
+    return entry_id
+
+
+def written(conn: sqlite3.Connection, entry_id: int, made: Path) -> None:
+    """A shrunk picture's new file, written and checked: its size and time as Mado wrote it."""
+    size, modified = _file(made)
+    with conn:
+        conn.execute(
+            "UPDATE history SET result_size = ?, result_modified = ? WHERE id = ?",
+            (size, modified, entry_id),
+        )
+
+
 def _file(path: Path) -> tuple[int | None, int | None]:
     """A file's size and last-written time (ns), by which its renamed line knows it."""
     try:
@@ -300,7 +361,7 @@ def follow_lines(conn: sqlite3.Connection, old: Path, new: Path) -> None:
     )
     conn.execute(
         """UPDATE history SET result = ?
-           WHERE kind IN ('made', 'replaced') AND undone_at IS NULL
+           WHERE kind IN ('made', 'replaced', 'shrunk') AND undone_at IS NULL
              AND result = ? COLLATE NOCASE""",
         (now, was),
     )
@@ -380,6 +441,9 @@ def _undo(conn: sqlite3.Connection, quarantine: Quarantine, entry_id: int, now: 
         return entry(conn, entry_id) or found
     if found.kind == "deleted":
         _put_deleted_back(conn, found, now)
+        return entry(conn, entry_id) or found
+    if found.kind == "shrunk":
+        _put_shrunk_back(conn, quarantine, found, now)
         return entry(conn, entry_id) or found
     if found.kind != "emptied":
         _first_newer(conn, found, found.result)
@@ -509,6 +573,186 @@ def _put_deleted_back(
     for day in {there.parent for there, _back in pairs}:
         tidy_day(day)
     return len(unit)
+
+
+def _put_shrunk_back(
+    conn: sqlite3.Connection, quarantine: Quarantine, found: Entry, now: datetime
+) -> None:
+    """A shrunk picture's original back from quarantine, in its place, the files beside it named
+    after it again. The new file goes into quarantine in its place, while it's still the file
+    Mado wrote (by its size and time); changed since, it stays beside the original, which comes
+    back as a picture of its own, and the line says so (`note`). Never over a file that has taken
+    the original's place since, nor onto a name Mado's records keep for another picture; all of it
+    or none. Where the new file goes is written on the line before anything moves, so a stop
+    halfway is finished by `settle`."""
+    if found.moving is not None:
+        raise UndoError("Mado is still shrinking it. Try again in a moment.")
+    if found.cleared_at is not None:
+        raise UndoError(_gone(found))
+    if not found.aside or not found.original or not found.result:
+        raise UndoError(_NOTHING_ASIDE)
+    aside, original, made = Path(found.aside), Path(found.original), Path(found.result)
+    for path in (aside, original):
+        if path.anchor and not Path(path.anchor).exists():
+            drive = PureWindowsPath(path).drive or path.anchor
+            raise UndoError(
+                f"{drive} isn't connected, so Mado can't put {found.name} back. Connect it, "
+                "then try again."
+            )
+    if not aside.exists():
+        raise UndoError(
+            f"{found.name} isn't in quarantine any more: it was moved or deleted from there, so "
+            "Mado can't put it back."
+        )
+    if original.exists():
+        raise UndoError(
+            f"Another file named {original.name} is in its place now, so Mado left the original "
+            "in quarantine. Move or rename that one, then put it back."
+        )
+    stale = holder(conn, original, found.picture_id)
+    if stale is not None and (stale["gone_at"] is None or _comes_back(conn, original)):
+        raise UndoError(
+            f"Mado keeps the name {original.name} for another picture, which goes back to it, so "
+            f"it left {found.name} in quarantine. Put that one back first, or let it be cleared "
+            "out of quarantine."
+        )
+    if made.exists() and _in_the_queue(conn, made, found.picture_id):
+        raise UndoError(
+            f"{made.name} is waiting in the queue, so Mado left it as it is: put the original back "
+            "once it's made."
+        )
+    ours = made.is_file() and _file(made) == (found.result_size, found.result_modified)
+    folder = original.parent
+    pairs: list[tuple[Path, Path]] = [(aside, original)]
+    note: str | None = None
+    away_to: Path | None = None
+    if ours:
+        if not movable(made):
+            raise UndoError(
+                f"{made.name} is open in another app, so Mado left {found.name} in quarantine. "
+                "Close it there, then try again."
+            )
+        away_to = quarantine.place(made, now)
+        pairs.append((made, away_to))
+        for before, after in found.sidecars:  # named after the new file: named after it again
+            if (folder / after).exists():
+                if (folder / before).exists():
+                    raise UndoError(
+                        f"A file named {before} is there now, so Mado left {found.name} in "
+                        "quarantine. Rename or move that one, then try again."
+                    )
+                pairs.append((folder / after, folder / before))
+    elif made.exists():
+        note = _stayed(made, found)
+    else:
+        note = f"{made.name} wasn't there any more, so Mado put {found.name} back by itself."
+    with CHANGING:
+        try:
+            folder.mkdir(parents=True, exist_ok=True)  # a folder emptied and removed since
+            if away_to is not None:
+                away_to.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            raise UndoError(
+                f"Mado couldn't make the folder {found.name} goes back to: "
+                f"{error.strerror or error}. It's still in quarantine."
+            ) from None
+        with conn:
+            conn.execute(
+                "UPDATE history SET moving = 'back', result_aside = ? WHERE id = ?",
+                (str(away_to) if away_to else None, found.id),
+            )
+        try:
+            move_together(pairs)
+        except MovesError as error:
+            if error.back:
+                with conn:
+                    conn.execute(
+                        "UPDATE history SET moving = NULL, result_aside = NULL WHERE id = ?",
+                        (found.id,),
+                    )
+            raise UndoError(_could_not_bring_back(found.name, error)) from None
+        try:
+            with conn:
+                if stale is not None:  # a record of a picture gone from that name: no file
+                    conn.execute("DELETE FROM pictures WHERE id = ?", (stale["id"],))
+                _shrunk_back(conn, found, now, away_to=away_to, note=note)
+        except sqlite3.Error as error:  # its line still says it's moving back: settled later
+            log.exception("Mado put %s back but couldn't note it", found.name)
+            raise UndoError(
+                f"Mado put {found.name} back but couldn't note it in its records ({error}): it "
+                "sets them right as it next looks through your folders."
+            ) from None
+    tidy_day(aside.parent)
+
+
+def _stayed(made: Path, found: Entry) -> str:
+    return (
+        f"{made.name} changed since Mado made it, so it stays beside {found.name}, which came "
+        "back as a picture of its own."
+    )
+
+
+def _shrunk_back(
+    conn: sqlite3.Connection,
+    found: Entry,
+    now: datetime,
+    *,
+    away_to: Path | None,
+    note: str | None,
+) -> None:
+    """A shrunk picture's line undone and its record back with its original (unless its new file
+    stayed, changed: the record stays with that), within the caller's transaction. The line is
+    undone first, so the lines naming the file that follow it never take the line itself."""
+    stamp = _stamp(now)
+    conn.execute(
+        """UPDATE history SET undone_at = ?, aside = ?, aside_at = ?, note = ?, moving = NULL,
+                              result_aside = NULL WHERE id = ?""",
+        (stamp, str(away_to) if away_to else None, stamp if away_to else None, note, found.id),
+    )
+    made = Path(found.result or "")
+    if note is None or not made.exists():  # its record goes back to the original
+        _shrunk_record(conn, found, made, Path(found.original or ""), back=True)
+
+
+def shrunk_follows(conn: sqlite3.Connection, entry_id: int) -> None:
+    """A shrunk picture's record follows it to its new file, within the caller's transaction,
+    with the lines naming it."""
+    found = entry(conn, entry_id)
+    if found is not None and found.original and found.result:
+        _shrunk_record(conn, found, Path(found.original), Path(found.result), back=False)
+
+
+def _shrunk_record(
+    conn: sqlite3.Connection, found: Entry, there: Path, to: Path, *, back: bool
+) -> None:
+    """A shrunk picture's record following its file, from `there` to `to`: to the new file as
+    it's shrunk, back to the original as it's put back. Only the record still at `there` and
+    not gone: another's (or one gone since) is left for a scan to set right."""
+    if found.picture_id is None:
+        return
+    row = conn.execute(
+        "SELECT path, gone_at FROM pictures WHERE id = ?", (found.picture_id,)
+    ).fetchone()
+    if row is None or row["gone_at"] is not None:
+        return
+    if str(row["path"]).casefold() != str(there).casefold():
+        return
+    if back:
+        size, modified = found.size, found.modified
+    else:
+        size, modified = _file(to)
+    if size is None or modified is None:
+        return
+    follow_shrunk(
+        conn,
+        found.picture_id,
+        old=there,
+        new=to,
+        size=size,
+        modified=modified,
+        format_=format_of_name(to.name) or to.suffix[1:].upper(),
+    )
+    follow_lines(conn, there, to)
 
 
 def _deleted_with(conn: sqlite3.Connection, found: Entry) -> list[Entry]:
@@ -833,7 +1077,7 @@ def _redo(conn: sqlite3.Connection, quarantine: Quarantine, entry_id: int, now: 
     if found is None:
         raise UndoError("History has no such line any more.")
     if (
-        found.kind in ("emptied", "aside", "renamed", "deleted")
+        found.kind in ("emptied", "aside", "renamed", "deleted", "shrunk")
         or found.undone_at is None
         or not found.aside
         or not found.result
@@ -981,10 +1225,10 @@ def _can_undo(line: Entry) -> bool:
         return line.result is not None
     if line.kind == "renamed":
         return line.moving is None and line.result is not None
-    if line.kind == "deleted" and line.moving is not None:
+    if line.kind in ("deleted", "shrunk") and line.moving is not None:
         return False
     return (
-        line.kind in ("replaced", "aside", "deleted")
+        line.kind in ("replaced", "aside", "deleted", "shrunk")
         and line.aside is not None
         and line.cleared_at is None
     )
@@ -1033,10 +1277,13 @@ def settle(conn: sqlite3.Connection, now: datetime) -> int:
                 if found.kind == "deleted":
                     settled += _settle_deleted(conn, found, now)
                     continue
+                if found.kind == "shrunk":
+                    settled += _settle_shrunk(conn, found, now)
+                    continue
                 with conn:  # no other line's files move yet: nothing to settle but the mark
                     conn.execute("UPDATE history SET moving = NULL WHERE id = ?", (found.id,))
                 settled += 1
-            except sqlite3.Error, OSError:
+            except Exception:  # one line never stops the rest, a scan, or the engine starting
                 log.exception("Mado couldn't settle line %d of History yet", found.id)
     return settled
 
@@ -1130,6 +1377,71 @@ def _settle_deleted(conn: sqlite3.Connection, found: Entry, now: datetime) -> bo
         with conn:
             conn.execute("UPDATE history SET moving = NULL WHERE id = ?", (found.id,))
     return True
+
+
+def _settle_shrunk(conn: sqlite3.Connection, found: Entry, now: datetime) -> bool:
+    """A shrunk picture whose files were moving when Mado stopped, settled by where they are,
+    each file known by its size and time: the original in quarantine and its new file written and
+    checked (in place, or on its way under its own name), the new file takes its place and the
+    library follows; anything else, the original comes back and Mado's own new file on its way
+    goes, its line forgotten. A put back likewise, finished: the new file into quarantine where
+    its line says, while it's still Mado's. False when it waits (a drive away, a file in use)."""
+    if not found.original or not found.result or not found.aside:
+        with conn:  # nothing to settle by: the line goes, the files stay as they are
+            conn.execute("DELETE FROM history WHERE id = ? AND undone_at IS NULL", (found.id,))
+            conn.execute("UPDATE history SET moving = NULL WHERE id = ?", (found.id,))
+        return True
+    original, made, aside = Path(found.original), Path(found.result), Path(found.aside)
+    for path in (original, aside):
+        if path.anchor and not Path(path.anchor).exists():
+            return False  # its drive isn't connected: settled once it is
+    _drop_copy(original, aside)
+    folder = original.parent
+    partial = made.with_name(made.name + PARTIAL)
+
+    def written(path: Path) -> bool:
+        return path.is_file() and _file(path) == (found.result_size, found.result_modified)
+
+    try:
+        if found.moving == "forth":
+            went = aside.exists() and not original.exists()
+            if went and not made.exists() and found.result_size is not None and written(partial):
+                partial.rename(made)  # written and checked: it takes its place
+            if went and written(made):
+                _match(folder, found.sidecars, forth=True)
+                with conn:
+                    _shrunk_record(conn, found, original, made, back=False)
+                    conn.execute("UPDATE history SET moving = NULL WHERE id = ?", (found.id,))
+                return True
+            if went:  # its new file never came whole: the original goes back
+                move_together([(aside, original)])
+            partial.unlink(missing_ok=True)  # Mado's own new file on its way, never checked
+            _match(folder, found.sidecars, forth=False)
+            with conn:
+                conn.execute("DELETE FROM history WHERE id = ?", (found.id,))
+            return True
+        planned = Path(found.result_aside) if found.result_aside else None
+        if original.exists() and not aside.exists():  # put back: the original came back
+            if planned is not None and written(made):
+                planned.parent.mkdir(parents=True, exist_ok=True)
+                move_together([(made, planned)])
+            away = planned is not None and written(planned)
+            note = None if away or not made.exists() else _stayed(made, found)
+            if note is None:
+                _match(folder, found.sidecars, forth=False)
+            with conn:
+                _shrunk_back(conn, found, now, away_to=planned if away else None, note=note)
+            return True
+        if planned is not None and written(planned) and not made.exists():
+            move_together([(planned, made)])  # it went before its original came back: it returns
+        with conn:  # put back, but nothing stayed moved: it stays shrunk
+            conn.execute(
+                "UPDATE history SET moving = NULL, result_aside = NULL WHERE id = ?", (found.id,)
+            )
+        return True
+    except MovesError:
+        log.warning("Mado couldn't settle %s yet: it tries again", found.name)
+        return False
 
 
 def _drop_copy(there: Path, waits: Path) -> None:
@@ -1386,6 +1698,10 @@ def _entry(row: sqlite3.Row) -> Entry:
         unit_id=row["unit_id"] if "unit_id" in row.keys() else None,  # noqa: SIM118 - a Row's
         size=row["size"],
         modified=row["modified"],
+        result_size=row["result_size"] if "result_size" in row.keys() else None,  # noqa: SIM118
+        result_modified=row["result_modified"] if "result_modified" in row.keys() else None,  # noqa: SIM118
+        note=row["note"] if "note" in row.keys() else None,  # noqa: SIM118 - a Row's
+        result_aside=row["result_aside"] if "result_aside" in row.keys() else None,  # noqa: SIM118
     )
 
 

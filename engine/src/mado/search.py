@@ -426,6 +426,23 @@ class Search:
             self._thread.join(timeout=5)
         self.vectors.let_go()
 
+    def follow(self, picture_id: int, before: tuple[int, int], after: tuple[int, int]) -> None:
+        """A picture whose file Mado changed for one that looks the same (shrunk, or its original
+        put back): what SigLIP read of the file before holds for the file after, so it isn't
+        read again."""
+        try:
+            with closing(self.vectors.connect()) as conn:
+                row = conn.execute(
+                    "SELECT vector FROM vectors WHERE picture_id = ? AND size = ? AND modified = ?",
+                    (picture_id, *before),
+                ).fetchone()
+                if row is None:
+                    return
+                vector = np.frombuffer(row[0], "<f2").astype(np.float32)
+                self.vectors.keep(conn, [(picture_id, after[0], after[1], vector)])
+        except sqlite3.Error as error:  # it's read again then: nothing's lost
+            log.warning("Mado couldn't keep what search read of picture %d: %s", picture_id, error)
+
     def wake(self, *, again: bool = False) -> None:
         """Reads what's new now: a scan ended, a model came, the owner changed something.
         `again` tries the pictures that couldn't be read before, and a reader that couldn't run

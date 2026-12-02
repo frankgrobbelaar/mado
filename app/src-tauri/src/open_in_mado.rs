@@ -30,9 +30,9 @@ pub const APP: &str = r"Applications\mado.exe";
 /// engine/src/mado/core/files.py (a test holds the two together).
 pub const EXTENSIONS: &[&str] = &[
     ".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".webp", ".avif", ".tif", ".tiff", ".bmp", ".dib",
-    ".gif", ".heic", ".heif", ".hif", ".3fr", ".arw", ".cr2", ".cr3", ".crw", ".dng", ".erf",
-    ".iiq", ".kdc", ".mos", ".mrw", ".nef", ".nrw", ".orf", ".pef", ".raf", ".raw", ".rw2", ".rwl",
-    ".sr2", ".srf", ".srw", ".x3f",
+    ".gif", ".jxl", ".heic", ".heif", ".hif", ".3fr", ".arw", ".cr2", ".cr3", ".crw", ".dng",
+    ".erf", ".iiq", ".kdc", ".mos", ".mrw", ".nef", ".nrw", ".orf", ".pef", ".raf", ".raw", ".rw2",
+    ".rwl", ".sr2", ".srf", ".srw", ".x3f",
 ];
 
 /// What the menu says.
@@ -463,20 +463,20 @@ mod tests {
             // A type an older Mado offered itself for, that this one doesn't.
             let old = root
                 .classes
-                .create(r"SystemFileAssociations\.jxl\shell\Mado.Open")
+                .create(r"SystemFileAssociations\.jp2\shell\Mado.Open")
                 .unwrap();
             old.set_string("", "Open in Mado").unwrap();
             root.classes
-                .create(r".jxl\OpenWithProgids")
+                .create(r".jp2\OpenWithProgids")
                 .unwrap()
                 .set_string(PROG_ID, "")
                 .unwrap();
             root.classes
                 .create(format!(r"{APP}\SupportedTypes"))
                 .unwrap()
-                .set_string(".jxl", "")
+                .set_string(".jp2", "")
                 .unwrap();
-            assert!(!EXTENSIONS.contains(&".jxl"));
+            assert!(!EXTENSIONS.contains(&".jp2"));
 
             forget(&root.classes).unwrap();
 

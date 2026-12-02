@@ -90,9 +90,9 @@ def export_data(paths: DataPaths, folder: Path, now: datetime | None = None) -> 
 
 
 def _changes(conn: sqlite3.Connection) -> list[dict[str, object]]:
-    """The changes the owner approved (renaming by date taken, deleting pictures), oldest first:
-    what each was, what they chose, how many pictures it was to change and how it ended. Its
-    pictures are History's lines, by their change."""
+    """The changes the owner approved (renaming by date taken, deleting pictures, shrinking the
+    library), oldest first: what each was, what they chose, how many pictures it was to change and
+    how it ended. Its pictures are History's lines, by their change."""
     if not _has_table(conn, "changes"):
         return []
     return [
@@ -370,14 +370,17 @@ _HISTORY_COLUMNS = (
     ("review", "review_id"),
     ("change", "change_id"),
     ("sidecars", "sidecars"),
+    ("bytes", "bytes"),
+    ("note", "note"),
 )
 
 
 def _history(conn: sqlite3.Connection) -> str:
-    """What Mado did, oldest first, as CSV: each picture made, replaced, set aside or renamed, what
-    it was made for and with, what was edited and fixed (or the picture kept in its place), what
-    waits in quarantine, the change a renamed picture was part of and the files beside it that went
-    with it, and what was undone."""
+    """What Mado did, oldest first, as CSV: each picture made, replaced, set aside, renamed, deleted
+    or shrunk, what it was made for and with, what was edited and fixed (or the picture kept in its
+    place), what waits in quarantine, the change a picture was part of and the files beside it that
+    went with it, what a picture deleted held or a picture shrunk freed, what was undone and what
+    putting a shrunk picture back left as it was."""
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(name for name, _column in _HISTORY_COLUMNS)

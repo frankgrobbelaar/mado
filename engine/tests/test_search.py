@@ -838,3 +838,26 @@ def test_vectors_of_pictures_no_longer_in_the_library_are_let_go(
 
     with closing(sqlite3.connect(paths.search)) as side:
         assert side.execute("SELECT COUNT(*) FROM vectors").fetchone()[0] == 1
+
+
+def test_what_search_read_of_a_picture_follows_its_file_shrunk(tmp_path: Path):
+    paths = DataPaths(tmp_path)
+    finder = Search(
+        paths,
+        Previews(paths, lambda: None),
+        FakeSiglip(),
+        FakeWords({}),
+        FakeWords({}),
+        ffmpeg=lambda: None,
+        reader=lambda _conn: "best",
+        busy=lambda: False,
+        now=datetime.now,
+    )
+    with closing(finder.vectors.connect()) as conn:
+        finder.vectors.keep(conn, [(7, 4000, 1, vector_of((220, 30, 30)))])
+
+    finder.follow(7, (4000, 1), (3300, 1))  # its file shrunk: the same pixels, smaller
+    finder.follow(8, (10, 1), (5, 1))  # one never read: nothing to follow
+
+    assert finder.vectors.vector_of(7) == (3300, 1)
+    assert finder.vectors.vector_of(8) is None

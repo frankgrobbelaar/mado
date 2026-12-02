@@ -1842,8 +1842,9 @@ export interface HistoryEntry {
   /** Local time, with its offset. */
   at: string;
   /** "aside": set aside from a group of duplicates or a burst; "renamed": by date taken;
-   * "deleted": by the owner, into quarantine. */
-  kind: "made" | "replaced" | "emptied" | "aside" | "renamed" | "deleted";
+   * "deleted": by the owner, into quarantine; "shrunk": made a smaller file, its original in
+   * quarantine. */
+  kind: "made" | "replaced" | "emptied" | "aside" | "renamed" | "deleted" | "shrunk";
   /** The original's file name; the drive, for a quarantine emptied; a picture set aside's or
    * deleted's own; a picture renamed, its name before. */
   name: string;
@@ -1882,9 +1883,11 @@ export interface HistoryEntry {
   review: number | null;
   /** A picture renamed or deleted: the change it was part of, which History shows as one line. */
   change: number | null;
-  /** A picture renamed or deleted: the files beside it that went with it, by their names
-   * (before). */
+  /** A picture renamed, deleted or shrunk: the files beside it that went with it, by their
+   * names (before). */
   sidecars: string[];
+  /** A picture shrunk: what putting it back left as it was ("… stays beside it"). */
+  note: string | null;
 }
 
 /** A change the owner approved (renaming by date taken) as History's one line for it. */
@@ -1986,6 +1989,8 @@ export interface DriveAside {
   originals: number;
   /** Pictures Mado made, taken away. */
   made: number;
+  /** Originals of pictures Mado shrank. */
+  shrunk: number;
 }
 
 export const useQuarantine = () => useEngineQuery<DriveAside[]>("/quarantine");
@@ -2659,7 +2664,8 @@ export const useSetAside = () => useEngineAction<AsideDone>(DUPLICATES);
 export const useReviewUndo = () =>
   useEngineAction<{ done: number; problems: string[] }>(DUPLICATES);
 
-/** The checked changes the owner approves: renaming by date taken. */
+/** The checked changes the owner approves: renaming by date taken, deleting pictures,
+ * shrinking the library. */
 export type ChangeKind = "rename" | "delete" | "shrink";
 /** "stopped" by the owner; "cut" short by Mado closing. */
 export type ChangeState = "running" | "done" | "stopped" | "cut";
@@ -2678,6 +2684,8 @@ export interface Change {
   current: string | null;
   at: string;
   finishedAt: string | null;
+  /** Waiting, after the picture it was on, till the owner goes on. */
+  paused: boolean;
 }
 
 /** How renaming names a picture: "2026-11-14 18.42.07", with the old name kept after it, or
@@ -2918,6 +2926,118 @@ export const useChange = (id: number | null) =>
   );
 /** Stops a change after the picture it's on: `stop.mutate({ path: "/changes/3/stop" })`. */
 export const useStopChange = () => useEngineAction<Change>(["/changes"]);
+/** Pauses a change after the picture it's on, or lets it go on:
+ * `pause.mutate({ path: "/changes/3/pause" })`, `"/changes/3/resume"`. */
+export const usePauseChange = () => useEngineAction<Change>(["/changes"]);
+
+/** How shrinking makes a JPEG: Exact, a JPEG XL that keeps every bit of it (the very JPEG can be
+ * rebuilt from it); or Smaller, an AVIF that looks the same and saves more. A PNG, TIFF or BMP
+ * becomes a lossless WebP either way. */
+export type ShrinkWayName = "exact" | "smaller";
+
+/** Why a picture stays as it is in a review of shrinking. */
+export type ShrinkStaysWhy =
+  | "raw"
+  | "heif"
+  | "compact"
+  | "gif"
+  | "hdr"
+  | "huge"
+  | "other"
+  | "unread"
+  | "damaged"
+  | "queued"
+  | "away";
+
+/** A folder of a review: what it'd shrink, what they hold, and about what they'd free (null
+ * till their kinds are sampled). */
+export interface ShrinkFolder {
+  path: string;
+  pictures: number;
+  bytes: number;
+  freed: number | null;
+  /** Of them, those becoming JPEG XL, AVIF and WebP. */
+  jpegXl: number;
+  avif: number;
+  webp: number;
+  shown: PictureRef[];
+}
+
+/** Pictures that stay as they are, for one reason. */
+export interface ShrinkStays {
+  why: ShrinkStaysWhy;
+  label: string;
+  count: number;
+  names: string[];
+}
+
+/** What one way shrinks. */
+export interface ShrinkWay {
+  way: ShrinkWayName;
+  pictures: number;
+  bytes: number;
+  /** About what it frees, once every kind among them is sampled; how many pictures said. */
+  freed: number | null;
+  sampled: number;
+  estimating: boolean;
+  folders: ShrinkFolder[];
+  moreFolders: number;
+  stays: ShrinkStays[];
+}
+
+/** What shrinking the pictures picked takes, both ways, for the review that asks first. */
+export interface ShrinkReview {
+  id: string;
+  exact: ShrinkWay;
+  smaller: ShrinkWay;
+  /** Ticked pictures from outside the library, which shrinking leaves. */
+  outside: number;
+  /** Mado's JPEG XL library is here: Exact can start. */
+  libraryReady: boolean;
+  /** Exact's estimate waits for it. */
+  waitingForLibrary: boolean;
+  /** A change Mado is making now: shrinking waits for it. */
+  running: Change | null;
+}
+
+/** Asks for a review of shrinking the pictures picked (the way asked worked out first), then
+ * asks again while its estimate is worked out or Mado's JPEG XL library comes. */
+export function useShrinkReview(ask: { pick: RenamePick; way: ShrinkWayName } | null) {
+  const engine = useEngine();
+  const sent = JSON.stringify(ask === null ? null : { pick: ask.pick });
+  const first = useQuery({
+    queryKey: [...engineKey(engine, "/shrinks"), sent],
+    queryFn: () => {
+      if (engine.state !== "ready") throw new EngineError("The engine isn't ready yet.");
+      return callEngine<ShrinkReview>(engine, "/shrinks", {
+        method: "POST",
+        body: JSON.stringify(ask),
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+    enabled: engine.state === "ready" && ask !== null,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+  const id = first.data?.id ?? null;
+  const later = useEngineQuery<ShrinkReview>(
+    `/shrinks/${id ?? ""}`,
+    (review) =>
+      review === undefined ||
+      review.exact.estimating ||
+      review.smaller.estimating ||
+      review.waitingForLibrary
+        ? 1000
+        : false,
+    id !== null,
+  );
+  return { first, later, review: later.data ?? first.data };
+}
+
+/** Shrinks what a review chose, the way chosen, but the folders left out:
+ * `shrink.mutate({ path: "/shrinks/ab12/shrink", body: { way, leaveOut } })`. */
+export const useShrink = () => useEngineAction<Change>([]);
 /** Puts back every picture of a change: `undo.mutate({ path: "/history/changes/3/undo" })`. */
 export const useChangeUndo = () =>
   useEngineAction<{ done: number; problems: string[] }>([...RENAMING, ...DELETING]);

@@ -1,13 +1,13 @@
 """Checked changes to the owner's files (docs/stack/renaming.md): a change the owner approved in a
-review, renaming by date taken now (deleting pictures and shrinking the library are to follow),
-made a unit at a time on a thread of its own. The kind hands the runner its units (a picture, or
-pictures that change together) and the way to change one, which checks it just before it
-changes, writes its History lines before its files move (mado/history.py settles a stop in
-between) and says why it left one as it was.
+review (renaming by date taken, deleting pictures, shrinking the library), made a unit at a time
+on a thread of its own. The kind hands the runner its units (a picture, or pictures that change
+together) and the way to change one, which checks it just before it changes, writes its History
+lines before its files move (mado/history.py settles a stop in between) and says why it left one
+as it was.
 
-One change runs at a time. It says how far it has got, stops after the unit it's on when asked,
-and survives Mado closing halfway: what's done is in History, the rest isn't touched, and the
-change says it was cut short.
+One change runs at a time. It says how far it has got, pauses or stops after the unit it's on
+when asked, and survives Mado closing halfway: what's done is in History, the rest isn't touched,
+and the change says it was cut short.
 """
 
 import json
@@ -69,6 +69,7 @@ class Run:
     current: str | None  # the picture it's on
     at: str  # when the owner approved it
     finished_at: str | None
+    paused: bool = False  # waiting, after the picture it was on, till the owner goes on
 
 
 class BusyError(Exception):
@@ -90,6 +91,8 @@ class Changes:
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._closing = threading.Event()
+        self._going = threading.Event()  # set while it may go on: cleared to pause it
+        self._going.set()
         self._thread: threading.Thread | None = None
         self._live: Run | None = None
 
@@ -120,6 +123,7 @@ class Changes:
                     (kind, at, json.dumps(dict(how)), asked),
                 ).fetchone()[0]
             self._stop.clear()
+            self._going.set()
             started = Run(change_id, kind, "running", asked, 0, (), None, at, None)
             self._live = started
             self._thread = threading.Thread(
@@ -168,7 +172,30 @@ class Changes:
             return None
         if live.state == "running":
             self._stop.set()
+            self._going.set()  # a paused change stops at once
         return live
+
+    def pause(self, change_id: int) -> Run | None:
+        """Pauses the change after the unit it's on, till `resume`; None when it isn't this
+        engine's. Mado closing meanwhile cuts it short, as it would cut it short going."""
+        return self._paused(change_id, paused=True)
+
+    def resume(self, change_id: int) -> Run | None:
+        """The change goes on from where it paused; None when it isn't this engine's."""
+        return self._paused(change_id, paused=False)
+
+    def _paused(self, change_id: int, *, paused: bool) -> Run | None:
+        with self._lock:
+            live = self._live
+            if live is None or live.id != change_id:
+                return None
+            if live.state == "running":
+                if paused:
+                    self._going.clear()
+                else:
+                    self._going.set()
+                self._live = replace(live, paused=paused)
+            return self._live
 
     def wait(self, timeout: float | None = None) -> bool:
         """Waits for the change running now to end; False while it still runs."""
@@ -181,6 +208,7 @@ class Changes:
     def shutdown(self) -> None:
         """The engine is stopping: the change stops after the unit it's on, cut short."""
         self._closing.set()
+        self._going.set()
         if (thread := self._thread) is not None:
             thread.join(timeout=2)  # the app ends the engine 3 seconds after asking
 
@@ -196,6 +224,7 @@ class Changes:
         with closing(db.connect(self._paths.database)) as conn:
             try:
                 for unit in units:
+                    self._going.wait()  # paused: after the unit it was on, till it goes on
                     if self._closing.is_set():
                         state = "cut"
                         break
@@ -244,7 +273,9 @@ class Changes:
     def _ended(self, started: Run, state: State, finished: str) -> Run:
         with self._lock:
             live = self._live if self._live is not None else started
-            self._live = replace(live, state=state, current=None, finished_at=finished)
+            self._live = replace(
+                live, state=state, current=None, finished_at=finished, paused=False
+            )
             return self._live
 
     def _stamp(self) -> str:

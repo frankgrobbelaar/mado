@@ -13,9 +13,10 @@ import { Panel } from "./panel";
 
 /**
  * Set aside, in Settings › Your data: what waits in quarantine on each drive (pictures the owner
- * deleted, replaced originals, duplicates set aside and pictures taken away, each kept 30 days,
- * then cleared out), and emptying a drive's now, asked twice: first saying plainly what it deletes,
- * then that it can't be undone.
+ * deleted, replaced originals, the originals of pictures shrunk, duplicates set aside and pictures
+ * taken away, each kept 30 days, then cleared out), and emptying a drive's now, asked twice:
+ * first saying plainly what it deletes, then that it can't be undone. Shrinking's space comes back
+ * only once its originals go, so emptying is how to have it sooner.
  */
 export function SetAsidePanel() {
   const found = useQuarantine();
@@ -24,7 +25,7 @@ export function SetAsidePanel() {
   return (
     <Panel
       title="Set aside"
-      note="Pictures you deleted, replaced originals and duplicates, each kept 30 days, then cleared out."
+      note="Pictures you deleted, originals replaced or shrunk, and duplicates, each kept 30 days, then cleared out: the room they take comes back then."
     >
       {drives.length === 0 && found.data && (
         <p className="text-13 text-fg-muted">Nothing is set aside.</p>
@@ -62,6 +63,7 @@ function heldIn(drive: DriveAside): string[] {
     [drive.duplicates, "duplicate set aside", "duplicates and bursts set aside"],
     [drive.originals, "original a made picture replaced", "originals made pictures replaced"],
     [drive.made, "picture Mado made that you took away", "pictures Mado made that you took away"],
+    [drive.shrunk, "original of a picture Mado shrank", "originals of pictures Mado shrank"],
   ];
   return kinds
     .filter(([n]) => n > 0)

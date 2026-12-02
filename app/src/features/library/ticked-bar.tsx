@@ -10,8 +10,8 @@ const MOST_FOLDERS = 3; // Explorer opens a window for each folder: more than th
 
 /**
  * What can be done with the ticked pictures now: make them many at once, show them in Explorer,
- * copy their paths, rename them by date taken (reviewed first), clear the ticks, or, last and
- * apart, delete them (asked first; the Delete key does it too). A toolbar: Tab reaches it once,
+ * copy their paths, rename them by date taken or shrink them (each reviewed first), clear the
+ * ticks, or, last and apart, delete them (asked first; the Delete key does it too). A toolbar: Tab reaches it once,
  * and the arrow keys go along its buttons.
  */
 export function TickedBar({
@@ -19,6 +19,7 @@ export function TickedBar({
   onClear,
   onBatch,
   onRename,
+  onShrink,
   onDelete,
 }: {
   ticked: PictureItem[];
@@ -28,6 +29,8 @@ export function TickedBar({
   onBatch: () => void;
   /** Their new names by date taken, to review. */
   onRename: () => void;
+  /** Smaller files that look the same, or are exactly the same, to review. */
+  onShrink: () => void;
   /** Deleting them, asked first. */
   onDelete: () => void;
 }) {
@@ -89,6 +92,11 @@ export function TickedBar({
         <Toolbar.Button asChild>
           <Button size="sm" className="font-medium" onClick={onRename}>
             Rename by date taken…
+          </Button>
+        </Toolbar.Button>
+        <Toolbar.Button asChild>
+          <Button size="sm" className="font-medium" onClick={onShrink}>
+            Shrink…
           </Button>
         </Toolbar.Button>
         <Toolbar.Button asChild>

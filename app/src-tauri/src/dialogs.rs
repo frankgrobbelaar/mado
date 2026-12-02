@@ -20,7 +20,7 @@ pub async fn pick_folder(app: AppHandle, title: String) -> Result<Option<String>
 /// too, read by the reader Mado downloads the first time it reads one), scanners' and the web's.
 /// Every kind the engine reads (mado/core/files.py), as a test holds it to.
 const PICTURES: &[&str] = &[
-    "jpg", "jpeg", "jpe", "jfif", "png", "webp", "avif", "tif", "tiff", "bmp", "dib", "gif",
+    "jpg", "jpeg", "jpe", "jfif", "png", "webp", "avif", "tif", "tiff", "bmp", "dib", "gif", "jxl",
     "heic", "heif", "hif", "3fr", "arw", "cr2", "cr3", "crw", "dng", "erf", "iiq", "kdc", "mos",
     "mrw", "nef", "nrw", "orf", "pef", "raf", "raw", "rw2", "rwl", "sr2", "srf", "srw", "x3f",
 ];

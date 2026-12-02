@@ -26,6 +26,7 @@ from mado.renaming import Renames
 from mado.samples import Samples
 from mado.scan import Scanner
 from mado.search import Search
+from mado.shrinking import Shrinks
 from mado.tools import Tools
 from mado.watch import Watcher
 
@@ -135,6 +136,11 @@ def _deletes(request: Request) -> Deletes:
     return found
 
 
+def _shrinks(request: Request) -> Shrinks:
+    found: Shrinks = request.app.state.shrinks
+    return found
+
+
 # Use these as parameter types in routes, e.g. `def route(conn: Database) -> ...`.
 Paths = Annotated[DataPaths, Depends(_paths)]
 Database = Annotated[sqlite3.Connection, Depends(_database)]
@@ -155,3 +161,4 @@ Depthing = Annotated[Depths, Depends(_depths)]  # each picture's depth, read onc
 Changing = Annotated[Changes, Depends(_changes)]  # checked changes the owner approved
 Renaming = Annotated[Renames, Depends(_renames)]  # renaming by date taken: proposals, renaming
 Deleting = Annotated[Deletes, Depends(_deletes)]  # deleting pictures: what goes, then deleting
+Shrinking = Annotated[Shrinks, Depends(_shrinks)]  # shrinking the library: the review, shrinking

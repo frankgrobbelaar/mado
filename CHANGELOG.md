@@ -8,6 +8,26 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+### Added
+- Shrinking the library: Shrink pictures… in a folder's menu, Shrink the library… in All
+  pictures' menu, and Shrink… for the pictures ticked in the Library. Mado shows first what would
+  get smaller and what wouldn't, and why, and about how much room each folder would free,
+  worked out from a few of your pictures. Exact, the first choice, makes each JPEG a JPEG XL that
+  keeps every bit of it (usually a sixth to a third smaller, and the very JPEG can be made again from it);
+  Smaller makes it an AVIF that looks the same, often half the size or less. PNGs, TIFFs and BMPs
+  become lossless WebP either way. Each new file is checked before its original goes into
+  quarantine for 30 days, keeping the date taken, the camera, the place, the colour profile, the
+  way it's turned and the file's times; a check that fails leaves the picture as it was. History
+  puts each original back, and the room comes back once the quarantine is cleared. Shrinking
+  pauses, stops after the picture it's on, and carries on safely if Mado closes halfway. Camera
+  RAW, HEIC and pictures small already stay as they are. Exact needs libjxl, JPEG XL's own
+  library, which Mado downloads the first time (listed on the installer's first page).
+- Mado reads JPEG XL files made from JPEGs, as the JPEGs they keep, everywhere it reads pictures.
+
+### Changed
+- Settings › Your data says when what's in quarantine includes the originals of pictures Mado
+  shrank, and emptying a drive's quarantine says so too.
+
 ## 0.18.0 - 2026-11-29
 
 ### Added

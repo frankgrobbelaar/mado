@@ -16,9 +16,11 @@ import json
 import logging
 import os
 import shutil
+import struct
 import sys
 import threading
 import zipfile
+import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from importlib import resources
@@ -29,10 +31,12 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 from mado.config import DataPaths
+from mado.core.inflate64 import Inflate64Error, inflate64
 
 log = logging.getLogger(__name__)
 
 _CHUNK = 1 << 20
+_DEFLATE64 = 9  # zip's method for Deflate64
 _MARKER = "mado-download.json"  # which build is unpacked, to notice when the list moves on
 
 
@@ -366,7 +370,8 @@ class Tools:
                             f"The {item.name} download holds an unsafe file name, so Mado didn't "
                             "use it."
                         )
-                    notice = len(parts) == 2 and parts[1] in item.notices  # its licence, beside it
+                    # its licence, beside it: at the archive's top, or in a folder below it
+                    notice = "/".join(parts[1:]) in item.notices
                     if member.is_dir() or not (
                         notice or (len(parts) >= 3 and parts[1] == item.keep)
                     ):
@@ -376,8 +381,11 @@ class Tools:
                     kept = parts[1:] if notice else parts[2:]
                     target = staging.joinpath(*kept)
                     target.parent.mkdir(parents=True, exist_ok=True)
-                    with zipped.open(member) as source, target.open("wb") as out:
-                        shutil.copyfileobj(source, out)
+                    if member.compress_type == _DEFLATE64:
+                        target.write_bytes(_inflated(archive, member, item))
+                    else:
+                        with zipped.open(member) as source, target.open("wb") as out:
+                            shutil.copyfileobj(source, out)
                     files.append("/".join(kept))
             marker = {"version": item.version, "sha256": item.sha256, "files": files}
             (staging / _MARKER).write_text(json.dumps(marker), encoding="utf-8")
@@ -387,6 +395,28 @@ class Tools:
         except BaseException:
             shutil.rmtree(staging, ignore_errors=True)
             raise
+
+
+def _inflated(archive: Path, member: zipfile.ZipInfo, item: Download) -> bytes:
+    """A file of a zip packed with Deflate64 (zip's method 9, which libjxl's Windows builds use
+    and Python's zipfile can't read), unpacked by Mado's own inflater and checked by its CRC."""
+    with archive.open("rb") as file:
+        file.seek(member.header_offset)
+        header = file.read(30)
+        if len(header) < 30 or header[:4] != b"PK\x03\x04":
+            raise DownloadError(f"The {item.name} download is damaged, so Mado didn't use it.")
+        name_length, extra_length = struct.unpack("<HH", header[26:30])
+        file.seek(member.header_offset + 30 + name_length + extra_length)
+        packed = file.read(member.compress_size)
+    try:
+        data = inflate64(packed, member.file_size)
+    except Inflate64Error as error:
+        raise DownloadError(
+            f"The {item.name} download is damaged ({error}), so Mado didn't use it."
+        ) from None
+    if zlib.crc32(data) != member.CRC:
+        raise DownloadError(f"The {item.name} download is damaged, so Mado didn't use it.")
+    return data
 
 
 def _identity(item: Download) -> str | None:

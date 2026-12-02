@@ -45,6 +45,22 @@
       "when": "asked"
     },
     {
+      "id": "libjxl",
+      "name": "libjxl",
+      "version": "0.13.0",
+      "purpose": "Makes JPEGs into JPEG XL files that keep every bit of them, usually a sixth to a third smaller, and reads them back as the very same JPEGs. Mado fetches it the first time you shrink pictures exactly.",
+      "licence": "BSD-3-Clause AND MIT",
+      "home": "https://github.com/libjxl/libjxl",
+      "url": "https://github.com/libjxl/libjxl/releases/download/v0.13.0/jxl-x64-windows.zip",
+      "size": 23641931,
+      "sha256": "61f382a964f4669095cd460f0b588ed8fb55500b33f7a16bc03c6ef7dce689d9",
+      "keep": "bin",
+      "only": ["jxl.dll", "jxl_threads.dll", "jxl_cms.dll", "brotlicommon.dll", "brotlidec.dll", "brotlienc.dll"],
+      "notices": ["licenses/LICENSE.libjxl", "licenses/LICENSE.brotli", "licenses/LICENSE.highway", "licenses/LICENSE.skcms"],
+      "by": "mado",
+      "when": "asked"
+    },
+    {
       "id": "realesrgan-x4plus",
       "name": "RealESRGAN x4plus",
       "version": "0.1.0",

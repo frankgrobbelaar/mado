@@ -1,5 +1,6 @@
-"""Checked changes the owner approved (renaming by date taken now): how one is going, and
-stopping it after the picture it's on (mado/changes.py)."""
+"""Checked changes the owner approved (renaming by date taken, deleting pictures, shrinking the
+library): how one is going, and pausing or stopping it after the picture it's on
+(mado/changes.py)."""
 
 from typing import Literal
 
@@ -26,6 +27,7 @@ class ChangeOut(ApiModel):
     current: str | None  # the picture it's on
     at: str  # when the owner approved it
     finished_at: str | None
+    paused: bool  # waiting, after the picture it was on, till the owner goes on
 
 
 @router.get("/changes/running")
@@ -53,6 +55,24 @@ def stop(change_id: int, conn: Database, changes: Changing) -> ChangeOut:
     return change_out(changes.find(conn, change_id) or found)
 
 
+@router.post("/changes/{change_id}/pause")
+def pause(change_id: int, conn: Database, changes: Changing) -> ChangeOut:
+    """Pauses a change after the picture it's on, till it's asked to go on."""
+    found = changes.pause(change_id)
+    if found is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "That change isn't running.")
+    return change_out(found)
+
+
+@router.post("/changes/{change_id}/resume")
+def resume(change_id: int, conn: Database, changes: Changing) -> ChangeOut:
+    """A paused change goes on from where it paused."""
+    found = changes.resume(change_id)
+    if found is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "That change isn't running.")
+    return change_out(found)
+
+
 def change_out(run: Run) -> ChangeOut:
     return ChangeOut(
         id=run.id,
@@ -64,4 +84,5 @@ def change_out(run: Run) -> ChangeOut:
         current=run.current,
         at=run.at,
         finished_at=run.finished_at,
+        paused=run.paused,
     )

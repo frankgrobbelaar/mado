@@ -22,7 +22,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from PIL import Image
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from mado import __version__, db, favourites, hardware, watching
+from mado import __version__, db, favourites, hardware, jpegxl, watching
 from mado.ai import Ai
 from mado.api import (
     backups,
@@ -53,6 +53,7 @@ from mado.api import deleting as deleting_api
 from mado.api import recipes as recipes_api
 from mado.api import renames as renames_api
 from mado.api import search as search_api
+from mado.api import shrinks as shrinks_api
 from mado.api import wallpaper as wallpaper_api
 from mado.backups import restore_asked
 from mado.batches import Picture
@@ -74,6 +75,7 @@ from mado.events import Notify
 from mado.hardware import Here
 from mado.history import settle
 from mado.jobs import Jobs
+from mado.jpegxl import Tools as JpegXLTools
 from mado.libraw import Reader
 from mado.making import Maker, Sight
 from mado.making import Picture as Picture_
@@ -88,6 +90,8 @@ from mado.rescue import Damage, damage
 from mado.samples import Samples
 from mado.scan import RAW_NOTES, Scanner, stopped_on
 from mado.search import BestWords, Describer, FastWords, Search, chosen
+from mado.shrinking import Shrinks, freed_of
+from mado.shrinking import told as shrinking_told
 from mado.siglip import SIGLIP, Siglip
 from mado.system import own_command
 from mado.tools import Tools
@@ -98,6 +102,7 @@ from mado.watching import Watch, WatchFolders
 # The app's own pages: the installed app, and the Vite dev server in development.
 APP_ORIGINS = ["http://tauri.localhost", "http://localhost:1420"]
 LIBRAW = "libraw"  # camera RAW's reader, in downloads.json
+LIBJXL = "libjxl"  # JPEG XL's library, in downloads.json
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
 
 _bearer = HTTPBearer(auto_error=False)
@@ -156,11 +161,14 @@ def create_app(
     describer: Describer | None = None,
     words: FastWords | None = None,
     best_words: BestWords | None = None,
+    jpegxl_tools: JpegXLTools | None = None,
 ) -> FastAPI:
     """The API, with its parts. Tests pass their own tools, ffmpeg, quarantine (one of their own
     rather than the drive's), where the AI models run (the processor), PC check, desktop (a
     fake: only `mado serve` hands the studio Windows' own, so no test touches the owner's
-    wallpaper) and RAW reader (LibRaw where they read camera RAW, else one that never fetches).
+    wallpaper), RAW reader (LibRaw where they read camera RAW, else one that never fetches) and
+    JPEG XL library (libjxl where they shrink pictures exactly or read JPEG XL, else one that never
+    fetches).
     `work` looks after Mado in the background while the engine runs (mado/care.py, the daily
     wallpaper) and checks this PC, and `watch` keeps the library current (mado/watch.py): `mado
     serve` turns both on, and passes `notify`, which tells the app what's worth a notification.
@@ -288,8 +296,29 @@ def create_app(
         libraw_folder, fetch_libraw, libraw("broken"), notes=paths.root / RAW_NOTES
     )
 
+    def libjxl_folder() -> Path | None:
+        try:
+            return app.state.tools.folder(LIBJXL)
+        except KeyError:  # a list without it
+            return None
+
+    def libjxl(action: str) -> Callable[[], None]:
+        def act() -> None:
+            with suppress(KeyError):
+                if action == "start":  # asked for by itself: not again after a download refused
+                    app.state.tools.start(LIBJXL, by_itself=True)
+                else:
+                    getattr(app.state.tools, action)(LIBJXL)
+
+        return act
+
+    # JPEG XL's library: fetched the first time the owner shrinks pictures exactly, or a JPEG XL
+    # is read; every picture opened reads a JPEG XL as the JPEG inside it once it's here.
+    app.state.jpegxl = jpegxl_tools or JpegXLTools(libjxl_folder, libjxl("start"), libjxl("broken"))
+    jpegxl.install(app.state.jpegxl)
+
     def arrived(tool: str) -> None:
-        if tool == LIBRAW:  # the RAWs listed while they waited for it are read now
+        if tool in (LIBRAW, LIBJXL):  # the pictures listed while they waited for it read now
             app.state.scanner.request()
         # Search reads with a model as soon as it's here; a picture it couldn't read before
         # (a HEIC before ffmpeg, a RAW before its reader) is tried again.
@@ -357,6 +386,29 @@ def create_app(
         app.state.renames.forget()
 
     app.state.deletes = Deletes(app.state.changes, app.state.quarantine, now=_now, ended=deleted)
+
+    def shrank(run: Run) -> None:
+        """A shrinking ended: duplicates find their pictures by their new files, a review asked
+        for next looks at the folders again, and one that finished by itself is told of."""
+        try:
+            with closing(db.connect(paths.database)) as conn:
+                app.state.finder.regroup(conn)
+        except sqlite3.Error:
+            log.exception("Mado couldn't group duplicates again after shrinking")
+        app.state.renames.forget()
+        if run.state == "done" and run.done:
+            title, body = shrinking_told(run, freed_of(paths, run.id))
+            notify(title, body, link="/history")
+
+    app.state.shrinks = Shrinks(
+        paths,
+        app.state.changes,
+        app.state.quarantine,
+        app.state.jpegxl,
+        now=_now,
+        ended=shrank,
+        followed=lambda picture, before, after: app.state.search.follow(picture, before, after),
+    )
     app.state.care = Care(
         paths, app.state.quarantine, now=_now, forget=lambda ids: app.state.previews.forget(ids)
     )
@@ -506,6 +558,7 @@ def create_app(
         duplicates,
         renames_api,
         deleting_api,
+        shrinks_api,
         changes_api,
         search_api,
         wallpaper_api,

@@ -55,6 +55,7 @@ function renderLibrary(at = "/library", picked: string | null = null) {
               <Route path="/library/pictures/:id" element={<p>A picture</p>} />
               <Route path="/batch" element={<p>Many at once</p>} />
               <Route path="/rename" element={<p>Renaming by date taken</p>} />
+              <Route path="/shrink" element={<p>Shrinking pictures</p>} />
               <Route path="/settings/general" element={<p>Settings</p>} />
             </Routes>
             <Address />
@@ -542,6 +543,47 @@ describe("LibraryPage", () => {
     expect(screen.getByTestId("address")).toHaveTextContent(/^\/rename$/);
   });
 
+  it("asks to shrink a folder, the ticked pictures or the whole library, to review first", async () => {
+    library();
+    renderLibrary("/library?folder=1&dir=2026");
+
+    fireEvent.pointerDown(await screen.findByRole("button", { name: "More for 2026" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    (await screen.findByRole("menuitem", { name: "Shrink pictures…" })).click();
+
+    expect(await screen.findByText("Shrinking pictures")).toBeInTheDocument();
+    expect(screen.getByTestId("address")).toHaveTextContent("/shrink?folder=1&dir=2026");
+  });
+
+  it("asks to shrink the ticked pictures", async () => {
+    library();
+    renderLibrary("/library?folder=1");
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Tick Harbour at dusk" }));
+    const bar = screen.getByRole("toolbar", { name: "Ticked pictures" });
+    fireEvent.click(within(bar).getByRole("button", { name: "Shrink…" }));
+
+    expect(await screen.findByText("Shrinking pictures")).toBeInTheDocument();
+    expect(screen.getByTestId("address")).toHaveTextContent("/shrink?ticked");
+    expect(JSON.parse(screen.getByTestId("state").textContent ?? "null")).toEqual({ ids: [11] });
+  });
+
+  it("asks to shrink the whole library from All pictures' menu", async () => {
+    library();
+    renderLibrary("/library");
+
+    fireEvent.pointerDown(await screen.findByRole("button", { name: "More for your library" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    (await screen.findByRole("menuitem", { name: "Shrink the library…" })).click();
+
+    expect(await screen.findByText("Shrinking pictures")).toBeInTheDocument();
+    expect(screen.getByTestId("address")).toHaveTextContent(/^\/shrink$/);
+  });
+
   it("never offers to rename a whole folder or the library while a search narrows it", async () => {
     library();
     renderLibrary("/library?folder=1&q=sail");
@@ -552,6 +594,7 @@ describe("LibraryPage", () => {
     });
     expect(await screen.findByRole("menuitem", { name: "Show in folder" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Rename by date taken…" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Shrink pictures…" })).toBeNull();
   });
 
   it("hides All pictures' menu while a search narrows the library", async () => {

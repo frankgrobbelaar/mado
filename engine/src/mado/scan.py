@@ -51,6 +51,7 @@ from mado.pictures import (
     PictureGoneError,
     ShortOfMemoryError,
     UnreadableError,
+    WaitsForJpegXLError,
     read_facts,
 )
 from mado.previews import Previews, Source
@@ -349,6 +350,8 @@ class Scanner:
             pass  # it went as it was read: the next scan sees it gone
         except InUseError:  # open in another app: nothing's wrong with it, read a minute on
             self._in_use = True
+        except WaitsForJpegXLError:  # a JPEG XL before Mado's library for it: the scan its
+            pass  # coming starts reads it then
         except ShortOfMemoryError:  # too big for the memory free now: tried again a minute on
             self._in_use = True
         except UnreadableError as error:

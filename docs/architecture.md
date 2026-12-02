@@ -119,8 +119,8 @@ Mado proposes a name for each picture from the moment it was taken (`2026-11-14 
 for a folder, the pictures ticked or the whole library; the owner reviews the names on a page of
 their own, and Mado renames the files in the background, a picture at a time, each checked first,
 its History line written before it moves, its records following it. It's the first of the
-checked changes (`mado/changes.py`): deleting pictures uses the same runner (below), and
-shrinking the library is to. docs/stack/renaming.md has the names, the checks and what was
+checked changes (`mado/changes.py`): deleting pictures and shrinking the library use the same
+runner (below). docs/stack/renaming.md has the names, the checks and what was
 measured.
 
 ```mermaid
@@ -137,7 +137,7 @@ flowchart LR
 | --- | --- | --- |
 | The rules | `mado/core/renaming.py` | Pure: the patterns, named so already, the units that rename together and their sidecars, names for one second, a path too long, the checks' sentences |
 | Proposals and renaming | `mado/renaming.py` | Gathering what a review is made from, the review's rows, renaming a unit under History's `MOVES` and the library's `CHANGING` |
-| The runner | `mado/changes.py` | One checked change at a time on its own thread: progress, Stop after the unit it's on, cut short by Mado closing |
+| The runner | `mado/changes.py` | One checked change at a time on its own thread: progress, Pause and Stop after the unit it's on, cut short by Mado closing |
 | Files as one | `mado/moves.py` | Renaming a unit's files never over another, all of them or none |
 | The library following | `mado/library.py`, `mado/history.py` | `follow_file` (the picture's row, what a watch folder took, the owner's own wallpaper), `follow_lines` (the History lines naming the file), `settle` (a rename a stop caught halfway, as the engine starts and before each scan) |
 | The API | `mado/api/renames.py`, `mado/api/changes.py` | `/renames`, `/changes`; History's `/history/changes/{id}/undo` |
@@ -171,6 +171,37 @@ flowchart LR
 | History | `mado/history.py` | `deleted` lines, putting a unit back, the record known again, `settle` |
 | The API | `mado/api/deleting.py`, `mado/api/history.py` | `/deleting`, `/deleting/{id}`; `/changes`; History's undo and a deleted picture's thumbnail |
 | The UI | `features/deleting/` | The card that asks and shows the change going, the note with Undo (`DeletingProvider` wraps the window) |
+
+## Shrinking the library
+
+A folder's menu (Shrink pictures…), All pictures' menu (Shrink the library…) and the ticked bar
+(Shrink…) open a review of its own (`/shrink`, the Library's place lit): what would become a
+smaller file and what stays as it is and why, both ways (Exact, JPEGs as JPEG XL that keep every
+bit; Smaller, JPEGs as AVIF that look the same; PNGs, TIFFs and BMPs as lossless WebP either way),
+and about what each folder frees, worked out in the background from a few pictures shrunk in
+memory. Once the owner says, Mado shrinks a picture at a time on renaming's runner: each new file
+written beside its original under a name of its own and checked before the original moves into
+quarantine and the new file takes its place, the library following. docs/stack/shrinking.md has
+the formats, the checks and what was measured; docs/stack/jpegxl.md has libjxl.
+
+```mermaid
+flowchart LR
+    asked["a folder's menu, All pictures' menu, the ticked bar"] -- "/shrinks" --> review["a review (mado/shrinking.py): both ways, what stays and why"]
+    review -- "a sample shrunk in memory, in the background" --> estimate["what each folder frees, about"]
+    review -- "/shrinks/{id}/shrink" --> runner["the change (mado/changes.py), a picture at a time"]
+    runner -- "checked; line first; new file written and checked; original to quarantine, new file in place, as one" --> records[("pictures (same number), History, the quarantine")]
+    runner -- "/changes/{id}, pause, stop" --> review
+    history["History: Put back"] -- "the original back; the new file into quarantine while it's as Mado wrote it" --> records
+```
+
+| Part | File | Does |
+| --- | --- | --- |
+| The rules | `mado/core/shrinking.py` | Pure: what each picture becomes or why it stays, its new name, worth it, the estimate's rates, the checks (pixels close enough, facts kept), the words |
+| The review and shrinking | `mado/shrinking.py` | Gathering the pictures picked, the estimate on a thread of its own, making a new file in memory, writing and checking it, shrinking a unit under History's `MOVES` and the library's `CHANGING` |
+| JPEG XL | `mado/jpegxl.py` | libjxl's DLL: a JPEG made into a JPEG XL and back, byte for byte; Pillow taught to read a JPEG XL as the JPEG inside it |
+| The library following | `mado/library.py`, `mado/history.py` | `follow_shrunk` (the picture's row, what search and duplicates read of it), `shrunk` lines, putting the original back, `settle` |
+| The API | `mado/api/shrinks.py`, `mado/api/changes.py` | `/shrinks`, `/shrinks/{id}`, `/shrinks/{id}/shrink`; `/changes/{id}/pause` and `/resume`; History's undo |
+| The UI | `features/shrink/` | The review (both ways, what opens the new files, the folders, what stays), the JPEG XL library on its way, the shrinking going on and what it left |
 
 ## Search
 
@@ -585,7 +616,8 @@ Change a contract on both sides in the same commit.
 | `POST /history/reviews/{id}/undo` | Every picture a review of duplicates and bursts set aside put back, each where it was |
 | `POST /renames`, `GET /renames/{id}` | New names for the pictures picked (`pick`: the library, a folder and the folders in it, or ticked numbers, a RAW and its JPEG taken together), by `pattern`, `guesses` naming a picture without a date taken by its file's time; nothing renamed. The review's counts, examples, what's left out and why, a change running now; its rows 30 a page (folders by their paths, each oldest first), each its old and new names, sidecars, the moment, its second shared and by which cameras, a name another file holds. 404 once Mado let the review go |
 | `POST /renames/{id}/rename` | Renames the review's rows but those ticked off (`leaveOut`), in the background, each checked first (202); 409 while another change runs, or for a review let go |
-| `GET /changes/running`, `GET /changes/{id}`, `POST /changes/{id}/stop` | A checked change as it goes: pictures asked and done, the one it's on, those left with why; stopping it after the picture it's on |
+| `GET /changes/running`, `GET /changes/{id}`, `POST /changes/{id}/stop`, `/pause`, `/resume` | A checked change as it goes: pictures asked and done, the one it's on, those left with why, whether it's paused; pausing it or stopping it after the picture it's on |
+| `POST /shrinks`, `GET /shrinks/{id}`, `POST /shrinks/{id}/shrink` | Shrinking the library: the review of the pictures picked, both ways, with what stays and why and the estimate as it's worked out; shrinking what it chose, the way chosen, but the folders left out |
 | `POST /deleting`, `POST /deleting/{id}` | What deleting the pictures picked takes, each as it was shown (`pictures`: number and version): the pictures and what they hold, the files beside them, a camera's RAW or JPEG of the same moment not asked for, favourites, the wallpaper on the desktop, the daily change, what stays and why, a change running now; nothing deleted. Then deleting it (`partners`: the RAWs and JPEGs too) in the background, each checked first (202); 409 while another change runs, or for a plan let go |
 | `POST /history/changes/{id}/undo` | Every name a renaming gave put back, or every picture a deleting set aside, newest first, each checked first and never over a file that has taken one since |
 | `GET /quarantine`, `POST /quarantine/empty` | What waits in quarantine on each drive, kind by kind (pictures deleted, duplicates set aside, replaced originals, pictures taken away); emptying one now |

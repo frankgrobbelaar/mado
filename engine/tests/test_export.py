@@ -381,3 +381,43 @@ def test_a_renaming_by_date_taken_is_in_the_export(paths: DataPaths, tmp_path: P
             "left": [{"name": "IMG_4822.JPG", "why": "IMG_4822.JPG is open in another app."}],
         }
     ]
+
+
+def test_a_shrinking_is_in_the_export_with_what_it_freed(paths: DataPaths, tmp_path: Path):
+    _records_with_one_setting(paths)
+    folder = tmp_path / "Holiday"
+    with closing(db.connect(paths.database)) as conn:
+        with conn:
+            conn.execute(
+                """INSERT INTO changes (kind, at, how, asked, state, finished_at)
+                   VALUES ('shrink', '2026-11-22T14:00:00+00:00', '{"way": "exact"}', 1,
+                           'done', '2026-11-22T14:00:05+00:00')"""
+            )
+        line = history.shrinking(
+            conn,
+            now=NOW,
+            change_id=1,
+            picture=history.Shrunk(
+                folder / "IMG_4821.JPG",
+                folder / "IMG_4821.jxl",
+                tmp_path / "Mado quarantine" / "2026-11-22" / "IMG_4821.JPG",
+                freed=812_000,
+            ),
+        )
+        with conn:
+            history.moved(conn, [line])
+
+    archive = export_data(paths, tmp_path / "exports", now=NOW)
+
+    assert archive is not None
+    with zipfile.ZipFile(archive) as zipped:
+        [row] = list(csv.DictReader(io.StringIO(zipped.read("history.csv").decode("utf-8"))))
+        changes = json.loads(zipped.read("changes.json"))
+    assert (row["kind"], row["name"], row["bytes"], row["change"]) == (
+        "shrunk",
+        "IMG_4821.JPG",
+        "812000",
+        "1",
+    )
+    assert row["result"] == str(folder / "IMG_4821.jxl")
+    assert (changes[0]["kind"], changes[0]["how"]) == ("shrink", {"way": "exact"})

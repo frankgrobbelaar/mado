@@ -65,6 +65,7 @@ def test_the_list_says_what_each_download_is_and_where_it_comes_from():
         "webview2",
         "ffmpeg",
         "libraw",
+        "libjxl",
         "realesrgan-x4plus",
         "lama",
         "sam2.1-hiera-tiny",
@@ -120,6 +121,22 @@ def test_libraw_is_its_own_windows_build_fetched_the_first_time_a_raw_is_read():
     assert libraw.licence == "LGPL-2.1-only OR CDDL-1.0"
     assert (libraw.by, libraw.when, libraw.keep) == ("mado", "asked", "bin")
     assert libraw.notices == ("LICENSE.LGPL", "LICENSE.CDDL", "COPYRIGHT")
+
+
+def test_libjxl_is_its_own_windows_build_fetched_the_first_time_pictures_shrink_exactly():
+    libjxl = next(item for item in manifest() if item.id == "libjxl")
+
+    # libjxl's own build, from its own release: never one built by Mado or anyone else.
+    assert libjxl.url == (
+        "https://github.com/libjxl/libjxl/releases/download/v0.13.0/jxl-x64-windows.zip"
+    )
+    assert (libjxl.version, libjxl.size) == ("0.13.0", 23641931)
+    assert libjxl.sha256 == "61f382a964f4669095cd460f0b588ed8fb55500b33f7a16bc03c6ef7dce689d9"
+    assert libjxl.licence == "BSD-3-Clause AND MIT"  # Brotli's DLLs are MIT
+    assert (libjxl.by, libjxl.when, libjxl.keep) == ("mado", "asked", "bin")
+    assert "jxl.dll" in libjxl.only
+    assert "cjxl.exe" not in libjxl.only  # its DLL, never its programs
+    assert "licenses/LICENSE.libjxl" in libjxl.notices
 
 
 def test_the_ai_models_come_from_mados_own_release_the_first_time_theyre_asked_for():
@@ -257,6 +274,7 @@ def test_only_mados_own_downloads_are_offered_by_the_engine(paths: DataPaths):
     assert [item.id for item, _ in tools.status()] == [
         "ffmpeg",
         "libraw",
+        "libjxl",
         "realesrgan-x4plus",
         "lama",
         "sam2.1-hiera-tiny",
@@ -293,6 +311,67 @@ def test_a_tool_is_downloaded_checked_and_unpacked_into_the_data_folder(paths: D
     assert (paths.tools / "ffmpeg" / "avcodec-63.dll").read_bytes() == b"codecs"
     assert not (paths.tools / "ffmpeg" / "ffmpeg.html").exists()  # only the bin folder is kept
     assert [file.name for file in paths.tools.iterdir()] == ["ffmpeg"]  # no download left behind
+
+
+def _deflate64(files: dict[str, bytes]) -> bytes:
+    """A zip as libjxl's Windows builds come: every file packed with Deflate64 (zip's method 9),
+    here as stored blocks, which Deflate64 reads as Deflate does."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=0) as zipped:
+        for name, data in files.items():
+            zipped.writestr(name, data)
+    packed = bytearray(buffer.getvalue())
+    with zipfile.ZipFile(io.BytesIO(bytes(packed))) as zipped:
+        for member in zipped.infolist():
+            packed[member.header_offset + 8] = 9  # the local header's method
+    at = 0
+    while (at := packed.find(b"PK\x01\x02", at)) != -1:  # each central directory entry's
+        packed[at + 10] = 9
+        at += 4
+    return bytes(packed)
+
+
+def test_a_download_packed_with_deflate64_is_unpacked_and_checked(paths: DataPaths):
+    dll = bytes(range(256)) * 40
+    build = _deflate64(
+        {
+            "x64-windows/bin/jxl.dll": dll,
+            "x64-windows/bin/jxl_threads.dll": b"threads",
+            "x64-windows/bin/cjxl.exe": b"a program, not kept",
+            "x64-windows/licenses/LICENSE.libjxl": b"bsd",
+            "x64-windows/licenses/LICENSE.libpng": b"not this one's",
+        }
+    )
+    libjxl = next(item for item in manifest() if item.id == "libjxl")
+    listed = replace(libjxl, size=len(build), sha256=hashlib.sha256(build).hexdigest())
+    tools = Tools(paths, items=(listed,), fetch=serving(build))
+
+    downloaded(tools, "libjxl")
+
+    folder = tools.folder("libjxl")
+    assert folder is not None
+    assert (folder / "jxl.dll").read_bytes() == dll
+    assert (folder / "jxl_threads.dll").read_bytes() == b"threads"
+    assert not (folder / "cjxl.exe").exists()
+    assert (folder / "licenses" / "LICENSE.libjxl").read_bytes() == b"bsd"
+    assert not (folder / "licenses" / "LICENSE.libpng").exists()
+
+
+def test_a_deflate64_file_that_doesnt_check_is_refused(paths: DataPaths):
+    build = bytearray(_deflate64({"x64-windows/bin/jxl.dll": b"library" * 100}))
+    at = build.find(b"library")
+    build[at] ^= 0xFF  # damaged inside, its CRC no longer its bytes'
+    libjxl = next(item for item in manifest() if item.id == "libjxl")
+    listed = replace(libjxl, size=len(build), sha256=hashlib.sha256(build).hexdigest())
+    tools = Tools(paths, items=(listed,), fetch=serving(bytes(build)))
+
+    downloaded(tools, "libjxl")
+
+    [(_, progress)] = tools.status()
+    assert progress.state == "failed"
+    assert progress.problem is not None
+    assert "damaged" in progress.problem
+    assert tools.folder("libjxl") is None
 
 
 def test_a_tools_licence_files_are_kept_beside_it(paths: DataPaths):

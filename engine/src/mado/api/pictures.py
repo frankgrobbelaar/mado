@@ -32,6 +32,7 @@ from mado.pictures import (
     PictureGoneError,
     ShortOfMemoryError,
     UnreadableError,
+    WaitsForJpegXLError,
     read_facts,
 )
 from mado.previews import Source, version
@@ -398,6 +399,8 @@ def read_again(
         save_waiting(conn, picture_id, now=now)  # read once Mado's RAW reader is here
     except NeedsFfmpegError:
         pass  # read; its thumbnail waits for ffmpeg
+    except WaitsForJpegXLError as error:  # a JPEG XL read once Mado's JPEG XL library is here
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(error)) from None
     except OSError as error:  # read; its thumbnail is made when it's next asked for
         log.warning("Mado couldn't keep the thumbnail of %s: %s", path, error)
     except PictureGoneError as error:
@@ -559,7 +562,7 @@ def _made[T](make: Callable[[], T], conn: sqlite3.Connection, picture_id: int) -
         made = make()
     except PictureGoneError as error:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from None
-    except (NeedsFfmpegError, NeedsReaderError) as error:
+    except (NeedsFfmpegError, NeedsReaderError, WaitsForJpegXLError) as error:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(error)) from None
     except UnreadableError as error:
         row = conn.execute("SELECT raw FROM pictures WHERE id = ?", (picture_id,)).fetchone()

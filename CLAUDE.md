@@ -89,7 +89,11 @@ applied: duplicates and bursts, each choice written back as it's undone, and ren
 deleting pictures, at the owner's word (asked first from a picture's page, the Library's ticks or
 the Delete key; set aside into quarantine a picture at a time with the files beside it, each
 checked first; a note with Undo, and History puts each back as it was; emptying a quarantine asked
-twice).
+twice); and shrinking the library, the second of the Later list (smaller files that look the same
+or are exactly the same: each JPEG a JPEG XL that keeps every bit of it, or an AVIF, PNGs, TIFFs and
+BMPs lossless WebP; proposed for a folder, the pictures ticked or the whole library and reviewed
+with an estimate; each new file checked before its original goes into quarantine, the library
+following; History puts each original back; Mado reads the JPEG XL files it makes everywhere).
 Next: the rest of the Later list, by [What's next](#whats-next).
 
 ## Ground rules
@@ -280,7 +284,9 @@ Everything decided so far. Don't ask again; change only with the owner.
   LaMa (a 209 MB download), drawn at a scale where it sees the whole picture and joined softly,
   said plainly to suit skies, walls and water. "Keep faces natural" is left out: GFPGAN's licence
   is non-commercial, and a face finder needs real faces to test on, which Mado never uses; 1.2's
-  face restoring brings it. JPEG XL waits for a writer Mado can ship. One job at a time, in a
+  face restoring brings it. JPEG XL waits for a writer Mado can ship (shrinking the library,
+  since, makes JPEG XL from JPEGs with libjxl, fetched: a picture's Save still doesn't write one).
+  One job at a time, in a
   jobs table the queue builds on.
 - Looks, as built (2026-11-22, Claude's calls while the owner is away; docs/stack/looks.md):
   fourteen, the Picture-Looks board's nine and Mado's own Bold colour, Sepia print, Moody blue,
@@ -1189,8 +1195,8 @@ Everything decided so far. Don't ask again; change only with the owner.
   let go when a scan ends or a name is put back, the reviews once a renaming ends) and is asked
   afresh on every change; it says every row's key and the pictures of each pair, so the primary
   action's count is exact, and Rename waits for the rows of the review it renames. Renaming is the
-  first checked change (`mado/changes.py`, which deleting pictures uses too and shrinking the
-  library is to): one at a time on a thread, a unit at a time, progress and the picture it's on, Stop after
+  first checked change (`mado/changes.py`, which deleting pictures and shrinking the library use
+  too): one at a time on a thread, a unit at a time, progress and the picture it's on, Stop after
   it, cut short by Mado closing. Each unit, under History's MOVES and the library's new CHANGING:
   checked (its record where the review showed it, its file there as it was, its drive connected, not
   in the queue, not open in another app, every new name free; a drive found away or a folder Windows
@@ -1250,8 +1256,8 @@ Everything decided so far. Don't ask again; change only with the owner.
   before Set aside, renaming before Rename) have Undo (↶) and Redo (↷), Ctrl+Z, and Ctrl+Y or
   Ctrl+Shift+Z. It's one way for every page: `lib/history.ts`'s `useHistory` holds a page's
   choices as snapshots, one a step, with what each step did in words, and `components/undo.tsx`
-  gives the buttons and the keys, so a page that comes later (shrinking the library) gets undo by
-  using them (app/AGENTS.md says how). The buttons
+  gives the buttons and the keys, so a page that comes later (shrinking the library, since) gets
+  undo by using them (app/AGENTS.md says how). The buttons
   are where Picture-Edit draws Undo, Redo beside it, lucide's ↶ and ↷ as the Edit tab had them,
   before a page's own controls and its primary action; pointed at, each says what it would do
   ("Undo: Warm film at 60%"); with nothing to undo or redo they're quiet (disabled, "Nothing to
@@ -1304,8 +1310,8 @@ Everything decided so far. Don't ask again; change only with the owner.
   setting aside is applied, so its groups' choices leave the history. Renaming by date taken landed
   meanwhile: its review's choices (the pattern, naming by files' times, the rows left out) are its
   steps, before the Rename button among its header's actions, and once a renaming starts (applied,
-  History's to put back) the review's history starts afresh; shrinking the library will use the
-  same hook. A fresh
+  History's to put back) the review's history starts afresh; shrinking the library uses the same
+  hook (its way and the folders left out). A fresh
   agent's review found an edit coming back once another picture was open, or this one had changed,
   landing as a step made on what was gone (it's let go now); the parts an edit was made from left
   in its step (Esc then made a step that changed nothing, and the next pick was misnamed); a drag's
@@ -1399,6 +1405,85 @@ Everything decided so far. Don't ask again; change only with the owner.
   stayed. Left as it is: a file put at a deleted picture's path while it waits is taken by the
   next scan as that record, as for a duplicate set aside (putting back then says the place is
   taken).
+- Shrinking the library, as built (2026-12-02, Claude's calls while the owner is away;
+  docs/stack/shrinking.md, docs/stack/jpegxl.md): pictures made smaller files that look the same or
+  are exactly the same, proposed first, each new file checked before its original goes into its
+  drive's quarantine for 30 days. Two ways for a JPEG, both offered, chosen in the review: Exact,
+  the default, a JPEG XL by libjxl's lossless recompression that keeps every bit (the very JPEG
+  rebuilds from it, byte for byte, and the check proves it before the original moves), because it
+  can't lose anything; and Smaller, an AVIF at quality 85 with the JPEG's own chroma, for the room
+  it frees on generously saved JPEGs, checked within 40 dB of its JPEG's pixels (quality 85 kept
+  the made-up JPEGs at 41.8 to 48.0 dB; 80 came within 0.8 dB of the line). PNGs, TIFFs and BMPs
+  become lossless WebP either way, exactly their pixels: WebP opens everywhere, Mado's window
+  included, where JPEG XL lossless would need libjxl's pixel encoder and a reader of JPEG XL files
+  holding no JPEG, and AVIF lossless came out bigger. Left as they are: camera RAW, HEIC, AVIF, WebP,
+  JPEG XL, GIF, anything animated, an HDR photo under Smaller (Exact keeps its gain map bit for bit),
+  a picture past 100 megapixels under Smaller or as WebP, a 16-bit PNG or TIFF, a PNG with words
+  from the app that made it or a chunk a WebP can't keep (its own gamma or primaries, a provenance
+  claim), a TIFF with a tag a WebP can't keep (Photoshop's layers, IPTC), a grey colour profile,
+  under Smaller a JPEG holding more than its picture, EXIF, XMP and profile (a comment, IPTC,
+  extended XMP, a second picture, a motion photo's video after its end), and any picture the new
+  file wouldn't make at least a tenth and 16 KB smaller, each said. The new file keeps the name
+  before the extension (`IMG_4821.jxl`, so a RAW and its JPEG still pair; a sidecar named after the
+  whole name is renamed with it), the EXIF (an AVIF's turn as `irot`), XMP, colour profile and the
+  file's own three times (created through `SetFileTime`), so the Library's order stays. libjxl is
+  JPEG XL's own Windows build (0.13.0, 23.6 MB from its GitHub release, BSD-3-Clause, Brotli's DLLs
+  MIT), fetched the first time pictures shrink exactly and listed in downloads.json; Mado keeps its
+  six DLLs and uses them through ctypes, bytes in and out (its programs take paths in the old code
+  page); its zip is Deflate64, which Python's zipfile can't read, so `core/inflate64.py` unpacks it,
+  each file checked by its CRC. Mado reads a JPEG XL everywhere by teaching Pillow to open one as
+  the JPEG rebuilt from it (the scan, thumbnails, every tool, Save, duplicates, search, an HDR
+  photo's gain map), the window showing its rebuilt JPEG at full size as WebView2 can't show JPEG
+  XL; one made from pixels doesn't open, saying so, and one read before libjxl is here waits for it.
+  Save makes a JPEG XL picture a JPEG (Mado writes no JPEG XL from pixels), at its JPEG's quality
+  when saved as it is. Asked for from the Library's menus, as renaming is (a folder's ⋮ "Shrink
+  pictures…", All pictures' ⋮ "Shrink the library…", the ticked bar's "Shrink…"); the review is
+  `/shrink` in renaming's patterns: both ways at once, what opens the new files said plainly beside
+  the choice (Photos needs Microsoft's free JPEG XL Image Extension; Edge, Chrome and most phones
+  don't show JPEG XL; AVIF opens nearly everywhere), a panel a folder with what it frees, a tick
+  leaving one out, what stays and why, libjxl's download, and the one primary action ("Shrink
+  1,932 pictures, freeing about 1.5 GB"); its choices one plain value for the shared Undo. The
+  estimate samples six of each kind (its format and what it becomes) in memory on a thread of its
+  own, 20 s a kind at most, JPEG XL's last once libjxl is here, a picture that would stay counted
+  as freeing nothing, and stops when shrinking starts; AVIF is reckoned by bytes a pixel, as its
+  size follows the picture rather than its JPEG's quality. Shrinking is the third checked change,
+  on renaming's runner, which learnt Pause (after the picture it's on, till Go on; Mado closing cuts
+  a paused change short as it would a going one): each picture checked (its record and file as the
+  review saw them, its drive, the queue, not open elsewhere, the new name free, room for the new
+  file, 64 MB spare), made in memory, then under History's MOVES its line written `moving`, the new
+  file written beside it as `IMG_4821.jxl.mado-shrinking` and fsynced, checked, its size and time
+  noted, and under CHANGING the original into quarantine and the new file in place as one, the
+  record following in one transaction: the same number, so favourites, History, search's words and
+  vectors (`Search.follow`), duplicates' prints, the owner's choices and "not the same" stay its own.
+  A check that fails deletes only Mado's own new file. `settle` finishes a stop by the disk, each
+  file known by its size and time (a new file not the one checked is never taken: the original
+  comes back), never stopping the engine starting. History shows a shrinking as one line ("Shrank
+  1,932 pictures, freeing 1.5 GB", the originals in quarantine till the clear-out, when the room
+  comes back) with Put back for all and each picture's own; putting back checks first (as renaming's
+  does: the drive, the place free, a name Mado's records keep, the queue) and takes the new file
+  into quarantine while it's still the file Mado wrote, else leaves it beside the original, which
+  comes back as a picture of its own, the line saying so (`note`); where the new file goes is
+  written on the line before anything moves, so a put back cut short is finished. Migration 18
+  makes History again with 'shrunk' and `result_size`, `result_modified`, `note`, `result_aside`.
+  Settings › Your data counts "originals of pictures Mado shrank" in a quarantine, as emptying it
+  asks. Measured on the owner's PC with made-up pictures: at 12 MP, Exact 0.10 to 0.42 s a picture
+  and its check (rebuilding the JPEG) about as long, freeing 26 to 58% of JPEGs saved with standard
+  tables and 14 to 18% of ones with optimised tables; Smaller 0.6 to 0.75 s and its check 0.5 s,
+  freeing 23 to 82%; a PNG photo as WebP 6.0 s (34%), a drawing 0.18 s (92%); at 48 MP about four
+  times as long (a PNG photo 22 s). A batch of 1,000 (2-megapixel JPEGs at 90, 171 MB): the
+  review in 0.19 s and its estimate in 0.76 s (54 MB, within 1% of what it freed), shrunk exactly
+  in 90 s (90 ms a picture, each checked), freeing 54 MB, and all put back in 10 s. A fresh agent reviewed the whole piece and its
+  findings are fixed, each with its test first: a 16-bit TIFF read as 8 bits and a TIFF's layers,
+  a PNG's other chunks and a JPEG's extras (a motion photo's video) under Smaller would have been
+  lost, now each stays; nothing made the new file durable before the original left (now fsynced,
+  and `settle` takes a new file only by its size and time); `settle` could stop the engine
+  starting on a move it couldn't make; putting back skipped renaming's checks (a name a record
+  keeps, the queue), rewrote its own line's new file and left a put back cut short half done; the
+  duplicates' choices and "not the same" were asked again; the WebP check let a few pixels through;
+  the estimate never finished when a kind would all stay; a JPEG XL before libjxl rescanned the
+  library every minute; the Deflate64 inflater misread a stored block after a compressed one;
+  the primary action left out folders past the first 500; a paused shrinking couldn't go on once
+  the page was left; and History's numbers after a put back.
 - The name (the owner, 2026-11-22: "Go with Mado"), the pick of six (Mado, Akari, Kagami, Iro,
   Sumi, Gaku): Kura the storehouse, Maku the curtain, Tansu the chest of drawers, Mado the window
   you see your pictures through. The only namesake found was an obscure "MadoPhoto" listing.
@@ -1446,15 +1531,16 @@ Everything decided so far. Don't ask again; change only with the owner.
 **Data**
 - `%LOCALAPPDATA%\Mado`: mado.db, nightly backups (keep 7), logs (30 days), `tools\` (ffmpeg,
   downloaded on first run, see docs/stack/ffmpeg.md; LibRaw, the first time a camera RAW is read,
-  see docs/stack/libraw.md; and the AI models fetched when asked; each with its licence files),
+  see docs/stack/libraw.md; libjxl, the first time pictures are shrunk exactly, see
+  docs/stack/jpegxl.md; and the AI models fetched when asked; each with its licence files),
   `cache\` (each picture's thumbnail and screen-sized view, made again when gone; the depth Mado
   read of a picture, kept by its version as the edits' masks are; 3D photos made and not saved,
   cleared as the engine starts; a HEIC's gain map on its way to ffmpeg, for a moment, in
   `cache\hdr`), and `pasted\`
   (pictures pasted from the clipboard, till a month after they were last opened).
 - Next to the pictures: `Mado quarantine` at the top of each drive, a folder a day, holding
-  replaced originals, pictures taken away and pictures the owner deleted (with the files beside
-  them) for 30 days; Mado deletes only what's in a day's
+  replaced originals, pictures taken away, pictures the owner deleted (with the files beside
+  them) and the originals of pictures shrunk, for 30 days; Mado deletes only what's in a day's
   folder there, whatever its records say.
 - Export: one zip (the database, settings, the library's folders, every picture with what Mado
   read of it as CSV, and a manifest), growing with the schema.
@@ -1493,8 +1579,8 @@ Everything decided so far. Don't ask again; change only with the owner.
   with `LICENSE.txt`; `engine/tools/third_party_notices.py` writes it from what was actually
   bundled and stops the build on a licence that isn't allowed.
 - **Every download is listed in the installer.** No one installs anything by hand. What isn't
-  inside the installer (WebView2 on a PC without it, ffmpeg, LibRaw, the bigger AI models, from
-  Mado's own prereleases `models-1`, `models-2` and `models-3`) goes in one manifest,
+  inside the installer (WebView2 on a PC without it, ffmpeg, LibRaw, libjxl, the bigger AI models,
+  from Mado's own prereleases `models-1`, `models-2` and `models-3`) goes in one manifest,
   `engine/src/mado/downloads.json`: what it's for, version, size, licence, source and checksum.
   The installer's first page lists it (`scripts/installer-notes.mjs`), Setup downloads ffmpeg,
   the rest come the first time they're needed (`engine/src/mado/tools.py`), and Mado downloads
@@ -1544,8 +1630,7 @@ Everything decided so far. Don't ask again; change only with the owner.
    model may ship).
 5. Undo before applying (the owner, 2026-11-24): Undo and Redo on a picture's page, on every tab,
    for every choice before Save; while setting up a batch or a recipe; and on the review pages
-   before they're applied (duplicates and bursts, and renaming; shrinking uses the same hook when
-   it comes): done.
+   before they're applied (duplicates and bursts, renaming, and shrinking since): done.
 6. Deleting pictures (the owner, 2026-11-24: "Also we should be able to delete photos"): from a
    picture's page, the Library's ticks or the Delete key, asked first; set aside into quarantine a
    picture at a time with the files beside it, each checked first; a note with Undo, History putting
@@ -1554,7 +1639,9 @@ Everything decided so far. Don't ask again; change only with the owner.
    (AVIF or JPEG XL, originals to quarantine), and captions. Built: renaming by date taken (a
    folder, the pictures ticked or the whole library, reviewed first; renamed in the background
    with the library following; History puts every name back), and with it the checked changes
-   that deleting pictures uses and shrinking the library is to use.
+   that deleting pictures and shrinking the library use; and shrinking the library (JPEGs as JPEG
+   XL keeping every bit, or AVIF; lossless pictures as WebP; reviewed with an estimate, each new
+   file checked before its original goes into quarantine; History puts each original back).
 
 The owner, 2026-11-22, going AFK: "you can develop, review & test mado ... release all when you
 want, it does not have to be a v1.0.0 release when you are done ... I saw you had some other 1.1

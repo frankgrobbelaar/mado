@@ -766,6 +766,107 @@ describe("History's deletings", () => {
   });
 });
 
+describe("HistoryPage's shrinkings", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function shrunk(id: number, name: string, made: string, freed: number) {
+    return entry({
+      id,
+      kind: "shrunk",
+      name,
+      madeFor: null,
+      original: `D:\\Pictures\\Holiday\\${name}`,
+      result: `D:\\Pictures\\Holiday\\${made}`,
+      resultName: made,
+      aside: `D:\\Mado quarantine\\2026-12-02\\${name}`,
+      asideUntil: "2027-01-01",
+      bytes: freed,
+      picture: null,
+      change: 11,
+    });
+  }
+
+  const SHRINKING = changeLine({
+    id: 11,
+    kind: "shrink",
+    asked: 2,
+    pictures: 2,
+    bytes: 1_400_000,
+    drives: ["D:"],
+    asideUntil: "2027-01-01",
+  });
+
+  it("shows a shrinking as one line, what it freed and when the space comes back", async () => {
+    const lines = [
+      shrunk(60, "IMG_4821.JPG", "IMG_4821.jxl", 900_000),
+      shrunk(61, "Screenshot 1.png", "Screenshot 1.webp", 500_000),
+    ];
+    const fetch = fakeEngine({
+      "/history": { entries: lines, older: null, batches: [], reviews: [], changes: [SHRINKING] },
+      "POST /history/changes/11/undo": { done: 2, problems: [] },
+      "POST /history/60/undo": { ...lines[0], undoneAt: "2026-12-02T12:00:00+02:00" },
+    });
+    renderHistory();
+
+    expect(await screen.findByText("Shrank 2 pictures, freeing 1.4 MB")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Their originals are in quarantine on D: until 1 Jan: the space comes back then\./,
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show the 2 pictures" }));
+    expect(screen.getByText("Shrank IMG_4821.JPG")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "It's IMG_4821.jxl now, 900 KB smaller; the original is in quarantine on D: until 1 Jan.",
+      ),
+    ).toBeInTheDocument();
+    const puts = screen.getAllByRole("button", { name: "Put back" });
+    expect(puts).toHaveLength(2); // each picture's own; the line's says "Put back all 2 originals"
+    fireEvent.click(puts[0] as HTMLElement);
+    await waitFor(() =>
+      expect(fetch.mock.calls.some(([input]) => String(input).endsWith("/history/60/undo"))).toBe(
+        true,
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Put back all 2 originals" }));
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.some(([input]) => String(input).endsWith("/history/changes/11/undo")),
+      ).toBe(true),
+    );
+  });
+
+  it("says what putting back left as it was", async () => {
+    const line = shrunk(60, "IMG_4821.JPG", "IMG_4821.jxl", 900_000);
+    fakeEngine({
+      "/history": {
+        entries: [
+          {
+            ...line,
+            undoneAt: "2026-12-02T12:00:00+02:00",
+            canUndo: false,
+            aside: null,
+            asideUntil: null,
+            note: "IMG_4821.jxl changed since Mado made it, so it stays beside IMG_4821.JPG, which came back as a picture of its own.",
+          },
+        ],
+        older: null,
+        batches: [],
+        reviews: [],
+        changes: [{ ...SHRINKING, asked: 1, pictures: 1, back: 1, canUndo: false }],
+      },
+    });
+    renderHistory();
+
+    expect(
+      await screen.findByText("Put back the originals of 1 picture Mado shrank"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show the picture" }));
+    expect(screen.getByText(/changed since Mado made it, so it stays beside/)).toBeInTheDocument();
+  });
+});
+
 function batchLine(overrides: Partial<BatchLine>): BatchLine {
   return {
     id: 7,

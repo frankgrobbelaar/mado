@@ -263,7 +263,8 @@ function Line(props: {
         (entry.kind === "replaced" ||
           entry.kind === "aside" ||
           entry.kind === "renamed" ||
-          entry.kind === "deleted") && (
+          entry.kind === "deleted" ||
+          entry.kind === "shrunk") && (
           <Button size="sm" disabled={props.busy} onClick={props.onUndo}>
             Put back
           </Button>
@@ -325,9 +326,9 @@ function grouped(lines: HistoryEntry[]): Folded[] {
   return found;
 }
 
-/** A renaming by date taken, or a deleting, as one line, in the pattern of a review's: how many
- * it renamed or deleted, Put back for all of it, and each picture's own line under it when
- * asked. */
+/** A renaming by date taken, a deleting or a shrinking as one line, in the pattern of a
+ * review's: how many it renamed, deleted or shrank, Put back for all of it, and each picture's
+ * own line under it when asked. */
 function Changed(props: {
   line: ChangeLine | undefined;
   lines: HistoryEntry[];
@@ -341,10 +342,16 @@ function Changed(props: {
   const first = lines[0];
   if (!line || !first) return null;
   const deleting = line.kind === "delete";
-  const [title, detail] = deleting ? deletingWords(line) : changeWords(line);
-  const units = renamedTogether(lines);
+  const shrinking = line.kind === "shrink";
+  const [title, detail] = deleting
+    ? deletingWords(line)
+    : shrinking
+      ? shrinkingWords(line)
+      : changeWords(line);
+  // A shrinking's pictures each go back alone: a RAW stays as it is, its JPEG shrinks.
+  const units = shrinking ? lines.map((each) => [each]) : renamedTogether(lines);
   const left = line.left.length;
-  const stayed = deleting ? ["One stayed as it was.", "stayed as they were."] : null;
+  const stayed = deleting || shrinking ? ["One stayed as it was.", "stayed as they were."] : null;
   return (
     <li className="border-edge border-t">
       <div className="flex items-center gap-3.5 px-4.5 py-3">
@@ -382,7 +389,9 @@ function Changed(props: {
             aria-label={
               deleting
                 ? `Put back all ${count(line.pictures - line.back - line.cleared)}`
-                : `Put back all ${count(line.pictures - line.back)} names`
+                : shrinking
+                  ? `Put back all ${count(line.pictures - line.back - line.cleared)} originals`
+                  : `Put back all ${count(line.pictures - line.back)} names`
             }
           >
             Put back
@@ -522,6 +531,48 @@ function deletingWords(line: ChangeLine): [string, string] {
   }
   const they = waiting === 1 && n === 1 ? "It's" : "They're";
   return [title, `${they} in quarantine${on} until ${until}${since ? `, ${since}` : ""}.${why}`];
+}
+
+/** What a shrinking's line says: "Shrank 3,120 pictures, freeing 9.4 GB", "Their originals are
+ * in quarantine on D: until 29 Dec: the space comes back then", how many since put back or
+ * cleared out; once every original is back, so. */
+function shrinkingWords(line: ChangeLine): [string, string] {
+  const n = line.pictures;
+  const pictures = `${count(n)} ${n === 1 ? "picture" : "pictures"}`;
+  if (n > 0 && line.back === n) {
+    return [
+      `Put back the originals of ${pictures} Mado shrank`,
+      "Every one is back where it was, as it was.",
+    ];
+  }
+  const short = line.state === "cut" || line.state === "stopped";
+  const of = short ? ` of ${count(line.asked)}` : "";
+  const word = (short ? line.asked : n) === 1 ? "picture" : "pictures";
+  const freeing = line.bytes > 0 ? `, freeing ${size(line.bytes)}` : "";
+  const title = `Shrank ${count(n)}${of} ${word}${freeing}`;
+  const waiting = n - line.back - line.cleared;
+  const on = line.drives.length === 1 ? ` on ${line.drives[0]}` : "";
+  const until = line.asideUntil ? shortDay(line.asideUntil) : "their days are up";
+  const since = [
+    line.back ? `${count(line.back)} since put back` : null,
+    line.cleared ? `${count(line.cleared)} since cleared out of quarantine` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const why =
+    line.state === "cut"
+      ? " Mado closed before the rest, which stayed as they were."
+      : line.state === "stopped"
+        ? " You stopped it; the rest stayed as they were."
+        : "";
+  if (waiting === 0) {
+    return [title, `${since ? `${capital(since)}.` : "The space is free now."}${why}`];
+  }
+  const theirs = waiting === 1 && n === 1 ? "Its original is" : "Their originals are";
+  return [
+    title,
+    `${theirs} in quarantine${on} until ${until}: the space comes back then${since ? `. ${capital(since)}` : ""}.${why}`,
+  ];
 }
 
 /** Where a deleted picture stands: in quarantine till its day, cleared out, or back. */
@@ -825,6 +876,29 @@ function words(entry: HistoryEntry): [string, string] {
       }
       return [`Renamed ${entry.name}`, `It's ${entry.resultName ?? "named anew"} now${beside}.`];
     }
+    case "shrunk": {
+      const into = formatOf(entry.resultName);
+      if (entry.undoneAt) {
+        return [
+          `Put ${entry.name} back`,
+          entry.note ??
+            (until
+              ? `Its ${into} file waits in quarantine on ${drive} until ${until}.`
+              : `It's back where it was.`),
+        ];
+      }
+      const freed = entry.bytes ? `, ${size(entry.bytes)} smaller` : "";
+      return [
+        `Shrank ${entry.name}`,
+        entry.clearedAt
+          ? `It's ${entry.resultName ?? into} now${freed}. ${
+              entry.clearedBy === "owner"
+                ? "The original went when you emptied the quarantine."
+                : "The original was cleared out of quarantine after its 30 days."
+            }`
+          : `It's ${entry.resultName ?? into} now${freed}; the original is in quarantine on ${drive} until ${until ?? "its days are up"}.`,
+      ];
+    }
     case "emptied":
       return [
         `Emptied ${entry.name}'s quarantine${entry.bytes ? `, ${size(entry.bytes)}` : ""}`,
@@ -882,8 +956,9 @@ function words(entry: HistoryEntry): [string, string] {
 function formatOf(name: string | null): string {
   const extension = name?.split(".").pop()?.toLowerCase() ?? "";
   return (
-    { jpg: "JPEG", jpeg: "JPEG", png: "PNG", webp: "WebP", avif: "AVIF" }[extension] ??
-    "a new picture"
+    { jpg: "JPEG", jpeg: "JPEG", png: "PNG", webp: "WebP", avif: "AVIF", jxl: "JPEG XL" }[
+      extension
+    ] ?? "a new picture"
   );
 }
 

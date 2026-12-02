@@ -39,6 +39,9 @@ import type {
   SearchResults,
   SearchState,
   Settings,
+  ShrinkFolder,
+  ShrinkReview,
+  ShrinkWay,
   Sizes,
   StepWords,
   StudioState,
@@ -61,6 +64,22 @@ export function rawReader(state: ToolState, done = 0, problem: string | null = n
     when: "asked",
     state,
     done: state === "ready" ? 3_503_107 : done,
+    problem,
+  };
+}
+
+/** Mado's JPEG XL library as the engine's downloads list it: `done` bytes of it fetched. */
+export function jpegXlLibrary(state: ToolState, done = 0, problem: string | null = null): Tool {
+  return {
+    id: "libjxl",
+    name: "libjxl",
+    version: "0.13.0",
+    purpose: "Makes JPEGs into JPEG XL files that keep every bit of them.",
+    licence: "BSD-3-Clause",
+    size: 23_641_931,
+    when: "asked",
+    state,
+    done: state === "ready" ? 23_641_931 : done,
     problem,
   };
 }
@@ -643,6 +662,7 @@ export function entry(overrides: Partial<HistoryEntry> = {}): HistoryEntry {
     review: null,
     change: null,
     sidecars: [],
+    note: null,
     ...overrides,
   };
 }
@@ -1339,6 +1359,88 @@ export function renameProposal(overrides: Partial<RenameProposal> = {}): RenameP
   };
 }
 
+/** A folder of a review of shrinking: Holiday's 212 photos, as JPEG XL. */
+export function shrinkFolder(overrides: Partial<ShrinkFolder> = {}): ShrinkFolder {
+  return {
+    path: "D:\\Pictures\\Holiday",
+    pictures: 212,
+    bytes: 1_480_000_000,
+    freed: 260_000_000,
+    jpegXl: 200,
+    avif: 0,
+    webp: 12,
+    shown: [
+      { id: 21, version: "v21" },
+      { id: 22, version: "v22" },
+    ],
+    ...overrides,
+  };
+}
+
+/** One way of a review of shrinking: Exact, two folders, the estimate worked out. */
+export function shrinkWay(overrides: Partial<ShrinkWay> = {}): ShrinkWay {
+  return {
+    way: "exact",
+    pictures: 260,
+    bytes: 1_900_000_000,
+    freed: 330_000_000,
+    sampled: 12,
+    estimating: false,
+    folders: [
+      shrinkFolder(),
+      shrinkFolder({
+        path: "D:\\Pictures\\Screens",
+        pictures: 48,
+        bytes: 420_000_000,
+        freed: 70_000_000,
+        jpegXl: 0,
+        webp: 48,
+        shown: [{ id: 31, version: "v31" }],
+      }),
+    ],
+    moreFolders: 0,
+    stays: [
+      {
+        why: "raw",
+        label: "Camera RAW: the camera's own data, kept as it is",
+        count: 18,
+        names: ["IMG_4821.CR3"],
+      },
+      { why: "compact", label: "AVIF, WebP or JPEG XL already", count: 4, names: ["Harbour.webp"] },
+    ],
+    ...overrides,
+  };
+}
+
+/** A review of shrinking: Exact and Smaller over the same folders, Mado's JPEG XL library here. */
+export function shrinkReview(overrides: Partial<ShrinkReview> = {}): ShrinkReview {
+  return {
+    id: "sh12",
+    exact: shrinkWay(),
+    smaller: shrinkWay({
+      way: "smaller",
+      freed: 940_000_000,
+      folders: [
+        shrinkFolder({ jpegXl: 0, avif: 200, freed: 860_000_000 }),
+        shrinkFolder({
+          path: "D:\\Pictures\\Screens",
+          pictures: 48,
+          bytes: 420_000_000,
+          freed: 80_000_000,
+          jpegXl: 0,
+          webp: 48,
+          shown: [{ id: 31, version: "v31" }],
+        }),
+      ],
+    }),
+    outside: 0,
+    libraryReady: true,
+    waitingForLibrary: false,
+    running: null,
+    ...overrides,
+  };
+}
+
 /** A picture's old name and new one in a review. */
 export function renameFile(old: string, renamed: string, id: number | null = 1): RenameFile {
   return { id, old, new: renamed, raw: /\.(cr3|dng|nef|arw)$/i.test(old) };
@@ -1375,6 +1477,7 @@ export function change(overrides: Partial<Change> = {}): Change {
     current: null,
     at: "2026-11-24T10:00:00+02:00",
     finishedAt: "2026-11-24T10:00:04+02:00",
+    paused: false,
     ...overrides,
   };
 }
@@ -1443,6 +1546,7 @@ export function driveAside(overrides: Partial<DriveAside> = {}): DriveAside {
     duplicates: 12,
     originals: 6,
     made: 0,
+    shrunk: 0,
     ...overrides,
   };
 }

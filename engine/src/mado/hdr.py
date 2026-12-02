@@ -25,6 +25,7 @@ from typing import BinaryIO, Literal
 import numpy as np
 from PIL import Image
 
+from mado import jpegxl
 from mado.core import gainmap, heif, jpegs
 from mado.core.gainmap import GainMap, GainMapError, Info
 from mado.core.gains import MOST
@@ -61,7 +62,7 @@ def facts(path: Path) -> Found:
     JPEG's first segments and its gain map picture's, or a HEIF's layout. One that can't be read
     is said with why; a file that can't be opened says nothing (its own reading says why)."""
     try:
-        with path.open("rb") as file:
+        with jpegxl.opened(path) as file:  # a JPEG XL's: the JPEG inside it
             start = file.read(12)
             if start.startswith(jpegs.SOI):
                 return _jpeg_facts(file)
@@ -81,7 +82,7 @@ def read(path: Path, *, ffmpeg: Command | None, scratch: Path | None) -> GainMap
         return None
     kind, at, length = found.where
     try:
-        with path.open("rb") as file:
+        with jpegxl.opened(path) as file:
             if kind == "jpeg":
                 values, turn = _jpeg_values(file, at, length)
             else:

@@ -18,6 +18,7 @@ from typing import Any, BinaryIO, Literal
 
 from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
 
+from mado import jpegxl  # teaches Pillow JPEG XL, read as the JPEG inside it
 from mado.core import facts, heif, raw
 from mado.core.files import Kind
 from mado.core.renaming import Moment
@@ -47,7 +48,8 @@ _ORIENTATION, _EXIF_IFD, _GPS_IFD = 0x0112, 0x8769, 0x8825
 _MAKE, _MODEL, _TAKEN = 0x010F, 0x0110, 0x9003
 _SUBSEC, _OFFSET = 0x9291, 0x9011  # SubSecTimeOriginal, OffsetTimeOriginal
 _EXPOSURE, _F_NUMBER, _ISO, _FOCAL, _LENS = 0x829A, 0x829D, 0x8827, 0x920A, 0xA434
-_NAMES = {"MPO": "JPEG", "WEBP": "WebP", "DIB": "BMP"}  # Pillow's names, as people know them
+# Pillow's names, as people know them
+_NAMES = {"MPO": "JPEG", "WEBP": "WebP", "DIB": "BMP", "JXL": jpegxl.FORMAT}
 _TURNS = {
     2: Image.Transpose.FLIP_LEFT_RIGHT,
     3: Image.Transpose.ROTATE_180,
@@ -74,6 +76,11 @@ class InUseError(UnreadableError):
 class ShortOfMemoryError(UnreadableError):
     """A camera RAW too big to develop with the memory free now: nothing's wrong with it, so it's
     never kept as one that won't open."""
+
+
+class WaitsForJpegXLError(UnreadableError):
+    """A JPEG XL read before Mado's JPEG XL library is there: nothing's wrong with it, and it's
+    read once the library comes (it's on its way)."""
 
 
 class PictureGoneError(Exception):
@@ -149,6 +156,10 @@ def _picture_facts(path: Path) -> Facts:
         ) from None
     except Image.DecompressionBombError:
         raise UnreadableError(_too_big(path)) from None
+    except jpegxl.NeedsJpegXLError as error:
+        raise WaitsForJpegXLError(str(error)) from None
+    except jpegxl.NotFromJpegError as error:
+        raise UnreadableError(str(error)) from None
     except OSError as error:
         _raise_in_use(path, error)
         raise UnreadableError(f"{_DAMAGED}: {error.strerror or error}.") from None
@@ -203,6 +214,10 @@ def decode(
         ) from None
     except Image.DecompressionBombError:
         raise UnreadableError(_too_big(path)) from None
+    except jpegxl.NeedsJpegXLError as error:
+        raise WaitsForJpegXLError(str(error)) from None
+    except jpegxl.NotFromJpegError as error:
+        raise UnreadableError(str(error)) from None
     except OSError as error:
         _raise_in_use(path, error)
         raise UnreadableError(f"{_DAMAGED}: {error}.") from None

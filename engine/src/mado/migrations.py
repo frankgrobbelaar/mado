@@ -562,4 +562,71 @@ MIGRATIONS: Final[tuple[str, ...]] = (
     CREATE INDEX history_by_kept ON history (kept COLLATE NOCASE) WHERE kept IS NOT NULL;
     CREATE INDEX history_by_picture ON history (picture_id) WHERE picture_id IS NOT NULL;
     """,
+    # 18. Shrinking the library, the third checked change: History learns 'shrunk', a picture made
+    # a smaller file that looks the same (or is exactly the same), its original set aside into its
+    # drive's quarantine and the new file in its place under the name it had before its extension;
+    # `result_size` and `result_modified` say the new file as Mado wrote it (putting back takes it
+    # away only while it's still that file), and `note` what putting back left as it was (a new
+    # file changed since stays beside its original), `result_aside` where the new file goes as it's
+    # put back (a stop halfway is finished from it). SQLite can't change a CHECK, so History's
+    # table is made again, as 17 made it, with its indexes.
+    """
+    CREATE TABLE history_18 (
+        id              INTEGER PRIMARY KEY,
+        at              TEXT NOT NULL,
+        kind            TEXT NOT NULL CHECK (kind IN ('made', 'replaced', 'emptied', 'aside',
+                                                      'renamed', 'deleted', 'shrunk')),
+        job_id          INTEGER REFERENCES jobs (id) ON DELETE SET NULL,
+        name            TEXT NOT NULL,     -- 'shrunk': the original's name
+        made_for        TEXT,
+        original        TEXT,              -- 'shrunk': where the original was, and goes back to
+        result          TEXT,              -- 'shrunk': the new file, in its place
+        aside           TEXT,              -- 'shrunk': where the original waits in quarantine;
+                                           -- once put back, where the new file waits
+        aside_at        TEXT,
+        cleared_at      TEXT,
+        cleared_by      TEXT CHECK (cleared_by IN ('days', 'owner')),
+        undone_at       TEXT,              -- 'shrunk': the original put back
+        bytes           INTEGER,           -- 'shrunk': what the new file freed
+        look            TEXT,
+        kept            TEXT,
+        review_id       INTEGER REFERENCES reviews (id) ON DELETE SET NULL,
+        edit            TEXT,
+        fix             TEXT,
+        depth           TEXT,
+        restore         TEXT,
+        change_id       INTEGER REFERENCES changes (id) ON DELETE SET NULL,
+        sidecars        TEXT,              -- JSON: 'renamed' and 'shrunk', each file's names
+                                           -- before and after; 'deleted', its name and where it
+                                           -- waits
+        moving          TEXT CHECK (moving IN ('forth', 'back')),
+        picture_id      INTEGER,
+        size            INTEGER,           -- 'shrunk': the original's size and time (ns)
+        modified        INTEGER,
+        unit_id         INTEGER,
+        result_size     INTEGER,           -- 'shrunk': the new file's size and time (ns) as Mado
+        result_modified INTEGER,           -- wrote it
+        note            TEXT,              -- 'shrunk': what putting it back left, in a sentence
+        result_aside    TEXT               -- 'shrunk': where the new file goes as it's put back
+    ) STRICT;
+    INSERT INTO history_18 (id, at, kind, job_id, name, made_for, original, result, aside,
+                            aside_at, cleared_at, cleared_by, undone_at, bytes, look, kept,
+                            review_id, edit, fix, depth, restore, change_id, sidecars, moving,
+                            picture_id, size, modified, unit_id)
+        SELECT id, at, kind, job_id, name, made_for, original, result, aside, aside_at,
+               cleared_at, cleared_by, undone_at, bytes, look, kept, review_id, edit, fix, depth,
+               restore, change_id, sidecars, moving, picture_id, size, modified, unit_id
+        FROM history;
+    DROP TABLE history;
+    ALTER TABLE history_18 RENAME TO history;
+    CREATE INDEX history_by_time ON history (at, id);
+    CREATE INDEX history_by_review ON history (review_id) WHERE review_id IS NOT NULL;
+    CREATE INDEX history_by_change ON history (change_id) WHERE change_id IS NOT NULL;
+    CREATE INDEX history_moving ON history (moving) WHERE moving IS NOT NULL;
+    CREATE INDEX history_by_original ON history (original COLLATE NOCASE)
+        WHERE original IS NOT NULL;
+    CREATE INDEX history_by_result ON history (result COLLATE NOCASE) WHERE result IS NOT NULL;
+    CREATE INDEX history_by_kept ON history (kept COLLATE NOCASE) WHERE kept IS NOT NULL;
+    CREATE INDEX history_by_picture ON history (picture_id) WHERE picture_id IS NOT NULL;
+    """,
 )

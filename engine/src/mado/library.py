@@ -329,10 +329,12 @@ def save_problem(conn: sqlite3.Connection, picture_id: int, problem: str, *, now
 
 
 def _moving(conn: sqlite3.Connection) -> set[str]:
-    """The paths of files History says are moving (renamed, or a name put back, its records not
-    yet following): a walk leaves them to be settled, so a picture never goes from its record."""
+    """The paths of files History says are moving (renamed, or a name put back; shrunk, or its
+    original put back; its records not yet following): a walk leaves them to be settled, so a
+    picture never goes from its record."""
     rows = conn.execute(
-        "SELECT original, result FROM history WHERE moving IS NOT NULL AND kind = 'renamed'"
+        """SELECT original, result FROM history
+           WHERE moving IS NOT NULL AND kind IN ('renamed', 'shrunk')"""
     ).fetchall()
     return {str(path).casefold() for row in rows for path in row if path}
 
@@ -350,6 +352,54 @@ def follow_file(conn: sqlite3.Connection, old: Path, new: Path) -> None:
     conn.execute(
         "UPDATE desktop_yours SET path = ? WHERE path = ? COLLATE NOCASE", (str(new), str(old))
     )
+
+
+def follow_shrunk(
+    conn: sqlite3.Connection,
+    picture_id: int,
+    *,
+    old: Path,
+    new: Path,
+    size: int,
+    modified: int,
+    format_: str,
+) -> None:
+    """Mado's records of a picture it shrank (or put back) follow it to its new file, within the
+    caller's transaction (under CHANGING): its record by its number, so all that's its own stays
+    its own; and what was read or chosen of it by its file (search's words, duplicates' prints,
+    the owner's choice to keep it, a "not the same"), which still holds for a file that looks the
+    same (its bytes' digest goes: they changed)."""
+    before = conn.execute(
+        "SELECT size, modified FROM pictures WHERE id = ?", (picture_id,)
+    ).fetchone()
+    follow_file(conn, old, new)
+    conn.execute(
+        "UPDATE pictures SET size = ?, modified = ?, format = ? WHERE id = ?",
+        (size, modified, format_, picture_id),
+    )
+    if before is None:
+        return
+    was = (before["size"], before["modified"])
+    for table in ("words_read", "prints", "choices"):
+        conn.execute(
+            f"UPDATE {table} SET size = ?, modified = ? "  # noqa: S608 - three known tables
+            "WHERE picture_id = ? AND size = ? AND modified = ?",
+            (size, modified, picture_id, *was),
+        )
+    conn.execute("UPDATE prints SET digest = NULL WHERE picture_id = ?", (picture_id,))
+    old_version, new_version = f"{was[0]}-{was[1]}", f"{size}-{modified}"
+    for row in conn.execute(
+        "SELECT first, second, versions FROM not_same WHERE first = ? OR second = ?",
+        (picture_id, picture_id),
+    ).fetchall():
+        halves = str(row["versions"]).split(" ")
+        side = 0 if row["first"] == picture_id else 1
+        if len(halves) == 2 and halves[side] == old_version:
+            halves[side] = new_version
+            conn.execute(
+                "UPDATE not_same SET versions = ? WHERE first = ? AND second = ?",
+                (" ".join(halves), row["first"], row["second"]),
+            )
 
 
 def holder(conn: sqlite3.Connection, path: Path, but: int | None = None) -> sqlite3.Row | None:

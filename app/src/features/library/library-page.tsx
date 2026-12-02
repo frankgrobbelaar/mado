@@ -248,6 +248,11 @@ function Pictures(props: {
                 state: { ids: tickedPictures.map((picture) => picture.id) },
               })
             }
+            onShrink={() =>
+              void navigate("/shrink?ticked", {
+                state: { ids: tickedPictures.map((picture) => picture.id) },
+              })
+            }
             onDelete={() => setDeleting(tickedPictures)}
           />
         )}
@@ -440,7 +445,8 @@ const MENU_TRIGGER =
 const MENU =
   "z-60 flex min-w-52 flex-col rounded-8 border border-edge bg-dialog p-1.5 text-13 shadow-float";
 
-/** All pictures' own menu: rename the whole library by date taken (reviewed first). */
+/** All pictures' own menu: rename the whole library by date taken, or shrink it (each reviewed
+ * first). */
 function LibraryMenu() {
   const navigate = useNavigate();
   return (
@@ -453,14 +459,17 @@ function LibraryMenu() {
           <DropdownMenu.Item onSelect={() => void navigate("/rename")} className={MENU_ITEM}>
             Rename by date taken…
           </DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={() => void navigate("/shrink")} className={MENU_ITEM}>
+            Shrink the library…
+          </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   );
 }
 
-/** A folder's own menu: make all its pictures many at once, rename them by date taken, show it
- * in Explorer, or (a library folder) take it out of the library. */
+/** A folder's own menu: make all its pictures many at once, rename them by date taken, shrink
+ * them, show it in Explorer, or (a library folder) take it out of the library. */
 /** A folder's menu; while a search narrows it, nothing in it is for the whole folder's pictures
  * but showing it (renaming the folder would rename more than the search shows). */
 function FolderMenu(props: {
@@ -510,6 +519,19 @@ function FolderMenu(props: {
                 className={MENU_ITEM}
               >
                 Rename by date taken…
+              </DropdownMenu.Item>
+            )}
+            {!props.searched && (
+              <DropdownMenu.Item
+                disabled={!folder.available}
+                onSelect={() => {
+                  const asked = new URLSearchParams({ folder: String(folder.id) });
+                  if (dir) asked.set("dir", dir);
+                  void navigate(`/shrink?${asked}`);
+                }}
+                className={MENU_ITEM}
+              >
+                Shrink pictures…
               </DropdownMenu.Item>
             )}
             <DropdownMenu.Item
@@ -647,7 +669,7 @@ function Nothing(props: { shown: Shown; name: string | null; scan: Scan | undefi
       <p className="text-13 text-fg-muted">
         {reading
           ? "They show here, by the day they were taken, as Mado reads them."
-          : "Pictures put here show by themselves: Mado watches the folder. It reads JPEG, HEIC, PNG, WebP, AVIF, TIFF, BMP, GIF and camera RAW."}
+          : "Pictures put here show by themselves: Mado watches the folder. It reads JPEG, HEIC, PNG, WebP, AVIF, JPEG XL, TIFF, BMP, GIF and camera RAW."}
       </p>
     </section>
   );

@@ -298,7 +298,8 @@ def see(image: Image.Image, picture: Picture, size: tuple[int, int] | None = Non
         profile=encode.profile_name(profile if isinstance(profile, bytes) else None),
         alpha=_see_through(image),
         grey=image.mode in GREY_MODES,
-        jpeg=jpeg_quality_of(picture.path) if picture.format == "JPEG" else None,
+        # A JPEG XL Mado shrank keeps its JPEG, blocks and tables too.
+        jpeg=jpeg_quality_of(picture.path) if picture.format in ("JPEG", "JPEG XL") else None,
         colours=colours.kind,
         tone=colours.tone,
         hdr=hdr.facts(picture.path).state if picture.kind != "raw" else "none",
@@ -317,11 +318,11 @@ def _colours(image: Image.Image) -> Colours:
 
 
 def jpeg_quality_of(path: Path) -> int | None:
-    """A JPEG's own quality, from its tables (read from its header, nothing decoded); None for
-    any other file, or one that can't be read."""
+    """A JPEG's own quality, from its tables (read from its header, nothing decoded; a JPEG XL's
+    from the JPEG it keeps); None for any other file, or one that can't be read."""
     try:
         with Image.open(path) as image:
-            if image.format != "JPEG":
+            if image.format not in ("JPEG", "JXL"):
                 return None
             tables = cast("dict[int, list[int]]", getattr(image, "quantization", {}) or {})
     except OSError, ValueError, Image.DecompressionBombError:

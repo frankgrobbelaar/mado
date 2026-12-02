@@ -18,6 +18,8 @@ from mado.api import create_app
 from mado.config import DataPaths
 from mado.hardware import Here
 from mado.jobs import Jobs
+from mado.jpegxl import DLL as JXL_DLL
+from mado.jpegxl import Tools as JpegXLTools
 from mado.libraw import DLL, Reader
 from mado.pc_check import Probe
 from mado.quarantine import Quarantine
@@ -61,6 +63,36 @@ def libraw_folder(pytestconfig: pytest.Config, tmp_path_factory: pytest.TempPath
     return folder
 
 
+@pytest.fixture(scope="session")
+def libjxl_folder(pytestconfig: pytest.Config, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """libjxl as Mado gets it: JPEG XL's own Windows build, fetched from the listed address and
+    checked against the listed size and SHA-256, once, into pytest's cache (a folder of the run's
+    own when the cache is off; MADO_LIBJXL_DIR stands in with a copy on the PC)."""
+    stand_in = os.environ.get("MADO_LIBJXL_DIR")
+    if stand_in and (Path(stand_in) / JXL_DLL).is_file():
+        return Path(stand_in)
+    cache: pytest.Cache | None = getattr(pytestconfig, "cache", None)
+    kept = cache.mkdir("libjxl") if cache else tmp_path_factory.mktemp("libjxl")
+    tools = Tools(DataPaths(kept))
+    folder = tools.folder("libjxl")
+    if folder is None:
+        tools.start("libjxl")
+        tools.wait("libjxl", timeout=300)
+        folder = tools.folder("libjxl")
+    if folder is None:
+        said = next((p.problem for item, p in tools.status() if item.id == "libjxl"), None)
+        if os.environ.get("CI"):
+            pytest.fail(f"The tests couldn't fetch libjxl: {said}")
+        pytest.skip(f"The tests couldn't fetch libjxl (offline?): {said}")
+    return folder
+
+
+@pytest.fixture
+def jpegxl(libjxl_folder: Path) -> JpegXLTools:
+    """Mado's JPEG XL library, there."""
+    return JpegXLTools(lambda: libjxl_folder)
+
+
 @pytest.fixture
 def reader(libraw_folder: Path) -> Reader:
     """Mado's RAW reader with LibRaw there."""
@@ -89,11 +121,13 @@ def made_app(
     describer: Describer | None = None,
     words: FastWords | None = None,
     best_words: BestWords | None = None,
+    jpegxl: JpegXLTools | None = None,
 ) -> FastAPI:
     """The API as the tests have it. Without LibRaw, a camera RAW waits for its reader, which
-    is never fetched: no test reaches the internet unasked. Nor is the library read for search,
-    unless a test hands it readers (tests/fake_search.py): they stand in as SigLIP and PP-OCRv6
-    not downloaded (and never fetched) and Windows' own reader with no language."""
+    is never fetched, as libjxl isn't unless a test passes it: no test reaches the internet
+    unasked. Nor is the library read for search, unless a test hands it readers
+    (tests/fake_search.py): they stand in as SigLIP and PP-OCRv6 not downloaded (and never
+    fetched) and Windows' own reader with no language."""
     return create_app(
         TOKEN,
         paths,
@@ -105,6 +139,7 @@ def made_app(
         describer=describer or FakeSiglip(ready=False),
         words=words or FakeWords({}, languages=(), ready=False),
         best_words=best_words or FakeWords({}, ready=False),
+        jpegxl_tools=jpegxl or JpegXLTools(lambda: None),
     )
 
 

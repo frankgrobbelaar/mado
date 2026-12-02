@@ -117,7 +117,10 @@ duplicates and bursts: you keep the sharpest, and the rest wait in quarantine. I
 them by the moment each was taken, `2026-11-14 18.42.07.jpg` in place of `IMG_4821.JPG`, once you
 have looked the names over, a RAW and its JPEG keeping one name; History puts every name back.
 Deleting a picture asks first, then keeps it in quarantine for 30 days with the files beside it,
-and History puts it back as it was.
+and History puts it back as it was. To make room, Mado can shrink the library once you've looked
+it over: each JPEG becomes a JPEG XL that keeps every bit of it (the very JPEG can be made again
+from it), or, if you'd rather save more, an AVIF that looks the same; PNGs become lossless WebP.
+Each new file is checked before its original goes into quarantine, and History puts it back.
 A picture doesn't have to be in the library: drop it on the window, paste it, or right-click it in
 File Explorer (on Windows 11, under Show more options).
 
@@ -209,9 +212,10 @@ with what changed ([CHANGELOG.md](CHANGELOG.md)). Mado is in its early days, and
 brings more of the tour above. Mado installs just for
 you, without asking for an administrator, and updates itself. It isn't code-signed, so SmartScreen
 warns the first time: More info › Run anyway. The installer's first page lists everything Mado
-downloads, such as ffmpeg on the first run, and LibRaw, the camera RAW reader (3.5 MB), the first
-time it reads a RAW; nothing is installed by hand. Both come from where they're published, under
-their own licences (LGPL), and neither ships inside Mado.
+downloads, such as ffmpeg on the first run, LibRaw, the camera RAW reader (3.5 MB), the first
+time it reads a RAW, and libjxl, JPEG XL's own library (23.6 MB), the first time you shrink
+pictures exactly; nothing is installed by hand. Each comes from where it's published, under its
+own licence, and none ships inside Mado.
 
 ### What your PC needs
 

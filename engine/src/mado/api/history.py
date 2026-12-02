@@ -1,10 +1,11 @@
 """History: what Mado did, a week of days at a time, newest first, with its undo (taking a new
 picture away, putting a replaced original back: a picture's changes newest first; putting back a
 picture set aside from its duplicates, or all of a review's; a renamed picture's name, a deleted
-picture, or all of a change's) and clearing it; and the quarantine, what waits there on each
-drive, and emptying one."""
+picture, a shrunk picture's original, or all of a change's) and clearing it; and the quarantine,
+what waits there on each drive, and emptying one."""
 
 import sqlite3
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path, PureWindowsPath
@@ -23,6 +24,7 @@ from mado.api.common import (
     Paths,
     Renaming,
     Scans,
+    Searching,
     SetAside,
 )
 from mado.api.jobs import PictureRef
@@ -41,6 +43,7 @@ from mado.pictures import (
 )
 from mado.previews import THUMBNAIL, Previews, Source, save_copy, version
 from mado.quarantine import DAYS, MoreSetAsideError, empty, waiting
+from mado.search import Search
 
 router = APIRouter()
 
@@ -56,7 +59,7 @@ KEEPS: dict[str, timedelta | None] = {
 class EntryOut(ApiModel):
     id: int
     at: str  # local time, with its offset
-    kind: Literal["made", "replaced", "emptied", "aside", "renamed", "deleted"]
+    kind: Literal["made", "replaced", "emptied", "aside", "renamed", "deleted", "shrunk"]
     name: str  # the original's file name; the drive, for a quarantine emptied; 'aside' and
     # 'deleted': its own; 'renamed': its name before
     made_for: str | None  # what its size made it for: "TV 8K"
@@ -82,6 +85,7 @@ class EntryOut(ApiModel):
     review: int | None  # 'aside': the review it was set aside in, which History shows as one line
     change: int | None  # the change it was part of, which History shows as one line
     sidecars: list[str]  # the files beside it renamed or deleted with it, by their names (before)
+    note: str | None  # 'shrunk': what putting it back left as it was ("… stays beside it")
 
 
 class BatchLine(ApiModel):
@@ -193,6 +197,7 @@ class DriveAside(ApiModel):
     duplicates: int  # set aside from duplicates and bursts
     originals: int  # originals a made picture replaced
     made: int  # pictures Mado made, taken away
+    shrunk: int  # originals of pictures Mado shrank
 
 
 class EmptyQuarantine(ApiModel):
@@ -266,6 +271,7 @@ def undo_change(
     finder: Finding,
     renames: Renaming,
     scanner: Scans,
+    searching: Searching,
 ) -> BatchUndone:
     """Puts back every picture of a change, newest first: a renamed picture's name and the names
     of the files beside it, or a deleted picture with the files beside it, each checked first and
@@ -275,10 +281,29 @@ def undo_change(
     if done:
         finder.regroup(conn)  # duplicates find their pictures by their names again
         renames.forget()  # and a review asked for next proposes from the names as they are
-        lines = [each.id for each in history.of_change(conn, change_id)]
-        if history.unknown_again(conn, lines):
+        lines = history.of_change(conn, change_id)
+        if history.unknown_again(conn, [each.id for each in lines]):
             scanner.request()  # a picture put back the library had let go of: a scan finds it
+        shrunk = [each for each in lines if each.kind == "shrunk" and each.undone_at]
+        if shrunk:
+            scanner.request()  # a new file changed since stays beside its original: a scan finds it
+            _search_follows_back(searching, shrunk)
     return BatchUndone(done=done, problems=problems)
+
+
+def _search_follows_back(searching: Search, lines: Sequence[Entry]) -> None:
+    """What search read of shrunk pictures holds for their originals, put back (Mado's own new
+    file taken away), so they aren't read again."""
+    for line in lines:
+        if line.note is not None or line.picture_id is None:
+            continue  # the new file stayed, changed: the record stays with it
+        if None in (line.size, line.modified, line.result_size, line.result_modified):
+            continue
+        searching.follow(
+            line.picture_id,
+            (line.result_size or 0, line.result_modified or 0),
+            (line.size or 0, line.modified or 0),
+        )
 
 
 @router.get("/history/today")
@@ -386,6 +411,7 @@ def undo(
     scanner: Scans,
     finder: Finding,
     renames: Renaming,
+    searching: Searching,
 ) -> EntryOut:
     """Takes a new picture away (into quarantine, put back from here), puts a replaced original
     back (the made picture going into quarantine in its place), puts a picture set aside from
@@ -402,6 +428,11 @@ def undo(
     if done.kind == "renamed":
         finder.regroup(conn)  # duplicates find it by its name again
         renames.forget()  # and a review asked for next proposes from its name as it is
+    if done.kind == "shrunk":
+        finder.regroup(conn)  # duplicates find it by its file again
+        renames.forget()
+        scanner.request()  # a new file changed since stays: a scan finds it as a picture
+        _search_follows_back(searching, [done])
     if done.kind == "deleted":
         finder.regroup(conn)  # it joins its duplicates again
         renames.forget()
@@ -464,6 +495,7 @@ def set_aside(conn: Database, quarantine: SetAside) -> list[DriveAside]:
                 duplicates=there.duplicates,
                 originals=there.originals,
                 made=there.made,
+                shrunk=there.shrunk,
             )
         )
     return found
@@ -488,14 +520,14 @@ def _out(conn: sqlite3.Connection, found: Entry) -> EntryOut:
         or (found.kind in ("replaced", "aside") and found.aside is not None and not gone)
         or (found.kind == "renamed" and found.moving is None and found.result is not None)
         or (
-            found.kind == "deleted"
+            found.kind in ("deleted", "shrunk")
             and found.moving is None
             and found.aside is not None
             and not gone
         )
     )
     can_redo = (
-        found.kind not in ("emptied", "aside", "deleted")
+        found.kind not in ("emptied", "aside", "deleted", "shrunk")
         and found.undone_at is not None
         and found.aside is not None
         and not gone
@@ -528,6 +560,7 @@ def _out(conn: sqlite3.Connection, found: Entry) -> EntryOut:
         review=found.review_id,
         change=found.change_id,
         sidecars=[before for before, _after in found.sidecars],
+        note=found.note,
     )
 
 
@@ -676,9 +709,10 @@ def _change_line(conn: sqlite3.Connection, change_id: int) -> ChangeLine | None:
         if each["original"]
     }
     newest = history.of_change(conn, change_id, limit=10)
-    held = conn.execute(
-        """SELECT COALESCE(SUM(bytes), 0) AS bytes,
-                  COUNT(*) FILTER (WHERE cleared_at IS NOT NULL) AS cleared
+    held = conn.execute(  # a shrunk picture put back frees nothing; one cleared, it's gone
+        """SELECT COALESCE(SUM(bytes) FILTER (WHERE kind <> 'shrunk' OR undone_at IS NULL), 0)
+                      AS bytes,
+                  COUNT(*) FILTER (WHERE cleared_at IS NOT NULL AND undone_at IS NULL) AS cleared
            FROM history WHERE change_id = ? AND moving IS NULL""",
         (change_id,),
     ).fetchone()

@@ -14,6 +14,7 @@ import { RecipesPage } from "@/features/recipes/recipes-page";
 import { RenamePage } from "@/features/rename/rename-page";
 import { SettingsPage } from "@/features/settings/settings-page";
 import { SetupPage } from "@/features/setup/setup-page";
+import { ShrinkPage } from "@/features/shrink/shrink-page";
 import { WallpaperPage } from "@/features/wallpaper/wallpaper-page";
 import { EngineProvider } from "@/lib/engine";
 
@@ -45,6 +46,7 @@ export function App() {
               <Route path="/history" element={<HistoryPage />} />
               <Route path="/duplicates" element={<DuplicatesPage />} />
               <Route path="/rename" element={<RenamePage />} />
+              <Route path="/shrink" element={<ShrinkPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/settings/:section" element={<SettingsPage />} />
             </Route>

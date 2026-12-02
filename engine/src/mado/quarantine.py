@@ -157,7 +157,7 @@ def tidy_day(day: Path) -> None:
 
 # What waits in quarantine, as History knows it: a deleted picture with the files beside it.
 # Never a line whose files are moving now (a deleting halfway, settled by History).
-_ASIDE = """SELECT id, kind, aside, aside_at, sidecars FROM history
+_ASIDE = """SELECT id, kind, aside, aside_at, sidecars, undone_at FROM history
             WHERE aside IS NOT NULL AND cleared_at IS NULL AND moving IS NULL"""
 
 
@@ -280,14 +280,21 @@ class Waiting:
     duplicates: int = 0  # set aside from duplicates and bursts
     originals: int = 0  # originals a made picture replaced
     made: int = 0  # pictures Mado made, taken away
+    shrunk: int = 0  # originals of pictures Mado shrank
     bytes: int = 0
 
     @property
     def pictures(self) -> int:
-        return self.deleted + self.duplicates + self.originals + self.made
+        return self.deleted + self.duplicates + self.originals + self.made + self.shrunk
 
 
-_KINDS = {"deleted": "deleted", "aside": "duplicates", "replaced": "originals", "made": "made"}
+_KINDS = {
+    "deleted": "deleted",
+    "aside": "duplicates",
+    "replaced": "originals",
+    "made": "made",
+    "shrunk": "shrunk",
+}
 
 
 def waiting(conn: sqlite3.Connection) -> dict[str, Waiting]:
@@ -300,6 +307,8 @@ def waiting(conn: sqlite3.Connection) -> dict[str, Waiting]:
         drive = PureWindowsPath(row["aside"]).drive.upper() or "?"
         was = found.get(drive, Waiting())
         kind = _KINDS.get(row["kind"], "made")
+        if row["kind"] == "shrunk" and row["undone_at"] is not None:
+            kind = "made"  # its original put back: what waits is the file Mado made, taken away
         size = sum(_size(path) for path in files)
         found[drive] = replace(was, bytes=was.bytes + size, **{kind: getattr(was, kind) + 1})
     return found

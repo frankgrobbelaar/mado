@@ -45,6 +45,7 @@ Every tool Mado uses, its version on 2026-11-22, and the page that explains how 
 | watchdog | 7.1 | Noticing new, changed and removed pictures in the library's folders | [watchdog.md](stack/watchdog.md) |
 | ffmpeg | 9.0.2 (downloaded on first run) | Decoding a phone's HEIC and its gain map; making a 3D photo's video | [ffmpeg.md](stack/ffmpeg.md) |
 | LibRaw | 0.22.3 (downloaded the first time a camera RAW is read) | Reading camera RAW: its facts, its camera's preview, the picture developed into Display P3 | [libraw.md](stack/libraw.md) |
+| libjxl | 0.13.0 (downloaded the first time pictures are shrunk exactly) | A JPEG made into a JPEG XL that keeps every bit of it, and back; reading those JPEG XL files everywhere | [jpegxl.md](stack/jpegxl.md) |
 | ONNX Runtime (DirectML) | 1.24.4 | Running the AI models on the graphics card, or the processor | [upscaling.md](stack/upscaling.md) |
 | NumPy | 2.5 | The pictures' pixels as the models take them | [upscaling.md](stack/upscaling.md) |
 | Real-ESRGAN models | general x4v3 and its twin, x4plus anime 6B (shipped); x4plus (downloaded) | Making pictures bigger, Fast and Best | [upscaling.md](stack/upscaling.md) |
@@ -57,8 +58,9 @@ Every tool Mado uses, its version on 2026-11-22, and the page that explains how 
 | This PC | | What the graphics card can do, tested and timed | [hardware.md](stack/hardware.md) |
 | The queue | Mado's own code | Many at once: batches made one at a time, nights, room on a drive, See it first, recipes and watch folders | [queue.md](stack/queue.md) |
 | Duplicates and bursts | Mado's own code, on NumPy and Pillow | Fingerprints from the thumbnails, groups, which to keep, setting the rest aside | [duplicates.md](stack/duplicates.md) |
-| Renaming by date taken | Mado's own code | Names from the moment each picture was taken, reviewed, then renamed a picture at a time in the background with the library following; the checked changes deleting uses too, and shrinking will | [renaming.md](stack/renaming.md) |
+| Renaming by date taken | Mado's own code | Names from the moment each picture was taken, reviewed, then renamed a picture at a time in the background with the library following; the checked changes deleting and shrinking use too | [renaming.md](stack/renaming.md) |
 | Deleting pictures | Mado's own code | Asked first, each picture checked, set aside into its drive's quarantine with the files beside it, put back as it was; emptying a quarantine asked twice | [deleting.md](stack/deleting.md) |
+| Shrinking the library | libjxl, Pillow's AVIF and WebP; Mado's own code | Pictures made smaller files that look the same, or are exactly the same, reviewed first with an estimate, each new file checked before its original goes into quarantine | [shrinking.md](stack/shrinking.md) |
 | Search models | SigLIP base (int8), PP-OCRv6 small (downloaded); Windows.Media.Ocr | What a picture shows, the words in it, More like this | [search.md](stack/search.md) |
 | tokenizers, pyclipper, pywinrt | 0.23, 1.4, 4.2 | SigLIP's tokens; growing a line of text (DB's unclip); Windows' own reader of words | [search.md](stack/search.md) |
 | Windows' desktop | IDesktopWallpaper, the display APIs and DisplayConfig, by ctypes | The wallpaper studio: the monitors, Windows' own wallpaper set, the owner's own put back, every day's change | [wallpaper.md](stack/wallpaper.md) |

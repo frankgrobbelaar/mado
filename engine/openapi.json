@@ -4469,6 +4469,150 @@
         }
       }
     },
+    "/shrinks": {
+      "post": {
+        "summary": "Review",
+        "description": "What shrinking the pictures picked takes, both ways, its estimate worked out in the\nbackground: nothing changes till the owner says.",
+        "operationId": "review_shrinks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShrinkIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShrinkReview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/shrinks/{review_id}": {
+      "get": {
+        "summary": "Review Again",
+        "description": "A review as its estimate has got: asked again while it's being worked out.",
+        "operationId": "review_again_shrinks__review_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "review_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Review Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShrinkReview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shrinks/{review_id}/shrink": {
+      "post": {
+        "summary": "Shrink",
+        "description": "Shrinks what the review chose, the way chosen, but the folders left out, a picture at a\ntime: `/changes/{id}` says how it goes.",
+        "operationId": "shrink_shrinks__review_id__shrink_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "review_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Review Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShrinkAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/changes/running": {
       "get": {
         "summary": "Running",
@@ -4551,6 +4695,96 @@
         "summary": "Stop",
         "description": "Stops a change after the picture it's on: what's done stays done, and History has it.",
         "operationId": "stop_changes__change_id__stop_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Change Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/changes/{change_id}/pause": {
+      "post": {
+        "summary": "Pause",
+        "description": "Pauses a change after the picture it's on, till it's asked to go on.",
+        "operationId": "pause_changes__change_id__pause_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Change Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/changes/{change_id}/resume": {
+      "post": {
+        "summary": "Resume",
+        "description": "A paused change goes on from where it paused.",
+        "operationId": "resume_changes__change_id__resume_post",
         "security": [
           {
             "HTTPBearer": []
@@ -7224,6 +7458,10 @@
               }
             ],
             "title": "Finishedat"
+          },
+          "paused": {
+            "type": "boolean",
+            "title": "Paused"
           }
         },
         "type": "object",
@@ -7236,7 +7474,8 @@
           "left",
           "current",
           "at",
-          "finishedAt"
+          "finishedAt",
+          "paused"
         ],
         "title": "ChangeOut"
       },
@@ -8282,6 +8521,10 @@
           "made": {
             "type": "integer",
             "title": "Made"
+          },
+          "shrunk": {
+            "type": "integer",
+            "title": "Shrunk"
           }
         },
         "type": "object",
@@ -8293,7 +8536,8 @@
           "deleted",
           "duplicates",
           "originals",
-          "made"
+          "made",
+          "shrunk"
         ],
         "title": "DriveAside"
       },
@@ -8654,7 +8898,8 @@
               "emptied",
               "aside",
               "renamed",
-              "deleted"
+              "deleted",
+              "shrunk"
             ],
             "title": "Kind"
           },
@@ -8899,6 +9144,17 @@
             },
             "type": "array",
             "title": "Sidecars"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
           }
         },
         "type": "object",
@@ -8929,7 +9185,8 @@
           "keptName",
           "review",
           "change",
-          "sidecars"
+          "sidecars",
+          "note"
         ],
         "title": "EntryOut"
       },
@@ -15024,6 +15281,313 @@
         ],
         "title": "ShownGroup",
         "description": "A group as the review showed it."
+      },
+      "ShrinkAsk": {
+        "properties": {
+          "way": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "smaller"
+            ],
+            "title": "Way",
+            "default": "exact"
+          },
+          "leaveOut": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Leaveout"
+          }
+        },
+        "type": "object",
+        "title": "ShrinkAsk"
+      },
+      "ShrinkFolder": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "pictures": {
+            "type": "integer",
+            "title": "Pictures"
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          },
+          "freed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freed"
+          },
+          "jpegXl": {
+            "type": "integer",
+            "title": "Jpegxl"
+          },
+          "avif": {
+            "type": "integer",
+            "title": "Avif"
+          },
+          "webp": {
+            "type": "integer",
+            "title": "Webp"
+          },
+          "shown": {
+            "items": {
+              "$ref": "#/components/schemas/PictureRef"
+            },
+            "type": "array",
+            "title": "Shown"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "pictures",
+          "bytes",
+          "freed",
+          "jpegXl",
+          "avif",
+          "webp",
+          "shown"
+        ],
+        "title": "ShrinkFolder"
+      },
+      "ShrinkIn": {
+        "properties": {
+          "pick": {
+            "$ref": "#/components/schemas/ShrinkPick"
+          },
+          "way": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "smaller"
+            ],
+            "title": "Way",
+            "default": "exact"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pick"
+        ],
+        "title": "ShrinkIn"
+      },
+      "ShrinkPick": {
+        "properties": {
+          "how": {
+            "type": "string",
+            "enum": [
+              "library",
+              "folder",
+              "ticked"
+            ],
+            "title": "How"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "dir": {
+            "type": "string",
+            "title": "Dir",
+            "default": ""
+          },
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 100000,
+            "title": "Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "how"
+        ],
+        "title": "ShrinkPick"
+      },
+      "ShrinkReview": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "exact": {
+            "$ref": "#/components/schemas/ShrinkWay"
+          },
+          "smaller": {
+            "$ref": "#/components/schemas/ShrinkWay"
+          },
+          "outside": {
+            "type": "integer",
+            "title": "Outside"
+          },
+          "libraryReady": {
+            "type": "boolean",
+            "title": "Libraryready"
+          },
+          "waitingForLibrary": {
+            "type": "boolean",
+            "title": "Waitingforlibrary"
+          },
+          "running": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "exact",
+          "smaller",
+          "outside",
+          "libraryReady",
+          "waitingForLibrary",
+          "running"
+        ],
+        "title": "ShrinkReview"
+      },
+      "ShrinkStays": {
+        "properties": {
+          "why": {
+            "type": "string",
+            "enum": [
+              "raw",
+              "heif",
+              "compact",
+              "gif",
+              "hdr",
+              "huge",
+              "other",
+              "unread",
+              "damaged",
+              "queued",
+              "away"
+            ],
+            "title": "Why"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Names"
+          }
+        },
+        "type": "object",
+        "required": [
+          "why",
+          "label",
+          "count",
+          "names"
+        ],
+        "title": "ShrinkStays",
+        "description": "Pictures that stay as they are, for one reason."
+      },
+      "ShrinkWay": {
+        "properties": {
+          "way": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "smaller"
+            ],
+            "title": "Way"
+          },
+          "pictures": {
+            "type": "integer",
+            "title": "Pictures"
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          },
+          "freed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freed"
+          },
+          "sampled": {
+            "type": "integer",
+            "title": "Sampled"
+          },
+          "estimating": {
+            "type": "boolean",
+            "title": "Estimating"
+          },
+          "folders": {
+            "items": {
+              "$ref": "#/components/schemas/ShrinkFolder"
+            },
+            "type": "array",
+            "title": "Folders"
+          },
+          "moreFolders": {
+            "type": "integer",
+            "title": "Morefolders"
+          },
+          "stays": {
+            "items": {
+              "$ref": "#/components/schemas/ShrinkStays"
+            },
+            "type": "array",
+            "title": "Stays"
+          }
+        },
+        "type": "object",
+        "required": [
+          "way",
+          "pictures",
+          "bytes",
+          "freed",
+          "sampled",
+          "estimating",
+          "folders",
+          "moreFolders",
+          "stays"
+        ],
+        "title": "ShrinkWay",
+        "description": "What one way shrinks: Exact (JPEGs as JPEG XL) or Smaller (JPEGs as AVIF)."
       },
       "SizeChoice": {
         "properties": {

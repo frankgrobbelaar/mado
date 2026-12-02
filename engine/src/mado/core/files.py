@@ -7,11 +7,12 @@ from typing import Literal
 
 type Kind = Literal["picture", "heif", "raw"]
 
-# What Pillow reads by itself.
+# What Pillow reads by itself, and JPEG XL, which Pillow reads as the JPEG inside it once Mado's
+# JPEG XL library is there (mado/jpegxl.py).
 PICTURES = frozenset(
     {
         ".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".webp", ".avif", ".tif", ".tiff", ".bmp",
-        ".dib", ".gif",
+        ".dib", ".gif", ".jxl",
     }
 )  # fmt: skip
 HEIF = frozenset({".heic", ".heif", ".hif"})
