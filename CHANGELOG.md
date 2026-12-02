@@ -8,6 +8,8 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+## 0.21.0 - 2026-12-02
+
 ### Added
 - People, on this PC alone. The Library has a People place under Favourites: Mado asks first,
   saying plainly what it does, and once you say yes it finds the faces in your library's pictures
