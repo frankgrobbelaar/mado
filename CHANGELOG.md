@@ -8,6 +8,8 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+## 0.20.0 - 2026-12-02
+
 ### Added
 - Captions: Mado writes a sentence for every picture in your library saying what it shows, on the
   PC with Florence-2 (a 265 MB download, fetched the first time you search your library), once
