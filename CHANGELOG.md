@@ -8,6 +8,8 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+## 0.19.0 - 2026-12-02
+
 ### Added
 - Shrinking the library: Shrink pictures… in a folder's menu, Shrink the library… in All
   pictures' menu, and Shrink… for the pictures ticked in the Library. Mado shows first what would
