@@ -102,7 +102,7 @@ yes, the faces in the library's pictures found by YuNet and read by SFace on the
 person's grouped, named by the owner in the Library's People place or on a picture's page, which
 says who's in it, and found by name in a search; nothing leaves the PC, off is one switch, and
 Forget the faces removes every face, number and name, from the backups too).
-Next: the rest of the Later list, by [What's next](#whats-next).
+Everything in [What's next](#whats-next) is built, released by 0.21.0 (2026-12-03).
 
 ## Ground rules
 
@@ -1852,7 +1852,7 @@ Everything decided so far. Don't ask again; change only with the owner.
    checked before its original goes into quarantine; History puts each original back); and captions
    (Florence-2, after search's own reading, on a picture's page and found by search, the owner's own
    words kept); and people (the faces found and grouped on the PC once the owner says yes, named,
-   found by name, forgotten on asking).
+   found by name, forgotten on asking): done.
 
 The owner, 2026-11-22, going AFK: "you can develop, review & test mado ... release all when you
 want, it does not have to be a v1.0.0 release when you are done ... I saw you had some other 1.1
