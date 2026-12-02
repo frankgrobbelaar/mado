@@ -2,6 +2,7 @@ import { type PointerEvent, type ReactNode, type RefObject, useLayoutEffect, use
 import { type PictureDetails, pictureAddress, usePictureImage } from "@/lib/engine";
 import { stem } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useDescribed } from "./caption";
 
 export type Zoom = "fit" | "100" | "400";
 
@@ -24,6 +25,7 @@ export function Stage({
   const view = usePictureImage(pictureAddress(picture, "view"));
   const full = usePictureImage(zoom === "fit" ? null : pictureAddress(picture, "full"));
   const name = stem(picture.name);
+  const described = useDescribed(picture.id);
 
   const why = (zoom === "fit" ? view.problem : (full.problem ?? view.problem)) ?? null;
   if (why && !(zoom === "fit" ? view.address : (full.address ?? view.address))) {
@@ -36,6 +38,7 @@ export function Stage({
           <img
             src={view.address}
             alt={name}
+            aria-description={described}
             draggable={false}
             className="absolute inset-0 size-full animate-fade-in object-contain"
           />
@@ -49,6 +52,7 @@ export function Stage({
     <Zoomed
       address={full.address ?? view.address}
       name={name}
+      described={described}
       width={picture.width ?? 0}
       height={picture.height ?? 0}
       scale={SCALE[zoom]}
@@ -73,6 +77,8 @@ const HUGE = 60; // megapixels: past this, developing a RAW at full size takes m
 export function Zoomed(props: {
   address: string | null;
   name: string;
+  /** Its caption, for a screen reader (the name is its alt). */
+  described?: string;
   width: number;
   height: number;
   scale: number;
@@ -140,6 +146,7 @@ export function Zoomed(props: {
           <img
             src={props.address}
             alt={props.name}
+            aria-description={props.described}
             draggable={false}
             className="max-w-none select-none [image-rendering:pixelated]"
             style={{ width, height }}

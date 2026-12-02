@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Backup, type DataSizes, EngineProvider, type Health } from "@/lib/engine";
 import type { ReadyUpdate } from "@/lib/updates";
 import {
+  captionModel,
+  captionsState,
   driveAside,
   fakeEngine,
   PC,
@@ -531,6 +533,61 @@ describe("Settings: saving, this PC, downloads and what's set aside", () => {
     expect(
       await within(panel).findByText(/comes the first time you search your library/),
     ).toBeVisible();
+  });
+
+  it("turns captions off, says it keeps those written, and how far writing has got", async () => {
+    let saved = SETTINGS;
+    fakeEngine({
+      "/health": HEALTH,
+      "/settings": () => saved,
+      "PUT /settings": (init?: RequestInit) => {
+        saved = JSON.parse(String(init?.body));
+        return saved;
+      },
+      "/search/state": searchState({
+        captions: captionsState({ written: 1240, of: 4812, reading: true, each: 1.2 }),
+      }),
+    });
+    renderSettings("general");
+
+    const panel = await screen.findByRole("region", { name: "Search" });
+    expect(await within(panel).findByText(/Wrote captions for/)).toHaveTextContent(
+      "Wrote captions for 1,240 of 4,812 so far: search finds those by their captions too. The rest take about 1 h 11 min more on your graphics card.",
+    );
+    expect(
+      within(panel).getByText(/Off, Mado writes no more and keeps those it wrote/),
+    ).toBeVisible();
+    const switched = within(panel).getByRole("switch", { name: "Captions" });
+    expect(switched).toBeChecked();
+    fireEvent.click(switched);
+    await waitFor(() => expect(saved.captions).toBe(false));
+  });
+
+  it("gets Florence-2 again after a download that didn't finish, as the owner asks", async () => {
+    const fetch = fakeEngine({
+      "/health": HEALTH,
+      "/settings": SETTINGS,
+      "/search/state": searchState({
+        captions: captionsState({
+          written: 0,
+          model: captionModel({
+            state: "failed",
+            done: 0,
+            problem: "The Florence-2 base download didn't match what Mado expects.",
+          }),
+        }),
+      }),
+      "POST /tools/florence-2-base-ft/download": captionModel({ state: "downloading", done: 0 }),
+    });
+    renderSettings("general");
+
+    const panel = await screen.findByRole("region", { name: "Search" });
+    expect(await within(panel).findByRole("alert")).toHaveTextContent(/didn't match/);
+    fireEvent.click(within(panel).getByRole("button", { name: "Try again" }));
+
+    await waitFor(() =>
+      expect(sent(fetch, "POST", "/tools/florence-2-base-ft/download")).toHaveLength(1),
+    );
   });
 
   it("shows search's vectors as a part of the data folder once there are some", async () => {

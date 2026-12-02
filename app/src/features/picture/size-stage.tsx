@@ -18,6 +18,7 @@ import {
 } from "@/lib/engine";
 import { about, stem } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useDescribed } from "./caption";
 import { withDepth } from "./depth";
 import { brightening, fixed } from "./fixes";
 import { restored } from "./restore";
@@ -128,6 +129,7 @@ function Fitted(props: {
   onFocus: (focus: [number, number]) => void;
 }) {
   const { picture, plan } = props;
+  const described = useDescribed(picture.id);
   // Of the fixes, all of it shows a dark photo's brightening: the rest show at 100%.
   const lit = brightening(props.fix);
   const { restore } = props;
@@ -252,6 +254,7 @@ function Fitted(props: {
             <img
               src={shown}
               alt={stem(picture.name)}
+              aria-description={described}
               draggable={false}
               className="absolute inset-0 size-full animate-fade-in object-fill"
             />
@@ -417,6 +420,7 @@ export function PartsCompared(props: {
   compare?: boolean;
 }) {
   const { picture, scale } = props;
+  const described = useDescribed(picture.id);
   const plan = { width: props.width, height: props.height };
   const area = useRef<HTMLDivElement>(null);
   const box = useBox(area);
@@ -509,12 +513,20 @@ export function PartsCompared(props: {
       }}
       className="relative min-h-60 flex-1 cursor-grab touch-none overflow-hidden rounded-6 bg-behind active:cursor-grabbing"
     >
-      <Side address={before.address} shown={shown} offset={offset} label="Before" clip={null} />
+      <Side
+        address={before.address}
+        shown={shown}
+        offset={offset}
+        label="Before"
+        described={described}
+        clip={null}
+      />
       <Side
         address={after.address}
         shown={shown}
         offset={offset}
         label={props.label}
+        described={described}
         clip={`inset(0 0 0 ${split * 100}%)`}
       />
       {props.compare !== false && <Slider split={split} onSplit={setSplit} />}
@@ -553,6 +565,8 @@ export function Side(props: {
   shown: { width: number; height: number };
   offset: string | undefined;
   label: string;
+  /** The picture's caption, for a screen reader (the label is its alt). */
+  described?: string;
   clip: string | null;
 }) {
   return (
@@ -564,6 +578,7 @@ export function Side(props: {
         <img
           src={props.address}
           alt={props.label}
+          aria-description={props.described}
           draggable={false}
           className="max-w-none select-none [image-rendering:pixelated]"
           style={{ width: props.shown.width, height: props.shown.height, transform: props.offset }}

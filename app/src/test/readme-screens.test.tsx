@@ -30,6 +30,7 @@ import {
 } from "@/lib/engine";
 import {
   batch,
+  caption,
   choice,
   duplicates,
   FOLDERS,
@@ -335,12 +336,20 @@ class PointerEventLike extends MouseEvent {
   }
 }
 
+/** What Mado wrote of the pictures a README picture opens, as Florence-2 would. */
+const CAPTIONS: Record<number, string> = {
+  11: "Boats moored in a harbour at dusk with the lights coming on.",
+  12: "A small sailboat floating on a calm blue sea.",
+};
+
 /** A picture in Phone, opened as its page asks for it: its details and its neighbours. No camera's
  * name: a made-up one could be someone's. */
 function opened(id: number) {
   const at = ITEMS.findIndex((each) => each.id === id);
+  const said = CAPTIONS[id] ?? "A photo of a landscape under a clear sky.";
   return {
     [`/pictures/${id}`]: pictureDetails(item(id), { camera: null }),
+    [`/pictures/${id}/caption`]: caption({ text: said, mado: said }),
     [`/pictures/${id}/neighbours`]: {
       before: ITEMS.slice(Math.max(at - 1, 0), at),
       after: ITEMS.slice(at + 1, at + 9),

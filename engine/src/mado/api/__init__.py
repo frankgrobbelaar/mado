@@ -26,6 +26,7 @@ from mado import __version__, db, favourites, hardware, jpegxl, watching
 from mado.ai import Ai
 from mado.api import (
     backups,
+    captions,
     data,
     depth,
     duplicates,
@@ -57,6 +58,8 @@ from mado.api import shrinks as shrinks_api
 from mado.api import wallpaper as wallpaper_api
 from mado.backups import restore_asked
 from mado.batches import Picture
+from mado.captions import Captions, Writer
+from mado.captions import follow as follow_captions
 from mado.care import Care
 from mado.changes import Changes, Run, cut_short
 from mado.config import DataPaths
@@ -72,6 +75,7 @@ from mado.directml import Sessions
 from mado.duplicates import Finder
 from mado.editing import Editor
 from mado.events import Notify
+from mado.florence import FLORENCE, Florence
 from mado.hardware import Here
 from mado.history import settle
 from mado.jobs import Jobs
@@ -162,6 +166,7 @@ def create_app(
     words: FastWords | None = None,
     best_words: BestWords | None = None,
     jpegxl_tools: JpegXLTools | None = None,
+    captioner: Writer | None = None,
 ) -> FastAPI:
     """The API, with its parts. Tests pass their own tools, ffmpeg, quarantine (one of their own
     rather than the drive's), where the AI models run (the processor), PC check, desktop (a
@@ -173,7 +178,8 @@ def create_app(
     wallpaper) and checks this PC, and `watch` keeps the library current (mado/watch.py): `mado
     serve` turns both on, and passes `notify`, which tells the app what's worth a notification.
     Tests pass their own SigLIP (`describer`) and readers of words (`words`, Windows' own;
-    `best_words`, PP-OCRv6), so the library is read for search only where they ask it to be."""
+    `best_words`, PP-OCRv6), so the library is read for search only where they ask it to be, and
+    their own caption writer (`captioner`, Florence-2)."""
     expected = token.encode()
 
     def require_token(
@@ -320,9 +326,10 @@ def create_app(
     def arrived(tool: str) -> None:
         if tool in (LIBRAW, LIBJXL):  # the pictures listed while they waited for it read now
             app.state.scanner.request()
-        # Search reads with a model as soon as it's here; a picture it couldn't read before
-        # (a HEIC before ffmpeg, a RAW before its reader) is tried again.
-        app.state.search.wake(again=tool not in (SIGLIP, PPOCR))
+        # Search reads with a model as soon as it's here, and writes captions with Florence-2; a
+        # picture it couldn't read before (a HEIC before ffmpeg, a RAW before its reader) is tried
+        # again.
+        app.state.search.wake(again=tool not in (SIGLIP, PPOCR, FLORENCE))
 
     app.state.tools.arrived = arrived
     # The copies the window shows, made with Mado's ffmpeg for HEIC (tests pass their own).
@@ -338,13 +345,15 @@ def create_app(
     )
 
     def scan_ended() -> None:
-        """A scan ended: favourites follow pictures it found moved or renamed, and what it read
-        is looked at for duplicates."""
+        """A scan ended: favourites and captions follow pictures it found moved or renamed (and
+        the owner's words go back to a folder's pictures added again), and what it read is
+        looked at for duplicates."""
         try:
             with closing(db.connect(paths.database)) as conn:
                 favourites.follow(conn)
+                follow_captions(conn)  # the owner's words never stay on a record that's gone
         except sqlite3.Error:
-            log.exception("Mado couldn't look for favourites that moved")
+            log.exception("Mado couldn't look for favourites and captions that moved")
         app.state.finder.wake()
         app.state.search.wake(again=True)  # what couldn't be read is tried once more
         app.state.renames.forget()  # a review asked for next looks at the folders again
@@ -505,6 +514,19 @@ def create_app(
         place = app.state.ai.where().place
         return reader_for(chosen(conn), place, app.state.search.fast.ready())
 
+    # Captions: written by Florence-2 on search's thread once search has read the library, its
+    # picture read on the card when it has room.
+    def caption_place() -> Place:
+        return app.state.ai.edit_place(FLORENCE, real_florence.vision())
+
+    real_florence = Florence(app.state.sessions, app.state.tools, caption_place)
+    app.state.captions = Captions(
+        app.state.previews,
+        captioner or real_florence,
+        busy=app.state.jobs.busy,
+        now=_now,
+    )
+
     app.state.search = Search(
         paths,
         app.state.previews,
@@ -515,6 +537,7 @@ def create_app(
         reader=words_reader,
         busy=app.state.jobs.busy,
         now=_now,
+        captions=app.state.captions,
     )
     app.state.pc = PcCheck(
         paths,
@@ -544,6 +567,7 @@ def create_app(
         library,
         scan,
         pictures,
+        captions,
         opening,
         making,
         editing,

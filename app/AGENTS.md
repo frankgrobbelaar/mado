@@ -36,8 +36,10 @@ at once (`features/batch/`: the steps with Change, See it first, When, Saving, W
 Queue (`features/queue/`), Recipes and watch folders (`features/recipes/`), a picture's page, in the
 library or from outside it (`/pictures/:id`: where it lives in place of the breadcrumb, with "Add
 its folder to the library"; pasted; or in a quarantine, to look at only:
-`features/picture/outside.tsx`), the picture large at Fit, 100% or 400%, its neighbours, and its
-tools column: the Size tab, with the shape over the picture, before and after at full detail when
+`features/picture/outside.tsx`), its caption under its name (`caption.tsx`: Mado's, marked
+"Mado's guess", or the owner's own words, edited in place with Enter and Esc; why there's none
+yet; the caption as each stage's picture's `aria-description`), the picture large at Fit, 100% or
+400%, its neighbours, and its tools column: the Size tab, with the shape over the picture, before and after at full detail when
 zoomed; the Looks tab, every look as a small copy of the picture, its strength, the painting
 styles (`styles-section.tsx`, `painting.ts`: Mado's painters, the classic means and the owner's
 own styles as small copies, a picture of the owner's as the style and "Keep as a style", strength,
@@ -59,7 +61,7 @@ making it; an HDR photo's "HDR" tag on its tile and in its page's facts, as "RAW
 (a week at a time, a batch, a review or a renaming as one line (a renaming's pictures 30 at a
 time, a RAW and its JPEG one line, what it left and why) with
 Take them away or Put them back, take away and put back, replace again), Settings (General with
-Saving and Search, Your data with Set aside and emptying it asked twice, Updates, About with This
+Saving and Search, captions' switch and progress among it, Your data with Set aside and emptying it asked twice, Updates, About with This
 PC and the downloads), Undo and Redo before anything's applied (a picture's page on every tab,
 Many at once, a recipe's card, the duplicates review, the renaming review and the shrinking
 review: `lib/history.ts`,

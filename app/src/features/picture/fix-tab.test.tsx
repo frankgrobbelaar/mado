@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineProvider, type Fixes, type PictureDetails, type Tool } from "@/lib/engine";
 import {
+  caption,
   FOLDERS,
   fakeEngine,
   job,
@@ -315,6 +316,22 @@ describe("The Fix tab", () => {
       await screen.findByText(/Your graphics card is full of the models Mado has used/),
     ).toBeInTheDocument();
     expect(screen.getByText(/About 10 min on the processor/)).toBeVisible();
+  });
+
+  it("describes the picture and its fixed side with its caption, for a screen reader", async () => {
+    engine({ "/pictures/11/caption": caption({ text: "Boats moored in a harbour at dusk." }) });
+    renderPicture();
+    const fixes = await openFix();
+
+    fireEvent.click(within(fixes).getByRole("switch", { name: "Dark photo" }));
+
+    const fixed = await screen.findByRole("img", { name: "Harbour at dusk, fixed" });
+    await waitFor(() =>
+      expect(fixed).toHaveAttribute("aria-description", "Boats moored in a harbour at dusk."),
+    );
+    for (const side of screen.getAllByRole("img", { name: "Harbour at dusk" })) {
+      expect(side).toHaveAttribute("aria-description", "Boats moored in a harbour at dusk.");
+    }
   });
 
   it("compares a part at full detail at 100%, the picture unfixed before", async () => {

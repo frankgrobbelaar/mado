@@ -351,6 +351,58 @@
       ]
     },
     {
+      "id": "florence-2-base-ft",
+      "name": "Florence-2 base",
+      "version": "models-4",
+      "purpose": "Writes a caption for each picture in your library, a sentence saying what it shows, so its page says it and a search finds it by those words too. Mado fetches it the first time you search your library while captions are on, or when you ask for one.",
+      "licence": "MIT",
+      "home": "https://huggingface.co/microsoft/Florence-2-base-ft",
+      "url": null,
+      "size": 264755583,
+      "sha256": null,
+      "keep": null,
+      "by": "mado",
+      "when": "asked",
+      "files": [
+        {
+          "name": "vision-encoder-q4.onnx",
+          "url": "https://github.com/frankgrobbelaar/mado/releases/download/models-4/florence-2-base-ft-vision-encoder-q4.onnx",
+          "size": 81236858,
+          "sha256": "8f211dfc176996d14e24d551f8e02530de781dd8b30d9e7d35b69b7c2d0340ce"
+        },
+        {
+          "name": "embed-tokens-int8.onnx",
+          "url": "https://github.com/frankgrobbelaar/mado/releases/download/models-4/florence-2-base-ft-embed-tokens-int8.onnx",
+          "size": 39390433,
+          "sha256": "6b2258db1c8ee9b160576ccde3cd3814d83a2edaed0dd1c6ca9ff3c38fa62214"
+        },
+        {
+          "name": "encoder-int8.onnx",
+          "url": "https://github.com/frankgrobbelaar/mado/releases/download/models-4/florence-2-base-ft-encoder-int8.onnx",
+          "size": 43651493,
+          "sha256": "f4ad7a68f1fb875d3bcf735ea14a7021b7ba7e83baf7cf10289881b4ed6d9b85"
+        },
+        {
+          "name": "decoder-merged-int8.onnx",
+          "url": "https://github.com/frankgrobbelaar/mado/releases/download/models-4/florence-2-base-ft-decoder-merged-int8.onnx",
+          "size": 98177697,
+          "sha256": "f22f52f980c33df0efa15932c2f3db6d9d3595ce6387eca938b8cfe23dc4c641"
+        },
+        {
+          "name": "tokenizer.json",
+          "url": "https://github.com/frankgrobbelaar/mado/releases/download/models-4/florence-2-base-ft-tokenizer.json",
+          "size": 2297961,
+          "sha256": "d69dcdb2323e124ac4f800cb9863ddccea0d7bb11e16125e8df3bd60f2f8aeac"
+        },
+        {
+          "name": "LICENSE-Florence-2.txt",
+          "url": "https://github.com/frankgrobbelaar/mado/releases/download/models-4/LICENSE-Florence-2.txt",
+          "size": 1141,
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
       "id": "scunet",
       "name": "SCUNet",
       "version": "models-1",

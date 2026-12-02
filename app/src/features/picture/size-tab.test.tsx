@@ -3,7 +3,17 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineProvider, type Job, type PictureDetails, type Plan } from "@/lib/engine";
-import { FOLDERS, fakeEngine, job, PICTURES, plan, READY, SETTINGS, SIZES } from "@/test/engine";
+import {
+  caption,
+  FOLDERS,
+  fakeEngine,
+  job,
+  PICTURES,
+  plan,
+  READY,
+  SETTINGS,
+  SIZES,
+} from "@/test/engine";
 import { PicturePage } from "./picture-page";
 import { crosses, regionAt } from "./size-stage";
 
@@ -452,6 +462,24 @@ describe("The Size tab", () => {
     // Centred on the point the crop is around, in the picture made.
     expect(asked[0]?.region).toEqual({ x: 3340, y: 1592, width: 1000, height: 560 });
     expect(await screen.findByText("Preview made in 1.2 s")).toBeInTheDocument();
+  });
+
+  it("describes both sides with its caption at full detail, for a screen reader", async () => {
+    engine({ "/pictures/11/caption": caption({ text: "Boats moored in a harbour at dusk." }) });
+    renderPicture();
+    await chooseTv();
+    await screen.findByText(/A TV is 16:9/);
+
+    fireEvent.click(screen.getByRole("radio", { name: "100%" }));
+
+    const after = await screen.findByRole("img", { name: "After · TV 8K" });
+    await waitFor(() =>
+      expect(after).toHaveAttribute("aria-description", "Boats moored in a harbour at dusk."),
+    );
+    expect(screen.getByRole("img", { name: "Before" })).toHaveAttribute(
+      "aria-description",
+      "Boats moored in a harbour at dusk.",
+    );
   });
 
   it("asks for previews as the plan decided, so they follow it when it changes", async () => {

@@ -3,7 +3,10 @@ Windows' own reader reads only the languages the PC has, so these stand in for t
 
 The stand-in SigLIP reads a picture as its colour: a picture's vector points the way of its mean
 colour, and a search for a colour's name ("red") points where pictures of that colour do, so it
-finds them; any other search points nowhere a picture does, so it finds nothing. The stand-in
+finds them; a search that names a colour among other words ("a red kite") nearly finds them, its
+score just under SigLIP's cut, as the real one's is for a picture that is partly what was
+described; any other search points nowhere a picture does, so it finds nothing (its score low,
+as SigLIP's is for what isn't there, rather than none). The stand-in
 readers of words read what `words` says each colour of picture shows (a picture's colour, as the
 tests draw flat ones), and look first by the same.
 """
@@ -18,6 +21,9 @@ from mado.core.search import DIMENSIONS, unit
 from mado.ocr import Read
 from mado.search import Vector
 
+# A search naming a colour among other words is this alike its colour's pictures: SigLIP's score
+# 0.003, under its cut of 0.01, as a picture partly what was described is.
+NEAR = 0.0608
 COLOURS: dict[str, tuple[int, int, int]] = {
     "red": (220, 30, 30),
     "green": (30, 160, 60),
@@ -72,8 +78,16 @@ class FakeSiglip:
         if named in COLOURS:
             return vector_of(COLOURS[named])
         elsewhere = np.zeros(DIMENSIONS, np.float32)
-        elsewhere[400] = 1.0  # nothing any picture is
-        return elsewhere
+        elsewhere[400] = 1.0  # nothing any picture is, but for the little they all share, so
+        elsewhere[3] = 0.1  # SigLIP's score is low, not nothing, as the real one's is
+        away = unit(elsewhere)[0]
+        colour = next((each for each in named.split() if each in COLOURS), None)
+        if colour is None:
+            return away
+        # Its colour's pictures nearly: their likeness NEAR, a score of 0.003, under the cut.
+        toward = vector_of(COLOURS[colour])
+        across = unit(away - (away @ toward) * toward)[0]
+        return unit(NEAR * toward + np.sqrt(1 - NEAR**2) * across)[0]
 
 
 class FakeWords:

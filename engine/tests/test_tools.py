@@ -74,6 +74,7 @@ def test_the_list_says_what_each_download_is_and_where_it_comes_from():
         "depth-anything-v2-small",
         "siglip-base-patch16-224",
         "pp-ocrv6-small",
+        "florence-2-base-ft",
         "scunet",
         "fbcnn",
         "nafnet",
@@ -268,6 +269,26 @@ def test_the_painting_styles_come_from_mados_third_set_with_their_licences():
     assert van_gogh == "73321b4fe4903555ef08ba85e5d60934d6cd670bdd6d6b052b7bcfa55a85d337"
 
 
+def test_florence_2_comes_from_mados_fourth_set_as_five_files_with_its_licence():
+    florence = next(item for item in manifest() if item.id == "florence-2-base-ft")
+
+    assert (florence.when, florence.licence, florence.version) == ("asked", "MIT", "models-4")
+    assert florence.size == sum(each.size for each in florence.files) == 264755583
+    # Each file named as mado/florence.py looks for it, from the set it was published in.
+    assert [each.name for each in florence.files] == [
+        "vision-encoder-q4.onnx",
+        "embed-tokens-int8.onnx",
+        "encoder-int8.onnx",
+        "decoder-merged-int8.onnx",
+        "tokenizer.json",
+        "LICENSE-Florence-2.txt",
+    ]
+    assert all("/releases/download/models-4/" in each.url for each in florence.files)
+    assert florence.files[0].sha256 == (
+        "8f211dfc176996d14e24d551f8e02530de781dd8b30d9e7d35b69b7c2d0340ce"
+    )
+
+
 def test_only_mados_own_downloads_are_offered_by_the_engine(paths: DataPaths):
     tools = Tools(paths, fetch=serving(BUILD))
 
@@ -283,6 +304,7 @@ def test_only_mados_own_downloads_are_offered_by_the_engine(paths: DataPaths):
         "depth-anything-v2-small",
         "siglip-base-patch16-224",
         "pp-ocrv6-small",
+        "florence-2-base-ft",
         "scunet",
         "fbcnn",
         "nafnet",

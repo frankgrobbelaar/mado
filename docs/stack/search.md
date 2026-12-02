@@ -60,6 +60,9 @@ than try it on every picture, and the other reader reads on.
 3. **Its words, at Fast**: the picture decoded 1280 px at most and read by Windows at twice that
    (Windows misses small print otherwise), 10,000 px at most.
 
+Once search has read the library, the same thread writes each picture's caption
+([captions.md](captions.md)), a few a turn, so a picture search hasn't read always comes first.
+
 Reading can be paused (kept across restarts) and says how far it has got: pictures read, by every
 reader there is now, of the library's pictures that open (those the scan hasn't read yet among them,
 as they're to come; those on a drive away once read). The window asks again every few seconds till
@@ -106,6 +109,11 @@ holds it, so a words match shows its words:
    when its score passes 0.01 (a product of 0.071), the closest first. A search for what
    isn't there finds nothing.
 3. **In the name**: every word in the file's name, in the list's order.
+
+Captions ([captions.md](captions.md)) join "Looks like": a picture whose caption has every word
+of the search is found there, its caption raising SigLIP's own score (the owner's own words always
+find it, in any language; Mado's, for a search in English, tips a picture SigLIP was near finding,
+and never one SigLIP is sure isn't it, nor one SigLIP hasn't read).
 
 Each group shows its first 500 pictures and says how many more it found; Many at once and a
 picture's neighbours take every one.

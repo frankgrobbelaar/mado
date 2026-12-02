@@ -10,7 +10,8 @@ reader for the words in it, and what a search finds (docs/stack/search.md).
   pictures keep what was read of them). It can be paused, says how far it has got, and takes
   turns with the queue and edits at the graphics card's one lock (mado/directml.py), a picture's
   work at a time; while the queue makes a picture, it rests between its turns on the card, so
-  the queue keeps nearly all of it.
+  the queue keeps nearly all of it. Captions (mado/captions.py) are written on the same thread
+  once search has read the library, a few pictures a turn, and pause with it.
 - Keeping: the words in the database (`words_read`, and FTS5's `words`); each picture's vector,
   768 numbers kept as 16-bit floats, in search.db beside it, made again by reading when it's
   lost or damaged (it never goes into a backup or the export).
@@ -41,12 +42,14 @@ from mado.core.files import kind_of
 from mado.core.hardware import Place
 from mado.core.naming import QUARANTINE
 from mado.core.search import (
+    CUT,
     DIMENSIONS,
     Choice,
     Ranked,
     Reader,
     described,
     index_terms,
+    likeness_for,
     nearest,
 )
 from mado.directml import ModelError
@@ -73,6 +76,7 @@ _PAUSED = "search_paused"  # the settings row that keeps a pause across restarts
 _SCHEMA = 1  # search.db's own version: another one is read again from the start
 _FAST_SIDE = 1280  # Windows' reader reads a picture this big, at twice its size
 _LOAD = 4096  # rows of search.db brought into memory at a time
+SETTLED = 30.0  # seconds search's reading, having found nothing, isn't looked for again
 # While the queue makes a picture, reading rests this many times as long as its turn on the card
 # took, so the queue keeps nearly all of it.
 _SHARE = 9.0
@@ -123,6 +127,32 @@ class FastWords(Protocol):
     def ready(self) -> bool: ...
 
     def read(self, picture: Image.Image) -> Read: ...
+
+
+class Captioning(Protocol):
+    """Captions, written on reading's thread once search has read the library, a picture whose
+    page is open first (mado/captions.py)."""
+
+    def pressing(self, conn: sqlite3.Connection) -> bool:
+        """Whether captions the owner waits for can be written now, before anything else."""
+        ...
+
+    def asking(self) -> bool:
+        """Whether a picture from outside the library waits to be described now, as the owner
+        asked: even while reading is paused."""
+        ...
+
+    def read_asked(self, conn: sqlite3.Connection, stop: Callable[[], bool]) -> bool: ...
+
+    def read_wanted(
+        self, conn: sqlite3.Connection, stop: Callable[[], bool], rest: Callable[[float], object]
+    ) -> bool: ...
+
+    def read_some(
+        self, conn: sqlite3.Connection, stop: Callable[[], bool], rest: Callable[[float], object]
+    ) -> bool: ...
+
+    def again(self) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -261,6 +291,28 @@ class Vectors:
         found = described(index.matrix[: index.count], search)
         return self._rows(index, found)
 
+    def likeness(
+        self, search: npt.NDArray[np.float32], also: Collection[int]
+    ) -> list[tuple[int, int, int, float]]:
+        """How alike a search and pictures are (their vectors' product): those past SigLIP's
+        cut, and those in `also` (whose captions may say what's searched for) whatever it is;
+        each picture's number and the file it was read from."""
+        index = self._current()
+        if index.count == 0:
+            return []
+        alike = index.matrix[: index.count] @ search.reshape(-1)
+        rows = set(np.flatnonzero(alike >= likeness_for(CUT)).tolist())
+        rows.update(index.rows[each] for each in also if each in index.rows)
+        return [
+            (
+                int(index.ids[row]),
+                int(index.sizes[row]),
+                int(index.modified[row]),
+                float(alike[row]),
+            )
+            for row in sorted(rows)
+        ]
+
     def like(self, picture_id: int) -> list[tuple[int, int, int, float]] | None:
         """The pictures most like one, by their vectors, nearest first, with how alike they are;
         None when that picture has no vector yet."""
@@ -389,9 +441,11 @@ class Search:
         reader: Callable[[sqlite3.Connection], Reader],
         busy: Callable[[], bool] = lambda: False,
         now: Callable[[], datetime],
+        captions: Captioning | None = None,
     ) -> None:
         """`reader` says which words reader is in use (the owner's choice, or as this PC suits);
-        `busy` whether the queue is making a picture."""
+        `busy` whether the queue is making a picture; `captions`, written in turn after search's
+        own reading."""
         self.vectors = Vectors(paths.search)
         self._paths = paths
         self._previews = previews
@@ -412,6 +466,12 @@ class Search:
         self._reading = False
         self._skipped: set[tuple[int, int, int]] = set()  # pictures that couldn't be read now
         self._problems: dict[Failing, str] = {}  # readers that couldn't run, and what they said
+        self.captions = captions
+        # When search's own reading last found nothing to read, and after which wake: it isn't
+        # looked for again till the next wake (a scan ended, a model came, the owner's choice) or
+        # SETTLED seconds on (pictures a long scan reads meanwhile), so writing captions doesn't
+        # ask the whole library for search's work every few pictures.
+        self._settled: tuple[int, float] | None = None
 
     def start(self) -> None:
         self._stopping.clear()
@@ -453,6 +513,15 @@ class Search:
             if again:
                 self._skipped.clear()
                 self._problems.clear()
+        if again and self.captions is not None:
+            self.captions.again()
+        self._wake.set()
+
+    def nudge(self) -> None:
+        """Looks now at what the owner waits for (a page's caption, a picture asked to be
+        described), without asking for search's own work again: nothing new came to read."""
+        with self._lock:
+            self._idle.clear()
         self._wake.set()
 
     def wait(self, timeout: float | None = None) -> bool:
@@ -544,6 +613,12 @@ class Search:
         isn't downloaded."""
         return self.vectors.ranked(self.siglip.search(words))
 
+    def likeness(self, words: str, also: Collection[int]) -> list[tuple[int, int, int, float]]:
+        """How alike what `words` describe and the pictures are: those past SigLIP's cut, and
+        those in `also` whatever it is (mado/core/captions.py raises them where a caption says
+        it). Raises ModelError while SigLIP isn't downloaded."""
+        return self.vectors.likeness(self.siglip.search(words), also)
+
     def worded(self, conn: sqlite3.Connection, query: str) -> list[int]:
         """The pictures whose words (read as their files are now) match an FTS5 query of the
         words index, the best matches first: every one, as Many at once takes them all."""
@@ -621,30 +696,64 @@ class Search:
             self._wake.clear()
 
     def _read_some(self) -> bool:
-        """Reads the next few pictures not read as they are now. False when there were none, or
-        reading is paused."""
+        """Reads the next few pictures not read as they are now: first the captions pages wait
+        for, then search's own reading, and once that has none, captions. False when there was
+        nothing to read, or reading is paused."""
         with closing(db.connect(self._paths.database)) as conn:
+            captions = self.captions
+            # A picture the owner asked to have described, even while reading is paused.
+            if (
+                captions is not None
+                and captions.asking()
+                and captions.read_asked(conn, self._stopping.is_set)
+            ):
+                return True
             if self.paused(conn):
                 return False
-            reader = self._reader(conn)
+
+            def stop() -> bool:
+                return self._stopping.is_set() or self.paused(conn)
+
+            if (
+                captions is not None
+                and captions.pressing(conn)
+                and captions.read_wanted(conn, stop, self._stopping.wait)
+            ):
+                return True
             with self._lock:
-                failing = set(self._problems)
-            describing = self.siglip.ready() and "pictures" not in failing
-            wording = self._words_ready(reader) and "words" not in failing
+                asked = self._asked
+            settled = self._settled
+            if settled is None or settled[0] != asked or time.monotonic() - settled[1] > SETTLED:
+                if self._read_search(conn):
+                    return True
+                self._settled = (asked, time.monotonic())  # nothing for search for now
+            return captions is not None and captions.read_some(conn, stop, self._stopping.wait)
+
+    def _read_search(self, conn: sqlite3.Connection) -> bool:
+        """Reads the next few pictures for search. False when there were none to read."""
+        reader = self._reader(conn)
+        with self._lock:
+            failing = set(self._problems)
+        describing = self.siglip.ready() and "pictures" not in failing
+        wording = self._words_ready(reader) and "words" not in failing
+        todo = self._waiting(conn, reader, describing, wording) if describing or wording else []
+        if not todo:
+            with self._lock:
+                self._reading = False
             if not (describing or wording):
                 return False
-            todo = self._waiting(conn, reader, describing, wording)
-            if not todo:
-                self._tidy(conn)
-                return False
-            with self._lock:
-                self._reading = True
-            with closing(self.vectors.connect()) as side:
-                for row in todo:
-                    if self._stopping.is_set() or self.paused(conn):
-                        return True
-                    if not self._read_one(conn, side, row, reader, describing, wording):
-                        return True  # a reader that can't run: the other reads on
+            self._tidy(conn)
+            return False
+        with self._lock:
+            self._reading = True
+        with closing(self.vectors.connect()) as side:
+            for row in todo:
+                if self._stopping.is_set() or self.paused(conn):
+                    return True
+                if self.captions is not None and self.captions.pressing(conn):
+                    return True  # a page waits for its caption: it's written first
+                if not self._read_one(conn, side, row, reader, describing, wording):
+                    return True  # a reader that can't run: the other reads on
         return True
 
     def _waiting(

@@ -8,6 +8,7 @@ import {
   DialogHeader,
 } from "@/components/ui/dialog";
 import { Segmented } from "@/components/ui/segmented";
+import { useDescribed } from "@/features/picture/caption";
 import { Zoomed } from "@/features/picture/stage";
 import {
   type DuplicateGroup,
@@ -155,6 +156,7 @@ function Side(props: {
   onScroll: () => void;
 }) {
   const { picture } = props;
+  const described = useDescribed(picture.id);
   const view = usePictureImage(pictureAddress(picture, "view"));
   const full = usePictureImage(props.zoom === "fit" ? null : pictureAddress(picture, "full"));
   return (
@@ -174,6 +176,7 @@ function Side(props: {
               <img
                 src={view.address}
                 alt={stem(picture.name)}
+                aria-description={described}
                 draggable={false}
                 className="absolute inset-0 size-full animate-fade-in object-contain"
               />
@@ -188,6 +191,7 @@ function Side(props: {
           <Zoomed
             address={full.address ?? view.address}
             name={stem(picture.name)}
+            described={described}
             width={picture.width}
             height={picture.height}
             scale={1}

@@ -125,7 +125,7 @@
       },
       "put": {
         "summary": "Save Settings",
-        "description": "Keeps the owner's choices. Search reads the words again with a reader of words chosen,\nPP-OCRv6 fetched for Best the first time it's chosen.",
+        "description": "Keeps the owner's choices. Search reads the words again with a reader of words chosen,\nPP-OCRv6 fetched for Best the first time it's chosen; captions turned on are written, their\nmodel fetched the first time.",
         "operationId": "save_settings_settings_put",
         "requestBody": {
           "content": {
@@ -945,6 +945,194 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PictureDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pictures/{picture_id}/caption": {
+      "get": {
+        "summary": "Caption",
+        "description": "A picture's caption. One of the library's not written yet is written next, as its page\nwaits for it (once reading goes on, or Florence-2 can run again).",
+        "operationId": "caption_pictures__picture_id__caption_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "picture_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Picture Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Keep Caption",
+        "description": "Keeps the owner's own words for a picture (never a file: Mado's records only).",
+        "operationId": "keep_caption_pictures__picture_id__caption_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "picture_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Picture Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnCaption"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pictures/{picture_id}/caption/still-right": {
+      "post": {
+        "summary": "Still Right",
+        "description": "The owner's words still say what the picture shows, now that it changed.",
+        "operationId": "still_right_pictures__picture_id__caption_still_right_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "picture_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Picture Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pictures/{picture_id}/caption/write": {
+      "post": {
+        "summary": "Write Caption",
+        "description": "Writes a picture's caption now, as the owner asks: one from outside the library there\nand then (no reading reads one by itself); one of the library's next. While Florence-2 isn't\nhere it's fetched as the owner asks (even after a download refused before), and the caption\nis written the moment it comes.",
+        "operationId": "write_caption_pictures__picture_id__caption_write_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "picture_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Picture Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptionOut"
                 }
               }
             }
@@ -4828,7 +5016,7 @@
     "/search": {
       "get": {
         "summary": "Search",
-        "description": "What the Library's search box finds, in a folder or the whole library (or the\nfavourites): pictures whose words match, those that look like what was described (SigLIP's\nscore past its cut, best first), and those with every word in their name. Fetches what\nreading needs, the first time the library is searched.",
+        "description": "What the Library's search box finds, in a folder or the whole library (or the\nfavourites): pictures whose words match, those that look like what was described (SigLIP's\nscore, raised where a caption says it, past its cut, best first), and those with every word\nin their name. Fetches what reading needs, the first time the library is searched.",
         "operationId": "search_search_get",
         "security": [
           {
@@ -4985,7 +5173,7 @@
     "/search/state": {
       "get": {
         "summary": "Search State",
-        "description": "How far reading the library for search has got, and what it waits for.",
+        "description": "How far reading the library for search has got, and writing its captions, and what they\nwait for.",
         "operationId": "search_state_search_state_get",
         "responses": {
           "200": {
@@ -5009,7 +5197,7 @@
     "/search/pause": {
       "post": {
         "summary": "Pause",
-        "description": "Pauses reading the library after the picture it's on, till it's asked to go on.",
+        "description": "Pauses reading the library (and writing captions) after the picture it's on, till it's\nasked to go on.",
         "operationId": "pause_search_pause_post",
         "responses": {
           "200": {
@@ -5033,7 +5221,7 @@
     "/search/resume": {
       "post": {
         "summary": "Resume",
-        "description": "Goes on reading the library.",
+        "description": "Goes on reading the library, and tries again a reader or caption writer that couldn't\nrun.",
         "operationId": "resume_search_resume_post",
         "responses": {
           "200": {
@@ -7225,6 +7413,168 @@
         ],
         "title": "BlurIn",
         "description": "Blur what's behind what's picked, as a big camera lens would."
+      },
+      "CaptionOut": {
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "you",
+                  "mado"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By"
+          },
+          "mado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mado"
+          },
+          "changed": {
+            "type": "boolean",
+            "title": "Changed"
+          },
+          "state": {
+            "$ref": "#/components/schemas/mado__api__captions__State"
+          },
+          "said": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Said"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Tool"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "by",
+          "mado",
+          "changed",
+          "state"
+        ],
+        "title": "CaptionOut",
+        "description": "A picture's caption, as its page shows it."
+      },
+      "CaptionsState": {
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "title": "On"
+          },
+          "written": {
+            "type": "integer",
+            "title": "Written"
+          },
+          "of": {
+            "type": "integer",
+            "title": "Of"
+          },
+          "reading": {
+            "type": "boolean",
+            "title": "Reading"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "each": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Each"
+          },
+          "busy": {
+            "type": "boolean",
+            "title": "Busy"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Tool"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "place": {
+            "type": "string",
+            "enum": [
+              "card",
+              "processor"
+            ],
+            "title": "Place"
+          }
+        },
+        "type": "object",
+        "required": [
+          "on",
+          "written",
+          "of",
+          "reading",
+          "failed",
+          "problem",
+          "each",
+          "busy",
+          "model",
+          "place"
+        ],
+        "title": "CaptionsState",
+        "description": "How far writing captions has got, after search's own reading, and what it waits for."
       },
       "CardOut": {
         "properties": {
@@ -11530,6 +11880,21 @@
         ],
         "title": "Opened"
       },
+      "OwnCaption": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "OwnCaption",
+        "description": "The owner's own words for a picture: empty, or Mado's caption as it is, gives Mado's\nback."
+      },
       "PaintHereIn": {
         "properties": {
           "style": {
@@ -14885,6 +15250,17 @@
             ],
             "title": "Score"
           },
+          "caption": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption"
+          },
           "words": {
             "anyOf": [
               {
@@ -15040,6 +15416,9 @@
           },
           "words": {
             "$ref": "#/components/schemas/WordsReader"
+          },
+          "captions": {
+            "$ref": "#/components/schemas/CaptionsState"
           }
         },
         "type": "object",
@@ -15052,7 +15431,8 @@
           "failed",
           "problem",
           "describer",
-          "words"
+          "words",
+          "captions"
         ],
         "title": "SearchState",
         "description": "How far reading the library for search has got, and what it waits for."
@@ -15236,6 +15616,11 @@
             ],
             "title": "Wordsreader",
             "default": "auto"
+          },
+          "captions": {
+            "type": "boolean",
+            "title": "Captions",
+            "default": true
           }
         },
         "type": "object",
@@ -17110,6 +17495,22 @@
           "told"
         ],
         "title": "YoursBack"
+      },
+      "mado__api__captions__State": {
+        "type": "string",
+        "enum": [
+          "shown",
+          "writing",
+          "paused",
+          "model",
+          "problem",
+          "off",
+          "small",
+          "empty",
+          "unreadable",
+          "outside",
+          "none"
+        ]
       },
       "mado__api__duplicates__Kind": {
         "type": "string",

@@ -5,6 +5,8 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineProvider, type LibraryFolder, type PictureItem } from "@/lib/engine";
 import {
+  captionModel,
+  captionsState,
   FOLDERS,
   fakeEngine,
   hit,
@@ -689,6 +691,65 @@ describe("Searching the Library", () => {
     expect(screen.getByText(/a search finds pictures by their names/)).toBeVisible();
   });
 
+  it("says the caption writer is on its way while captions are on", async () => {
+    const coming = searchState({
+      captions: captionsState({
+        written: 0,
+        model: captionModel({ state: "downloading", done: 40_000_000 }),
+      }),
+    });
+    library({ "/search": searchResults("harbour", [], { state: coming }) });
+    renderLibrary("/library?q=harbour");
+
+    expect(await screen.findByText(/Getting Mado's caption writer/)).toHaveTextContent(
+      "Getting Mado's caption writer for search: 40 MB of 265 MB. Till it's here, a search finds pictures by what they show, their words and their names.",
+    );
+    // Its state is said as it changes, not its numbers at every step.
+    expect(screen.getByText("40 MB").closest("[aria-live]")).toHaveAttribute("aria-live", "off");
+  });
+
+  it("offers to try again when the caption writer didn't come", async () => {
+    const failed = searchState({
+      captions: captionsState({
+        written: 0,
+        model: captionModel({
+          state: "failed",
+          done: 0,
+          problem: "Mado couldn't download it: offline.",
+        }),
+      }),
+    });
+    const fetch = library({
+      "/search": searchResults("harbour", [], { state: failed }),
+      "POST /tools/florence-2-base-ft/download": captionModel({ state: "downloading", done: 0 }),
+    });
+    renderLibrary("/library?q=harbour");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Mado couldn't get what search needs: Mado couldn't download it: offline.",
+    );
+    (await screen.findByRole("button", { name: "Try again" })).click();
+
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.some(([input]) =>
+          String(input).endsWith("/tools/florence-2-base-ft/download"),
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("doesn't wait for the caption writer while captions are off", async () => {
+    const off = searchState({
+      captions: captionsState({ on: false, model: captionModel({ state: "missing", done: 0 }) }),
+    });
+    library({ "/search": searchResults("harbour", [], { state: off }) });
+    renderLibrary("/library?q=harbour");
+
+    await screen.findByText(/pictures found for “harbour”|Nothing found/);
+    expect(screen.queryByText(/caption writer/)).not.toBeInTheDocument();
+  });
+
   it("offers to try again when its model didn't come", async () => {
     const failed = searchState({
       describer: searchModel("siglip-base-patch16-224", {
@@ -726,6 +787,8 @@ describe("Searching the Library", () => {
     expect(await screen.findByText(/so far: search covers those/)).toHaveTextContent(
       "Read 2,340 of 18,200 so far: search covers those.",
     );
+    // Read aloud as it starts and stops, not at every step.
+    expect(screen.getByText("2,340").closest("[aria-live]")).toHaveAttribute("aria-live", "off");
     screen.getByRole("button", { name: "Pause" }).click();
 
     await waitFor(() =>

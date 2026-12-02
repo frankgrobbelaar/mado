@@ -19,7 +19,7 @@ on your own Windows PC. Nothing is uploaded, and nothing changes until you say.
   <br>
   <sub>Free and open source · No account · Windows 10 and 11</sub>
   <br>
-  <sub><b>Early days.</b> Mado keeps your library, camera RAW and HDR photos and all, finds its duplicates and bursts, renames pictures by when they were taken, and finds a picture from a few words describing it or the words it shows; it makes pictures right for any screen or print, gives them looks, paints them after a painter or in any picture's style, erases or cuts out what you click, takes out noise, blur, JPEG blocks and darkness, restores old photos' scratches and colour, blurs a picture as a lens would by its depth or makes it a moving 3D photo, saves any picture as it is in another format, works on many at once, and makes wallpapers to fit your monitors exactly.</sub>
+  <sub><b>Early days.</b> Mado keeps your library, camera RAW and HDR photos and all, finds its duplicates and bursts, renames pictures by when they were taken, writes a caption for each saying what it shows, and finds a picture from a few words describing it, its caption or the words it shows; it makes pictures right for any screen or print, gives them looks, paints them after a painter or in any picture's style, erases or cuts out what you click, takes out noise, blur, JPEG blocks and darkness, restores old photos' scratches and colour, blurs a picture as a lens would by its depth or makes it a moving 3D photo, saves any picture as it is in another format, works on many at once, and makes wallpapers to fit your monitors exactly.</sub>
   <br>
   <br>
 </p>
@@ -121,8 +121,10 @@ and History puts it back as it was. To make room, Mado can shrink the library on
 it over: each JPEG becomes a JPEG XL that keeps every bit of it (the very JPEG can be made again
 from it), or, if you'd rather save more, an AVIF that looks the same; PNGs become lossless WebP.
 Each new file is checked before its original goes into quarantine, and History puts it back.
-A picture doesn't have to be in the library: drop it on the window, paste it, or right-click it in
-File Explorer (on Windows 11, under Show more options).
+Mado writes a caption for each picture, a sentence saying what it shows, there on its page for you
+to change or write your own, and a search finds a picture from a few words describing it, its
+caption, or the words it shows. A picture doesn't have to be in the library: drop it on the
+window, paste it, or right-click it in File Explorer (on Windows 11, under Show more options).
 
 ![The Library: your folders, and their pictures by the day they were taken](docs/readme/library.png)
 
@@ -181,6 +183,7 @@ it, and each runs on your PC.
 | BiRefNet lite | Best: cuts out a picture's subject with the finest edges (downloaded the first time, 224 MB) | MIT |
 | SigLIP base | Reads what each picture shows, so a search finds it from a few words describing it, and finds pictures like one (downloaded the first time you search, 208 MB) | Apache-2.0 |
 | PP-OCRv6 small | Best: reads the words in pictures, so a search finds them by what they say (downloaded the first time you search, 31 MB); Fast is Windows' own reader | Apache-2.0 |
+| Florence-2 base | Writes a caption for each picture saying what it shows, on its page and found by search (downloaded the first time you search, 265 MB) | MIT |
 | SCUNet | Takes noise out, and the noise brightening a dark photo brings out; JPEG blocks at Fast (downloaded the first time, 73 MB) | Apache-2.0, MIT |
 | FBCNN | Best: takes JPEG blocks and the halos round letters out, as hard as you choose (downloaded the first time, 288 MB) | Apache-2.0, MIT |
 | NAFNet | Mends blur from a shaking camera or a moving subject, held back where a picture is flat (downloaded the first time, 69 MB) | MIT, Apache-2.0 |

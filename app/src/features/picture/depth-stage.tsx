@@ -20,6 +20,7 @@ import {
 } from "@/lib/engine";
 import { about, stem } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useDescribed } from "./caption";
 import { bandAt, bandOf, bandTo, depthNames, hasDepth, readsDepth } from "./depth";
 import type { MotionMaker } from "./motion";
 import { restored } from "./restore";
@@ -125,6 +126,7 @@ function Fitted(props: {
   card: boolean;
 }) {
   const { picture, depth } = props;
+  const described = useDescribed(picture.id);
   const area = useRef<HTMLDivElement>(null);
   const box = useBox(area);
   const fit = fitted(box, (picture.width ?? 1) / (picture.height ?? 1));
@@ -264,6 +266,7 @@ function Fitted(props: {
           <img
             src={shown}
             alt={`${stem(picture.name)}${props.held || !props.after ? "" : `, ${props.label}`}`}
+            aria-description={described}
             draggable={false}
             className="pointer-events-none size-full animate-fade-in object-contain"
           />
@@ -335,6 +338,7 @@ function Fitted(props: {
  * playing round and round (an animated WebP shown as a picture). */
 export function MotionStage(props: { picture: PictureDetails; maker: MotionMaker }) {
   const { picture, maker } = props;
+  const described = useDescribed(picture.id);
   const motion = maker.motion;
   const done = motion?.state === "done";
   const video = usePictureImage(done && motion ? `/motion/${motion.id}/video` : null);
@@ -348,6 +352,7 @@ export function MotionStage(props: { picture: PictureDetails; maker: MotionMaker
             <img
               src={video.address}
               alt={`${stem(picture.name)}, moving through its depth`}
+              aria-description={described}
               className="max-h-full max-w-full animate-fade-in object-contain"
             />
           ) : (
@@ -367,6 +372,7 @@ export function MotionStage(props: { picture: PictureDetails; maker: MotionMaker
             <img
               src={view.address}
               alt={stem(picture.name)}
+              aria-description={described}
               className={cn(
                 "max-h-full max-w-full object-contain",
                 making && "opacity-60 transition-opacity duration-320 ease-mado",

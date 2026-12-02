@@ -8,6 +8,20 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+### Added
+- Captions: Mado writes a sentence for every picture in your library saying what it shows, on the
+  PC with Florence-2 (a 265 MB download, fetched the first time you search your library), once
+  search has read the library, the picture you're looking at first. It's on the picture's page
+  under its name, marked "Mado's guess", as it can be wrong; click it to change it or write your
+  own (Enter keeps it, Esc leaves it as it was), and Mado never writes over your words, saying
+  when the picture changed since you wrote them; they're kept when you take a folder out of the
+  library, and follow a picture you move or rename. A search finds a picture whose caption says
+  what you typed (your own words in any language), beside what it looks like, and a picture found
+  by what it shows has its caption under it. A picture from outside the library is described when
+  you ask. Captions are on in Settings › General › Search, with how far writing has got; off, Mado
+  writes no more and keeps those it wrote. Nothing is written into your pictures, and screen
+  readers read a picture's caption as its description.
+
 ## 0.19.0 - 2026-12-02
 
 ### Added

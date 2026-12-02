@@ -11,6 +11,7 @@ import {
 } from "@/lib/engine";
 import { stem } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useDescribed } from "./caption";
 import type { Picked } from "./editing";
 import { fitted, useBox } from "./stage-box";
 
@@ -50,6 +51,7 @@ export function EditStage(props: {
   onStroke: (stroke: Stroke) => void;
 }) {
   const { picture, picked, tool, held } = props;
+  const described = useDescribed(picture.id);
   const area = useRef<HTMLDivElement>(null);
   const box = useBox(area);
   const width = picture.width ?? 1;
@@ -145,6 +147,7 @@ export function EditStage(props: {
           <img
             src={shown}
             alt={stem(picture.name)}
+            aria-description={described}
             draggable={false}
             className="pointer-events-none absolute inset-0 size-full animate-fade-in object-fill"
           />

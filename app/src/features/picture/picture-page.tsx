@@ -55,6 +55,7 @@ import { madeWith, size, split, stem, takenOn } from "@/lib/format";
 import { type How, type Step, type Undoable, useHistory } from "@/lib/history";
 import { useSettled } from "@/lib/settled";
 import { cn } from "@/lib/utils";
+import { CaptionLine } from "./caption";
 import { type Choices, carried, FIRST, forVersion, said, withoutGone } from "./choices";
 import { DEPTH_MODEL, hasDepth, readsDepth, withDepth } from "./depth";
 import { DepthStage, MotionStage } from "./depth-stage";
@@ -627,6 +628,7 @@ export function PicturePage() {
                 {picture.data.gainMap.why} Mado shows and saves it as an ordinary picture.
               </p>
             )}
+            {picture.data && <CaptionLine key={picture.data.id} picture={picture.data} />}
           </div>
           {picture.data && !picture.data.aside && !picture.isError && (
             // Its heart, and the wallpaper studio with it chosen: the picture's own, on any tab.

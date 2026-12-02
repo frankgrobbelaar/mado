@@ -1,8 +1,13 @@
+import { useId } from "react";
+import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
-import { ReadingNote } from "@/features/library/search-results";
+import { Switch } from "@/components/ui/switch";
+import { CaptionsNote, ReadingNote } from "@/features/library/search-results";
 import {
+  type SearchState,
   type Settings,
   type Tool,
+  useDownloadTool,
   useSaveSettings,
   useSearchState,
   useSettings,
@@ -20,7 +25,10 @@ const READERS = [
  * Search, in Settings › General, as no board draws it, in the Saving panel's pattern: how far
  * reading the library has got (with Pause), and which reader reads the words in pictures: Fast,
  * Windows' own, with nothing to download; Best, PP-OCRv6, a download; or as this PC suits (Best on
- * a graphics card). Changing it reads the words again in the background.
+ * a graphics card). Changing it reads the words again in the background. And captions: a
+ * sentence for every picture, written by Florence-2 once search has read the library, on till
+ * turned off, which stops writing and keeps what was written (the switch says so), with how far
+ * writing has got, as reading's.
  */
 export function SearchPanel() {
   const settings = useSettings();
@@ -33,6 +41,15 @@ export function SearchPanel() {
   const tags = words?.languages ?? [];
   const best = words?.model;
   const describer = state?.describer;
+  const captionsId = useId();
+  const download = useDownloadTool();
+  const model = state?.captions.model ?? null;
+  // Florence-2 to get now, as the owner asks: not here yet while captions are on, or a download
+  // that didn't finish (even one refused before).
+  const getModel =
+    model && state?.captions.on && (model.state === "missing" || model.state === "failed")
+      ? model
+      : null;
   return (
     <Panel
       title="Search"
@@ -70,6 +87,48 @@ export function SearchPanel() {
           onChange={(wordsReader) => change({ wordsReader })}
         />
       </div>
+      <div className="flex flex-col gap-2 border-rule border-t pt-3">
+        <div className="flex items-center gap-3.5">
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <label htmlFor={captionsId} className="cursor-pointer font-semibold text-14">
+              Captions
+            </label>
+            <span className="text-13 text-fg-muted">
+              A sentence for every picture, saying what it shows, on its page and found by search.
+              Mado writes them in English once your library is read, and they can be wrong. Off,
+              Mado writes no more and keeps those it wrote.
+            </span>
+            {state?.captions.model && (
+              <span className="font-mono text-12 text-fg-faint">
+                Florence-2 base, {size(state.captions.model.size)}
+                {captionsModelState(state)}
+              </span>
+            )}
+            {model?.state === "failed" && model.problem && (
+              <span role="alert" className="text-13 text-broken-fg">
+                {model.problem}
+              </span>
+            )}
+          </span>
+          {getModel && (
+            <Button
+              size="sm"
+              className="font-medium"
+              disabled={download.isPending}
+              onClick={() => download.mutate({ path: `/tools/${getModel.id}/download` })}
+            >
+              {getModel.state === "failed" ? "Try again" : "Get it"}
+            </Button>
+          )}
+          <Switch
+            id={captionsId}
+            checked={stored?.captions ?? true}
+            disabled={!stored}
+            onCheckedChange={(captions) => change({ captions })}
+          />
+        </div>
+        {state && <CaptionsNote state={state} always />}
+      </div>
       {save.isError && (
         <p role="alert" className="text-13 text-broken-fg">
           {save.error.message}
@@ -77,6 +136,25 @@ export function SearchPanel() {
       )}
     </Panel>
   );
+}
+
+/** Where Florence-2's download has got, and where it reads. */
+function captionsModelState(state: SearchState): string {
+  const model = state.captions.model;
+  if (!model) return "";
+  switch (model.state) {
+    case "ready":
+      return state.captions.place === "processor" ? ", here, on the processor" : ", here";
+    case "downloading":
+    case "unpacking":
+      return `, downloading: ${Math.round((model.done / Math.max(model.size, 1)) * 100)}%`;
+    case "failed":
+      return ", didn't download";
+    default:
+      return state.captions.on
+        ? ", downloaded the first time you search your library"
+        : ", downloaded once captions are on";
+  }
 }
 
 /** Where Best's download has got. */

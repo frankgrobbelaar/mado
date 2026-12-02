@@ -11,6 +11,7 @@ from pydantic.alias_generators import to_camel
 
 from mado import db
 from mado.ai import Ai
+from mado.captions import Captions
 from mado.changes import Changes
 from mado.config import DataPaths
 from mado.deleting import Deletes
@@ -121,6 +122,11 @@ def _search(request: Request) -> Search:
     return found
 
 
+def _captions(request: Request) -> Captions:
+    found: Captions = request.app.state.captions
+    return found
+
+
 def _changes(request: Request) -> Changes:
     found: Changes = request.app.state.changes
     return found
@@ -157,6 +163,7 @@ FirstLook = Annotated[Samples, Depends(_samples)]  # See it first's pictures
 Finding = Annotated[Finder, Depends(_finder)]  # duplicates and bursts, found in the background
 Editors = Annotated[Editor, Depends(_editor)]  # editing by clicking: parts picked, edits made
 Searching = Annotated[Search, Depends(_search)]  # the library read for search, and finding in it
+Captioning = Annotated[Captions, Depends(_captions)]  # captions written, kept and found
 Depthing = Annotated[Depths, Depends(_depths)]  # each picture's depth, read once and kept
 Changing = Annotated[Changes, Depends(_changes)]  # checked changes the owner approved
 Renaming = Annotated[Renames, Depends(_renames)]  # renaming by date taken: proposals, renaming

@@ -374,7 +374,7 @@ function Made({ made }: { made: MadeToday }) {
 }
 
 /** The library at a glance: its pictures, each folder's share of them, and how far it's been
- * read for search while it's being read. */
+ * read for search and its captions written, while they are. */
 function YourLibrary({ library }: { library: Library }) {
   const search = useSearchState().data;
   const parts = library.parts.filter((part) => part.pictures > 0);
@@ -424,6 +424,14 @@ function YourLibrary({ library }: { library: Library }) {
             <Row
               label={search.paused ? "Read for search, paused" : "Read for search"}
               value={`${count(search.read)} of ${count(search.of)}`}
+            />
+          )}
+        {search?.captions.on &&
+          search.captions.model?.state === "ready" &&
+          search.captions.written + search.captions.failed < search.captions.of && (
+            <Row
+              label={search.paused ? "Captions written, paused" : "Captions written"}
+              value={`${count(search.captions.written)} of ${count(search.captions.of)}`}
             />
           )}
       </dl>

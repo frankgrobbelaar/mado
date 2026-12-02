@@ -11,6 +11,7 @@ import {
 } from "@/lib/engine";
 import { stem } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useDescribed } from "./caption";
 import { fitted, useBox } from "./stage-box";
 
 const LABEL = "absolute rounded-4 bg-black/70 px-2.5 py-1 text-12 text-white";
@@ -34,6 +35,7 @@ export function ScratchStage(props: {
   onStroke: (stroke: Stroke) => void;
 }) {
   const { picture, scratches } = props;
+  const described = useDescribed(picture.id);
   const area = useRef<HTMLDivElement>(null);
   const box = useBox(area);
   const width = picture.width ?? 1;
@@ -112,6 +114,7 @@ export function ScratchStage(props: {
           <img
             src={shown}
             alt={stem(picture.name)}
+            aria-description={described}
             draggable={false}
             className="pointer-events-none absolute inset-0 size-full animate-fade-in object-fill"
           />

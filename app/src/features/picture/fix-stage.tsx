@@ -14,6 +14,7 @@ import {
 } from "@/lib/engine";
 import { about, stem } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useDescribed } from "./caption";
 import { brightening, fixed, fixModels, fixNames, hasFix } from "./fixes";
 import { hasRestore, restored, restoreModels, restoreNames } from "./restore";
 import { capitalised, LABEL, PartsCompared, Side, Slider, useSlow } from "./size-stage";
@@ -144,6 +145,7 @@ function FittedCompare(props: {
   card: boolean;
 }) {
   const { picture } = props;
+  const described = useDescribed(picture.id);
   const area = useRef<HTMLDivElement>(null);
   const box = useBox(area);
   const fit = fitted(box, (picture.width ?? 1) / (picture.height ?? 1));
@@ -187,6 +189,7 @@ function FittedCompare(props: {
             shown={shown}
             offset={undefined}
             label={stem(picture.name)}
+            described={described}
             clip={null}
           />
           {props.after && (
@@ -195,6 +198,7 @@ function FittedCompare(props: {
               shown={shown}
               offset={undefined}
               label={`${stem(picture.name)}, fixed`}
+              described={described}
               clip={`inset(0 0 0 ${split * 100}%)`}
             />
           )}

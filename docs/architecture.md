@@ -27,7 +27,7 @@ flowchart LR
 | --- | --- | --- |
 | Shell | `app/src-tauri` | The window and its title bar, one instance at a time, the engine's lifetime, updates, the tray; the paths Windows hands Mado, the files copied in File Explorer, and File Explorer's "Open in Mado" |
 | UI | `app/src` | Every screen. Reads and changes things only through the engine's API |
-| Engine | `engine/src/mado` | The library (its folders, the scan, the watcher, the copies the window shows, duplicates and bursts, favourites, search: the library read for what each picture shows and the words in it), editing pictures by clicking, fixing them (noise, blur, JPEG blocks, dark photos) and restoring old photos (scratches and dust, colour, faded colours), making them right for a screen (the AI models on the graphics card), giving them depth (portrait blur, fog, tilt-shift) and a look, and saving them (an HDR photo with its gain map, or a picture as it is), 3D photos (a video of a picture moving by its depth), many at once in the queue with recipes and watch folders, renaming by date taken (reviewed, then a picture at a time, the library following), the wallpaper studio (the monitors and Windows' wallpaper, every day if wanted), History and the quarantine, this PC's check, Setup's downloads, settings, backups, the export, the database |
+| Engine | `engine/src/mado` | The library (its folders, the scan, the watcher, the copies the window shows, duplicates and bursts, favourites, search: the library read for what each picture shows and the words in it, and its captions written), editing pictures by clicking, fixing them (noise, blur, JPEG blocks, dark photos) and restoring old photos (scratches and dust, colour, faded colours), making them right for a screen (the AI models on the graphics card), giving them depth (portrait blur, fog, tilt-shift) and a look, and saving them (an HDR photo with its gain map, or a picture as it is), 3D photos (a video of a picture moving by its depth), many at once in the queue with recipes and watch folders, renaming by date taken (reviewed, then a picture at a time, the library following), the wallpaper studio (the monitors and Windows' wallpaper, every day if wanted), History and the quarantine, this PC's check, Setup's downloads, settings, backups, the export, the database |
 
 The shell stays small on purpose: logic that isn't about the window or the process belongs in the
 engine, where it is easy to test.
@@ -231,6 +231,34 @@ flowchart LR
 | Reading and finding | `mado/search.py` | The thread that reads, a picture at a time, paused or not, taking turns at the card's lock; the vectors in search.db and in memory (loaded when a search comes, let go after ten quiet minutes); the words in the database |
 | The API | `mado/api/search.py` | `/search`, `/search/like/{id}`, `/search/state`, pausing; a picture's neighbours (`api/pictures.py`) and Many at once (`api/batches.py`) from what a search found |
 | The UI | `features/library/search-results.tsx`, `features/settings/search-panel.tsx` | The results in groups with the notes above them; Settings › General › Search |
+
+## Captions
+
+Every library picture gets a caption, a sentence saying what it shows, written by Florence-2 on
+search's own thread once search has read the library (a picture whose page is open first), from
+the thumbnail the scan made, and again once its file changes; it's shown on the picture's page.
+The owner can change it or write their own, which Mado never writes over nor loses (kept when a
+picture's record goes, following a picture moved). A search finds a picture whose caption says
+what was searched for, its caption raising SigLIP's own score (the owner's words always find it,
+in any language). docs/stack/captions.md has the model, the ranking and what was measured.
+
+```mermaid
+flowchart LR
+    reading["reading (mado/search.py)"] -- "search's own first, then a few a turn" --> writing["captions (mado/captions.py)"]
+    writing -- "the thumbnail: Florence-2 (card or processor; its decoder the processor)" --> kept[("captions: Mado's and the owner's; caption_words: FTS5; kept_captions")]
+    page["a picture's page"] -- "/pictures/{id}/caption" --> kept
+    page -- "waits for it: written next" --> writing
+    box["the Library's search box"] -- "/search" --> finding["described: SigLIP raised by captions"]
+    kept --> finding
+```
+
+| Part | File | Does |
+| --- | --- | --- |
+| The rules | `mado/core/captions.py` | Pure: a picture as Florence-2 takes it, the prompt padded, the decoder's next token, the caption's words cleaned; a search's words in captions and how much a caption raises SigLIP's score |
+| The model | `mado/florence.py` | Florence-2's five files: the picture read (card when it has room, `ai.HELD`), its caption written, the decoder on the processor with its caches |
+| Writing and keeping | `mado/captions.py` | Writing on search's thread (pausing with it, resting while the queue has the card), the owner's own words (kept when a record goes, following a picture moved: `follow` after each scan), a picture from outside the library on asking, what a search's words find |
+| The API | `mado/api/captions.py`, `mado/api/search.py` | `/pictures/{id}/caption` (and keeping the owner's words, still right, writing it now); captions' progress in `/search/state`; captions in what `/search` finds |
+| The UI | `features/picture/caption.tsx`, `features/settings/search-panel.tsx`, `features/library/search-results.tsx` | The caption under a picture's name, edited in place; Settings' switch and progress; the notes and a found picture's caption |
 
 ## Making a picture right for a screen
 
@@ -557,7 +585,7 @@ Change a contract on both sides in the same commit.
 | Route | For |
 | --- | --- |
 | `GET /health` | Is the engine up, its version, the data folder, the schema version (0 while the records are damaged) |
-| `GET /settings`, `PUT /settings` | The owner's choices: whether Setup is done, Saving, whether a watch folder's big batch waits for the night, and search's reader of words |
+| `GET /settings`, `PUT /settings` | The owner's choices: whether Setup is done, Saving, whether a watch folder's big batch waits for the night, search's reader of words, and whether captions are written (turned on, Florence-2 is fetched) |
 | `GET /tools`, `POST /tools/{id}/download` | What Mado downloads (ffmpeg, LibRaw, the AI models fetched when asked), each one's state, and fetching it |
 | `GET /backups`, `POST /backups`, `POST /backups/import`, `POST /backups/{name}/restore` | The backups, one made by hand, importing an export, restoring one as the engine starts again |
 | `GET /data`, `POST /export` | What the data folder holds, by part (pictures pasted and Mado's wallpapers too), and the export zip |
@@ -570,9 +598,10 @@ Change a contract on both sides in the same commit.
 | `GET /scan` | How the latest scan went, or is going: its stage, what it found and read, time left, folders not connected, what came and went |
 | `GET /pictures` | A page of pictures by the day they were taken (`folder`, `dir`, `q`, `order`, `after`, `limit`; `favourites`, only the favourites, from outside the library too), with each day on it counted whole, a group's kept picture tagged ("burst of 5", "2 copies"), each picture's heart, whether it's a camera RAW (`waiting` while Mado's RAW reader comes), and whether it's an HDR photo whose gain map Mado reads (`hdr`) |
 | `GET /pictures/{id}`, `GET /pictures/{id}/neighbours` | One picture in full (from outside the library too: where it lives, pasted, in a quarantine; looked at as its file is now, 404 with why once it went; asking counts as opening it), with an HDR photo's gain map as its headers say now (`gainMap`: whether Mado reads it and why not, how many stops brighter, an HDR base, colour, its size); the pictures either side of it in the list it was opened from (a search's results, or More like this, in their order), none for one from outside |
-| `GET /search` | What the Library's search box finds (`q`, in a folder, `dir`, or the favourites): the pictures whose words match (the words, the matched ones marked), those that look like what was described (SigLIP's score past its cut, best first), and those with every word in their name, each picture once, those on a drive away marked; whether the search reads as English, a writing the words reader can't read; how far reading has got and what it waits for. The first search fetches what reading needs |
+| `GET /search` | What the Library's search box finds (`q`, in a folder, `dir`, or the favourites): the pictures whose words match (the words, the matched ones marked), those that look like what was described (SigLIP's score, raised where a caption says it, past its cut, best first, each with its caption), and those with every word in their name, each picture once, those on a drive away marked; whether the search reads as English, a writing the words reader can't read; how far reading has got and what it waits for. The first search fetches what reading needs |
 | `GET /search/like/{id}` | The library's pictures most like one, nearest first (it read there and then when it hasn't been) |
-| `GET /search/state`, `POST /search/pause`, `POST /search/resume` | How far reading the library for search has got (read, of, reading, paused, the queue on the card, pictures that couldn't be read now, a reader that couldn't run), SigLIP's download and the words reader (the owner's choice, the one in use, its download, Windows' languages, where Best runs); pausing it, and going on, which tries again what couldn't be read |
+| `GET /search/state`, `POST /search/pause`, `POST /search/resume` | How far reading the library for search has got (read, of, reading, paused, the queue on the card, pictures that couldn't be read now, a reader that couldn't run), SigLIP's download and the words reader (the owner's choice, the one in use, its download, Windows' languages, where Best runs), and writing captions (on, written, of, writing now, couldn't be read, a writer that couldn't run, seconds each lately, the queue on the card, Florence-2's download, where it reads); pausing it (captions too), and going on, which tries again what couldn't be read |
+| `GET /pictures/{id}/caption`, `PUT /pictures/{id}/caption`, `POST /pictures/{id}/caption/still-right`, `POST /pictures/{id}/caption/write` | A picture's caption (the owner's words or Mado's, Mado's for the editor, whether the picture changed since the owner wrote theirs, and why there's none: being written, paused, the model, off, too small, nothing to say, couldn't be read, from outside the library); asking for one of the library's writes it next. The owner's own words kept (empty, or Mado's own, gives Mado's back; 500 letters at most, 422 past it), still right after the picture changed, or written now (from outside the library there and then; Florence-2 fetched first when it isn't here) |
 | `POST /open` | Paths dropped, picked, pasted or handed over by Windows: one picture as Mado knows it, with what else came and was left out; several, or a folder, as Many at once takes them; 404 or 422, with why, when none of it is a picture |
 | `POST /pasted` | A picture from the clipboard (PNG), kept in the data folder and said as a picture outside the library; the same picture again is the one kept; 413 past 2^26 pixels (about 67 megapixels) |
 | `GET /pictures/{id}/thumbnail`, `/view`, `/full` | Its copies (WebP, or the picture itself at full size where the window shows its format), kept by the window (their addresses carry the picture's version); a camera RAW's thumbnail from its camera's preview, its view and full size developed, and one that won't develop marked as one that won't open; an HDR photo's view, and a HEIC's full size, an Ultra HDR JPEG |
@@ -667,7 +696,8 @@ Change a contract on both sides in the same commit.
   with `mado export`): the database, its settings, the library's folders (`folders.json`), every
   picture with what Mado read of it (`pictures.csv`, marked as damaged when it is, and
   whether it's an HDR photo), the words read
-  in each for search (`words.csv`), History (`history.csv`, with what each picture was made for and with, what was edited, what restoring, the fixes and the depth tools did, each picture set aside, the one kept and its review, each picture renamed or deleted, its change and the files beside it that went with it), the changes the owner approved (`changes.json`: renaming by date taken and deleting, what they chose and how it ended), the owner's looks (`looks.json`, and each as a `.cube` file in `looks/`), their painting styles (`styles.json`, each style's numbers, and the small copy it's known by in `styles/`), their recipes (`recipes.json`) and watch folders (`watch-folders.json`), what they decided of duplicates and bursts (`duplicates.json`: pictures not the same, which they keep, each setting aside), their favourites (`favourites.json`) and the wallpaper studio (`wallpaper.json`), and a manifest. It grows with the
+  in each for search (`words.csv`), each picture's captions (`captions.csv`: Mado's caption and the
+  owner's own words, theirs for pictures not in the library now too), History (`history.csv`, with what each picture was made for and with, what was edited, what restoring, the fixes and the depth tools did, each picture set aside, the one kept and its review, each picture renamed or deleted, its change and the files beside it that went with it), the changes the owner approved (`changes.json`: renaming by date taken and deleting, what they chose and how it ended), the owner's looks (`looks.json`, and each as a `.cube` file in `looks/`), their painting styles (`styles.json`, each style's numbers, and the small copy it's known by in `styles/`), their recipes (`recipes.json`) and watch folders (`watch-folders.json`), what they decided of duplicates and bursts (`duplicates.json`: pictures not the same, which they keep, each setting aside), their favourites (`favourites.json`) and the wallpaper studio (`wallpaper.json`), and a manifest. It grows with the
   schema. Settings imports one too: the database it holds
   is restored like a backup as the engine starts again, and what Mado knew till then is backed up
   first. An export from a newer Mado waits for an update.

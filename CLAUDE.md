@@ -8,7 +8,7 @@ own tool: one user, one PC, never commercial, no sign-in. The code is shared und
 licence: anyone may fork it, but the repo takes no contributions. It's the sibling of Kura (an
 anime library) and Maku (TV series and films), and stands on their foundations.
 
-**Where it stands (2026-11-29):** scoped with the owner and the repo set up on Kura's
+**Where it stands (2026-12-02):** scoped with the owner and the repo set up on Kura's
 foundations: CI, the installer, the updater and the downloads page; the window with its engine and
 token, Setup fetching ffmpeg, Settings (light or dark, Start with Windows, updates, nightly backups
 and restoring one, the export), and records damaged past use. The look is Graphite, the owner's
@@ -93,7 +93,11 @@ twice); and shrinking the library, the second of the Later list (smaller files t
 or are exactly the same: each JPEG a JPEG XL that keeps every bit of it, or an AVIF, PNGs, TIFFs and
 BMPs lossless WebP; proposed for a folder, the pictures ticked or the whole library and reviewed
 with an estimate; each new file checked before its original goes into quarantine, the library
-following; History puts each original back; Mado reads the JPEG XL files it makes everywhere).
+following; History puts each original back; Mado reads the JPEG XL files it makes everywhere); and
+captions, the third (a sentence for every library picture saying what it shows, written on the PC
+by Florence-2 once search has read the library, the picture open first; on its page under its
+name, marked as Mado's guess, changed or written by the owner and never written over; found by
+search; a picture from outside the library described when asked).
 Next: the rest of the Later list, by [What's next](#whats-next).
 
 ## Ground rules
@@ -1484,6 +1488,119 @@ Everything decided so far. Don't ask again; change only with the owner.
   library every minute; the Deflate64 inflater misread a stored block after a compressed one;
   the primary action left out folders past the first 500; a paused shrinking couldn't go on once
   the page was left; and History's numbers after a put back.
+- Captions, as built (2026-12-02, the owner, 2026-11-24: "do it"; Claude's calls while the owner is
+  away; docs/stack/captions.md): every library picture gets a sentence saying what it shows, written
+  on the PC by Florence-2 base ft (MIT, Microsoft's, as onnx-community's conversion; 265 MB from
+  `models-4`: the vision encoder in four bits, the token embeddings, encoder and merged decoder in
+  int8, the tokenizer), one model with no Fast and Best (report-4: no precision read better, none is
+  quicker on the processor). The vision encoder and encoder go on the card while DirectX says this
+  process has room for their 812 MB beside the queue's heaviest model (`ai.HELD` 2.5 GB, as
+  PP-OCRv6's), else the processor; the decoder always on the processor (on DirectML its cached steps
+  come back as garbage without I/O binding, and it's quicker there); the processor's parts on two
+  cores, as six were only a tenth quicker (2.91 s against 3.24 s) and would take the whole
+  processor. The short caption ("What does the image describe?"): greedy, no three tokens repeated,
+  256 new tokens at most, the prompt padded to 16 as report-4's chosen set read it; Mado's port
+  wrote the reference code's caption for all 330 made-up scenes. The paragraph the brief offered for
+  search isn't written: measured with real captions, its words found no picture the short caption
+  and SigLIP didn't (823 of 900 right with or without it) and let in others, and it took 0.73 s of a
+  caption's 1.19 s on the card; nor the detailed caption, which names the subject least. It reads
+  the scan's thumbnail (512 px, WebP 80), as search does, nothing decoded twice: from it the caption
+  named the subject in 80.3% of the 330 scenes against 83.9% from the picture (p = 0.07) and
+  invented as often (17.9% and 17.0%), where decoding again would cost a HEIC an ffmpeg run and a
+  RAW a development. Written by search's own thread (`mado/captions.py`) after search's own reading:
+  each turn the captions the owner waits for first (a picture from outside the library asked about,
+  even while reading is paused; then the library's pages open, the last opened first), then search's
+  reading, and only when that has nothing, four captions, newest file first, so the search box
+  covers the library first (0.30 s a picture against 0.44 s) and a new picture is searched before
+  any caption, and a page opened meanwhile waits for the caption being written, not the four;
+  search's work isn't asked for again till the next wake or 30 s on (a page waiting only nudges the
+  thread), so captions don't look through the whole library every four pictures; one picture's
+  problem, foreseen or not, or its record going while it's written, never stops the thread. Again
+  once a picture's file changes; one deleted and put back keeps its caption; never one from outside
+  the library by itself, in a quarantine, that won't open or is marked as damaged, a RAW waiting for
+  its reader, nor one on a drive away (its caption stays); one under 32 pixels on its shorter side
+  kept as too small, never given to the model. It pauses with search's reading (one Pause), rests
+  while Florence-2 can't run (Try again is Go on, and a page's picture keeps its place through it),
+  counts a picture that couldn't be read now and tries it after the next scan, rests nine times its
+  turn on the card while the queue makes a picture, and stops after the picture it's on once
+  captions are turned off; search's reader minds neither a scan going on nor a PC on battery, so
+  neither does it. The model comes by itself the first time the library is searched while captions
+  are on (as SigLIP), and as the owner asks (turning captions on, Get it and Try again on a
+  picture's page and in Settings) even after a download refused before; never in Setup nor by a page
+  shown; listed in `downloads.json`. Captions are on till turned off (Settings › General › Search,
+  "Captions", with how far writing has got, how long the rest takes, and Florence-2's download), as
+  the owner asked for every picture to get one and the reading pauses and gives the card to the
+  queue; off, nothing more is written and what was written stays, shown and found (writing it again
+  would take the same hours; the switch says so, and a picture's page says they're off and where).
+  Progress is said where search's is: the Library's notes once search has read the library, Home's
+  Your library while they're written, Settings. A picture from outside the library is described when
+  asked ("Describe it", there and then; before the model's here the page says so, with Get it, and
+  the caption is written the moment it comes), as its page is any picture's page and a caption is
+  what a screen reader reads; kept while Mado remembers it, never searched, and still its own if its
+  folder joins the library. Kept in mado.db (migration 19: `captions`, by the file as Mado read it,
+  with the owner's own words and the file as it was when they wrote them; FTS5's `caption_words`,
+  stemmed as English is; `kept_captions`, the owner's words of a record deleted, by its file's name,
+  size and time), in backups and the export (`captions.csv`, the owner's words not in the library
+  too). The owner's words are never lost: a trigger keeps them before any picture's record goes (a
+  folder taken out), and the same file takes them back once recorded again; captions follow a
+  picture moved or renamed in File Explorer to where it went (the same size and time, as a heart
+  does), Mado's with them as the file is the same, the owner's onto the caption reading wrote for
+  the new record if it came first, the scans taken in their order, as clocks can go back, all of a
+  scan's moves at once; a picture Mado shrinks or puts back keeps its captions as they are, as it
+  looks the same, and a JPEG XL is captioned as the JPEG inside it. On a picture's page (one caption
+  line a picture, so nothing being edited carries over to the next, and a keep's answer goes to the
+  picture it was for) the caption sits under its name and facts in Graphite's sans, one line, the
+  whole sentence on hover; Mado's is marked "Mado's guess", the fewest words for "Mado wrote it and
+  it can be wrong", and heard in the caption's own name. A click (or Enter) edits it in place, the
+  shared field (`components/ui/input.tsx`) in the caption's own type: Enter keeps it, Esc leaves it
+  as it was, leaving the field (or "Mado's caption" beside it) keeps it, its own Ctrl+Z (a caption
+  is kept at once, so it isn't one of the page's Undo steps, which are choices before Save), the
+  focus back on the caption after, and on the field after a keep that failed; "Mado's caption" types
+  Mado's back into the field; kept empty or as Mado's, Mado's shows again. Mado never writes over
+  the owner's words: a picture that changes is read again into Mado's alone, and the page says "You
+  wrote this before the picture changed" with Still right and Edit. The page's keys (Delete, the
+  arrows, \) never act on what's typed. The small things: being written, waiting while reading is
+  paused (Go on), the model to get, coming and not come (offline, no room: its own words, Try
+  again), the writer that couldn't run, too small, nothing to say, couldn't be read now, a long
+  caption on one line, captions off, a picture in a quarantine shown but not edited, a caption that
+  couldn't be got and a Go on, Try again or Still right that didn't work, each in words; Florence-2
+  writes English, as Settings says, and the owner's words can be any language, found by a search in
+  any language. A download's numbers and search's and captions' counts aren't read aloud at every
+  step, only the notes' words as their state changes. Screen readers read the caption as a picture's
+  `aria-description` wherever it's shown alone (a picture's page on every tab and zoom, before and
+  after compared, duplicates' picture big at Fit and 100%). Never written into a file: reading opens
+  no picture for writing, and Save doesn't offer to put it in the saved copy's description, as
+  Mado's is a guess wrong about one time in six and words in a file read as fact wherever it goes.
+  Search finds caption words in "Looks like", every word of a search that says what's in a picture
+  (the little words left out) in a caption, each raising SigLIP's own logit: the owner's words by 60
+  (always found, first, in any language), Mado's caption by 2 for a search in English and only
+  beside SigLIP (a picture SigLIP hasn't read, or SigLIP not here, is found by the owner's words
+  alone, as Mado's guess alone would let in what it invents), measured on the made-up library with
+  real captions: 823 of 900 right pictures past the cut against 814 without, 17 others let in
+  against 13, recall at 1 unchanged, and the ten searches for what isn't there and five for people
+  finding nothing; at 8, the weight first chosen, "a person" found 12 pictures of none (a caption's
+  invented person) and few-word searches' recall at 1 fell to 0.92. A found picture shows its
+  caption under its tile. A caption never makes a person or a face. A fresh agent's review found,
+  and Claude mended, each with its test: "Describe it" before the model was here starting the
+  download and then nothing; the caption line stuck after Go on and Try again, and a waiting picture
+  losing its place; the owner's words lost with a folder taken out, and left behind by a move; the
+  search weights set before they were measured; Get it and Try again unable to fetch after a refused
+  download, with no Try again in Settings; search's whole-library work asked for every four
+  captions; three more captions after turning them off; the field not the shared one, its focus lost
+  after a failed keep, and "off" said in no words. A second fresh review found, and Claude mended,
+  each with its test: the owner's words left on a moved picture's old record when reading wrote the
+  new record's caption first; a keep answered after moving to the next picture landing on that
+  picture; download and reading counts read aloud every second; the owner's words never found by a
+  search in another language; one picture asked about with an unforeseen problem, or a record gone
+  mid-caption, stopping the thread; Florence-2's download missing from the Library's note; a page's
+  picture waiting for four captions; follow's marker going by the clock; the caption missing as the
+  description on the Fix tab, at 100% and among duplicates at 100%; leaving the editor from "Mado's
+  caption" keeping nothing; "Mado's guess" not in the caption's name; failures with no words; a
+  page's ask making search look through the library again; no nudge after asking as the model came;
+  Mado's caption alone finding a picture SigLIP hadn't read; and two tests checking less than they
+  said. Measured on the owner's PC: a caption in 0.46 s with the card (0.32 s of it there, 812 MB
+  kept) and 3.24 s on the processor's two cores; the made-up library of 1,000 read by search in 295
+  s and captioned in 440 s beside it.
 - The name (the owner, 2026-11-22: "Go with Mado"), the pick of six (Mado, Akari, Kagami, Iro,
   Sumi, Gaku): Kura the storehouse, Maku the curtain, Tansu the chest of drawers, Mado the window
   you see your pictures through. The only namesake found was an obscure "MadoPhoto" listing.
@@ -1639,9 +1756,11 @@ Everything decided so far. Don't ask again; change only with the owner.
    (AVIF or JPEG XL, originals to quarantine), and captions. Built: renaming by date taken (a
    folder, the pictures ticked or the whole library, reviewed first; renamed in the background
    with the library following; History puts every name back), and with it the checked changes
-   that deleting pictures and shrinking the library use; and shrinking the library (JPEGs as JPEG
-   XL keeping every bit, or AVIF; lossless pictures as WebP; reviewed with an estimate, each new
-   file checked before its original goes into quarantine; History puts each original back).
+   that deleting pictures and shrinking the library use; shrinking the library (JPEGs as JPEG XL
+   keeping every bit, or AVIF; lossless pictures as WebP; reviewed with an estimate, each new file
+   checked before its original goes into quarantine; History puts each original back); and
+   captions (Florence-2, after search's own reading, on a picture's page and found by search, the
+   owner's own words kept).
 
 The owner, 2026-11-22, going AFK: "you can develop, review & test mado ... release all when you
 want, it does not have to be a v1.0.0 release when you are done ... I saw you had some other 1.1

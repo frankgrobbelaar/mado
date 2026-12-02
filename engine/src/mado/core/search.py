@@ -309,7 +309,7 @@ def match_query(search: str) -> str | None:
     anywhere in a line. None for a search with no word in it."""
     terms: list[str] = []
     for word in words_of(search):
-        tokens = _tokens(index_terms(word))
+        tokens = fts_tokens(index_terms(word))
         if not tokens:
             continue
         if any(unspaced(letter) for letter in word):
@@ -324,7 +324,7 @@ def _word_letter(letter: str) -> bool:
     return letter.isalnum() or unicodedata.category(letter).startswith("M")
 
 
-def _tokens(text: str) -> list[str]:
+def fts_tokens(text: str) -> list[str]:
     """Text split as FTS5's unicode61 splits it: runs of letters, digits and their marks."""
     found: list[str] = []
     current: list[str] = []
@@ -357,16 +357,16 @@ def marked(text: str, search: str, *, around: int = 32) -> list[Piece]:
     rows: list[str] = []  # Chinese and Japanese words: their letters in a row
     for word in words_of(search):
         if any(unspaced(letter) for letter in word):
-            rows.append("".join(_tokens(index_terms(word))))
+            rows.append("".join(fts_tokens(index_terms(word))))
         else:
-            wanted.extend(_tokens(folded(word)))
+            wanted.extend(fts_tokens(folded(word)))
     spans: list[tuple[int, int]] = []
     at = 0
     for word in flat.split(" "):
         start = flat.index(word, at) if word else at
         end = start + len(word)
         at = end
-        bare = _tokens(index_terms(plain[start:end]))
+        bare = fts_tokens(index_terms(plain[start:end]))
         if bare and any(token.startswith(each) for token in bare for each in wanted):
             spans.append((start, end))
     for row in rows:

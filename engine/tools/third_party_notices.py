@@ -112,9 +112,10 @@ PYTHON_LICENCES = {
 }
 _TOKENIZERS_TERMS = (
     "Hugging Face's tokenizers (https://github.com/huggingface/tokenizers), which reads SigLIP's\n"
-    "tokenizer.json for search, copyright The HuggingFace Inc. team, is under the Apache License,\n"
-    "Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0), whose full text is in these\n"
-    "notices with other parts under it; its wheel carries no licence file of its own."
+    "and Florence-2's tokenizer.json for search and captions, copyright The HuggingFace Inc.\n"
+    "team, is under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0),\n"
+    "whose full text is in these notices with other parts under it; its wheel carries no licence\n"
+    "file of its own."
 )
 # What a package carries that its own licence files don't speak for, said by hand.
 PYTHON_NOTES = {"onnxruntime-directml": _DIRECTML_TERMS, "tokenizers": _TOKENIZERS_TERMS}

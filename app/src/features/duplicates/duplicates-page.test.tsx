@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EngineProvider } from "@/lib/engine";
 import {
   burstGroup,
+  caption,
   copiesGroup,
   duplicates,
   fakeEngine,
@@ -293,6 +294,7 @@ describe("DuplicatesPage", () => {
       "/pictures/42/view": picture,
       "/pictures/43/full": picture,
       "/pictures/42/full": picture,
+      "/pictures/43/caption": caption({ text: "A small sailboat on a calm sea." }),
       "PUT /duplicates/41/keep": burstGroup(),
     });
     renderPage();
@@ -307,6 +309,13 @@ describe("DuplicatesPage", () => {
     await waitFor(() => expect(sent(fetch, "GET", "/pictures/43/view")).not.toHaveLength(0));
     fireEvent.click(within(card).getByRole("radio", { name: "100%" }));
     await waitFor(() => expect(sent(fetch, "GET", "/pictures/42/full")).not.toHaveLength(0));
+    // At 100% too, a screen reader hears what each shows.
+    await waitFor(() =>
+      expect(within(card).getByRole("img", { name: "IMG_2043" })).toHaveAttribute(
+        "aria-description",
+        "A small sailboat on a calm sea.",
+      ),
+    );
 
     fireEvent.click(within(card).getByRole("button", { name: "Keep this one instead" }));
     await waitFor(() =>

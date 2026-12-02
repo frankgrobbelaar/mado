@@ -16,6 +16,7 @@ import {
 } from "@/lib/engine";
 import { stem } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useDescribed } from "./caption";
 import { withDepth } from "./depth";
 import { brightening, fixed } from "./fixes";
 import { restored } from "./restore";
@@ -66,6 +67,7 @@ export function LooksStage(props: {
   onPick: (x: number, y: number, alt: boolean) => void;
 }) {
   const { picture, plan, look, held } = props;
+  const described = useDescribed(picture.id);
   const paint = props.paint ?? null;
   const styled = look !== null || paint !== null;
   const lama = plan?.needs.find((each) => each.id === "lama");
@@ -145,6 +147,7 @@ export function LooksStage(props: {
           <img
             src={original}
             alt={stem(picture.name)}
+            aria-description={described}
             draggable={false}
             className="absolute inset-0 size-full animate-fade-in object-fill"
           />
@@ -155,6 +158,7 @@ export function LooksStage(props: {
           <img
             src={looked.address}
             alt={`${stem(picture.name)} in ${props.label}`}
+            aria-description={described}
             draggable={false}
             className={cn(
               "absolute inset-0 size-full object-fill transition-opacity duration-120 ease-mado",

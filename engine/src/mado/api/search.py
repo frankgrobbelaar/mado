@@ -12,7 +12,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, status
 
 from mado import favourites
-from mado.api.common import ApiModel, Database, Finding, Searching, Toolbox
+from mado.api.common import ApiModel, Captioning, Database, Finding, Searching, Toolbox
 from mado.api.pictures import (
     PictureItem,
     Showing,
@@ -22,6 +22,8 @@ from mado.api.pictures import (
     shown_where,
 )
 from mado.api.tools import Tool, tool_of
+from mado.captions import Captions
+from mado.core.captions import described_with, search_terms
 from mado.core.search import (
     Choice,
     Reader,
@@ -34,6 +36,7 @@ from mado.core.search import (
 )
 from mado.directml import ModelError
 from mado.duplicates import choices
+from mado.florence import FLORENCE
 from mado.ocr import PPOCR
 from mado.search import LISTED, Search, away_folders, chosen
 from mado.siglip import SIGLIP
@@ -55,7 +58,10 @@ class WordsPiece(ApiModel):
 class SearchHit(PictureItem):
     """A picture a search found."""
 
-    score: float | None = None  # SigLIP's score for it (described), or how alike it is (like)
+    # How sure Mado is it's what was described (SigLIP's score, raised by a caption that says
+    # it), or how alike it is (like).
+    score: float | None = None
+    caption: str | None = None  # its caption, shown: the owner's words, else Mado's (described)
     words: list[WordsPiece] | None = None  # its words, those the search matched marked (words)
     away: bool = False  # its drive isn't connected: found by what Mado read of it before
 
@@ -85,6 +91,21 @@ class SearchProblem(ApiModel):
     said: str  # what went wrong, in words
 
 
+class CaptionsState(ApiModel):
+    """How far writing captions has got, after search's own reading, and what it waits for."""
+
+    on: bool  # the owner wants them written (Settings, General, Search)
+    written: int  # pictures with Mado's caption for their file as it is now
+    of: int  # as search's `of`
+    reading: bool  # writing now
+    failed: int  # pictures that couldn't be read now: tried again after the next scan
+    problem: str | None  # Florence-2 couldn't run: what it said (Try again: `/search/resume`)
+    each: float | None  # seconds a caption has taken lately: how long the rest will take
+    busy: bool  # the queue has the graphics card: writing takes its turns more slowly
+    model: Tool | None  # Florence-2's download
+    place: Literal["card", "processor"]  # where it reads a picture
+
+
 class SearchState(ApiModel):
     """How far reading the library for search has got, and what it waits for."""
 
@@ -97,6 +118,7 @@ class SearchState(ApiModel):
     problem: SearchProblem | None  # a reader that couldn't run
     describer: Tool | None  # SigLIP's download
     words: WordsReader
+    captions: CaptionsState
 
 
 class SearchResults(ApiModel):
@@ -110,19 +132,24 @@ class SearchResults(ApiModel):
 
 @router.get("/search")
 def search(
-    conn: Database, shown: Showing, finding: Searching, finder: Finding, toolbox: Toolbox
+    conn: Database,
+    shown: Showing,
+    finding: Searching,
+    finder: Finding,
+    toolbox: Toolbox,
+    captions: Captioning,
 ) -> SearchResults:
     """What the Library's search box finds, in a folder or the whole library (or the
     favourites): pictures whose words match, those that look like what was described (SigLIP's
-    score past its cut, best first), and those with every word in their name. Fetches what
-    reading needs, the first time the library is searched."""
+    score, raised where a caption says it, past its cut, best first), and those with every word
+    in their name. Fetches what reading needs, the first time the library is searched."""
     words = shown.words.strip()
-    state = _state(conn, finding, toolbox)
-    _fetch(finding, state)
+    state = _state(conn, finding, toolbox, captions)
+    _fetch(finding, state, captions)
     english = in_english(words)
     readable = reads(state.words.reader, state.words.languages)
-    groups = found_groups(conn, finding, shown, english=english) if words else []
-    hits = _hits(conn, finder, groups, words)
+    groups = found_groups(conn, finding, shown, english=english, captions=captions) if words else []
+    hits = _hits(conn, finder, groups, words, captions)
     shown_groups = [group for group in hits if group.pictures]
     return SearchResults(
         search=words,
@@ -136,7 +163,12 @@ def search(
 
 @router.get("/search/like/{picture_id}")
 def like(
-    picture_id: int, conn: Database, finding: Searching, finder: Finding, toolbox: Toolbox
+    picture_id: int,
+    conn: Database,
+    finding: Searching,
+    finder: Finding,
+    toolbox: Toolbox,
+    captions: Captioning,
 ) -> SearchResults:
     """The library's pictures most like one, by what SigLIP read of each, nearest first: read
     now when it hasn't been yet. 404 for a picture that isn't in the library."""
@@ -146,8 +178,8 @@ def like(
     ).fetchone()
     if row is None:  # outside the library, gone, or one reading never reads
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That picture isn't in your library.")
-    state = _state(conn, finding, toolbox)
-    _fetch(finding, state)
+    state = _state(conn, finding, toolbox, captions)
+    _fetch(finding, state, captions)
     groups: list[tuple[Kind, list[int], dict[int, float], dict[int, str]]] = []
     if finding.siglip.ready():
         try:
@@ -168,30 +200,47 @@ def like(
 
 
 @router.get("/search/state")
-def search_state(conn: Database, finding: Searching, toolbox: Toolbox) -> SearchState:
-    """How far reading the library for search has got, and what it waits for."""
-    return _state(conn, finding, toolbox)
+def search_state(
+    conn: Database, finding: Searching, toolbox: Toolbox, captions: Captioning
+) -> SearchState:
+    """How far reading the library for search has got, and writing its captions, and what they
+    wait for."""
+    return _state(conn, finding, toolbox, captions)
 
 
 @router.post("/search/pause")
-def pause(conn: Database, finding: Searching, toolbox: Toolbox) -> SearchState:
-    """Pauses reading the library after the picture it's on, till it's asked to go on."""
+def pause(
+    conn: Database, finding: Searching, toolbox: Toolbox, captions: Captioning
+) -> SearchState:
+    """Pauses reading the library (and writing captions) after the picture it's on, till it's
+    asked to go on."""
     finding.pause(conn, paused=True)
-    return _state(conn, finding, toolbox)
+    return _state(conn, finding, toolbox, captions)
 
 
 @router.post("/search/resume")
-def resume(conn: Database, finding: Searching, toolbox: Toolbox) -> SearchState:
-    """Goes on reading the library."""
+def resume(
+    conn: Database, finding: Searching, toolbox: Toolbox, captions: Captioning
+) -> SearchState:
+    """Goes on reading the library, and tries again a reader or caption writer that couldn't
+    run."""
     finding.pause(conn, paused=False)
-    return _state(conn, finding, toolbox)
+    return _state(conn, finding, toolbox, captions)
 
 
 def found_groups(
-    conn: sqlite3.Connection, finding: Search, shown: Shown, *, english: bool = True
+    conn: sqlite3.Connection,
+    finding: Search,
+    shown: Shown,
+    *,
+    english: bool = True,
+    captions: Captions | None = None,
 ) -> list[tuple[Kind, list[int], dict[int, float], dict[int, str]]]:
     """What a search finds in the pictures a list shows, as groups: each kind, its pictures best
-    first (each once, in the first group that holds it), their scores and their words."""
+    first (each once, in the first group that holds it), their scores and their words. Those
+    that look like what was described are SigLIP's, with the pictures whose captions say it
+    (mado/core/captions.py): the owner's words always, in any language, Mado's raising SigLIP's
+    own score."""
     words = shown.words.strip()
     worded: list[int] = []
     texts: dict[int, str] = {}
@@ -203,9 +252,21 @@ def found_groups(
         texts = finding.texts(conn, worded[:MOST])  # the words of those shown, no more
     described: list[int] = []
     scores: dict[int, float] = {}
+    captions = captions or _captions_of(finding)
+    terms = search_terms(words) if captions is not None else None
+    matched = (
+        captions.matched(conn, terms, english=english) if captions is not None and terms else {}
+    )
+    likeness: dict[int, float] = {}
     if english and finding.siglip.ready():
-        with suppress(ModelError):  # SigLIP that can't run: names and words still find
-            described, scores = _fresh(conn, finding.described_as(words), shown)
+        # SigLIP that can't run: names, words and the owner's own captions still find.
+        with suppress(ModelError):
+            likeness = _fresh_likeness(conn, finding.likeness(words, matched.keys()), shown)
+    if likeness or matched:
+        ranked = described_with(likeness, matched)
+        allowed = _allowed(conn, [each for each, _score in ranked], shown)
+        described = [each for each, _score in ranked if each in allowed]
+        scores = {each: score for each, score in ranked if each in allowed}
     named = _named_ids(conn, shown)
     kept = first_seen([worded, described, named])
     kinds: list[Kind] = ["words", "described", "name"]
@@ -227,6 +288,24 @@ def found_ids(conn: sqlite3.Connection, finding: Search, shown: Shown) -> list[i
         return ids
     groups = found_groups(conn, finding, shown, english=in_english(shown.words))
     return [each for _kind, ids, _scores, _texts in groups for each in ids]
+
+
+def _captions_of(finding: Search) -> Captions | None:
+    """The captions search finds pictures by, as reading writes them."""
+    return finding.captions if isinstance(finding.captions, Captions) else None
+
+
+def _fresh_likeness(
+    conn: sqlite3.Connection, found: Sequence[tuple[int, int, int, float]], shown: Shown
+) -> dict[int, float]:
+    """Of pictures with their likeness to a search, those a list shows whose files are as they
+    were read."""
+    allowed = _allowed(conn, [each[0] for each in found], shown, versions=True)
+    return {
+        picture_id: alike
+        for picture_id, size, modified, alike in found
+        if allowed.get(picture_id) == (size, modified)
+    }
 
 
 def _fresh(
@@ -282,10 +361,16 @@ def _hits(
     finder: Finding,
     groups: Sequence[tuple[Kind, list[int], dict[int, float], dict[int, str]]],
     words: str = "",
+    captions: Captions | None = None,
 ) -> list[SearchGroup]:
     """The groups as the window shows them: each picture with its tag, its heart, whether its
-    drive is away, its score and its words with those matched marked."""
+    drive is away, its score, its words with those matched marked, and the caption of one that
+    looks like what was described."""
     everyone = [each for _kind, ids, _scores, _texts in groups for each in ids[:MOST]]
+    described = [
+        each for kind, ids, _scores, _texts in groups if kind == "described" for each in ids[:MOST]
+    ]
+    said = captions.texts(conn, described) if captions is not None and described else {}
     rows = {
         row["id"]: row
         for row in conn.execute(
@@ -312,6 +397,7 @@ def _hits(
                     words=None
                     if text is None
                     else [WordsPiece(text=p.text, marked=p.marked) for p in marked(text, words)],
+                    caption=said.get(each) if kind == "described" else None,
                     away=row["folder_id"] in away,
                 )
             )
@@ -319,10 +405,13 @@ def _hits(
     return made
 
 
-def _state(conn: sqlite3.Connection, finding: Search, toolbox: Tools) -> SearchState:
+def _state(
+    conn: sqlite3.Connection, finding: Search, toolbox: Tools, captions: Captions
+) -> SearchState:
     progress = finding.progress(conn)
     languages = finding.fast.languages()
     reader = finding.reader_now(conn)
+    written = captions.progress(conn)
     return SearchState(
         read=progress.read,
         of=progress.of,
@@ -341,6 +430,18 @@ def _state(conn: sqlite3.Connection, finding: Search, toolbox: Tools) -> SearchS
             languages=languages,
             place=finding.best.place(),
         ),
+        captions=CaptionsState(
+            on=written.on,
+            written=written.written,
+            of=written.of,
+            reading=written.reading,
+            failed=written.failed,
+            problem=written.problem,
+            each=written.each,
+            busy=written.busy,
+            model=_tool(toolbox, FLORENCE),
+            place=captions.writer.place(),
+        ),
     )
 
 
@@ -351,14 +452,16 @@ def _tool(toolbox: Tools, tool: str) -> Tool | None:
     return None
 
 
-def _fetch(finding: Search, state: SearchState) -> None:
-    """Fetches what reading needs, the first time the library is searched: SigLIP, and
-    PP-OCRv6 where the words are read at Best. Never again by itself after a download that
-    didn't match the list."""
+def _fetch(finding: Search, state: SearchState, captions: Captions) -> None:
+    """Fetches what reading needs, the first time the library is searched: SigLIP, PP-OCRv6
+    where the words are read at Best, and Florence-2 while captions are on. Never again by
+    itself after a download that didn't match the list."""
     if not finding.siglip.ready():
         finding.siglip.fetch()
     if state.words.reader == "best" and not finding.best.ready():
         finding.best.fetch()
+    if state.captions.on and not captions.writer.ready():
+        captions.writer.fetch()
 
 
 def _named(script: str | None) -> str | None:

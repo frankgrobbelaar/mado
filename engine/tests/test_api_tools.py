@@ -86,6 +86,7 @@ def test_the_engine_offers_what_it_fetches_itself_and_not_the_installers(paths: 
         ("depth-anything-v2-small", "asked"),  # the first time depth is asked for
         ("siglip-base-patch16-224", "asked"),  # the first time the library is searched
         ("pp-ocrv6-small", "asked"),
+        ("florence-2-base-ft", "asked"),  # with search's, or when the owner asks for a caption
         ("scunet", "asked"),  # the first time a fix needs it
         ("fbcnn", "asked"),
         ("nafnet", "asked"),

@@ -629,4 +629,53 @@ MIGRATIONS: Final[tuple[str, ...]] = (
     CREATE INDEX history_by_kept ON history (kept COLLATE NOCASE) WHERE kept IS NOT NULL;
     CREATE INDEX history_by_picture ON history (picture_id) WHERE picture_id IS NOT NULL;
     """,
+    # 19. Captions: what Florence-2 wrote of each library picture (its short caption, shown on its
+    # page), by its file as it was read, and the owner's own words, which Mado never writes over,
+    # with the file as it was when they wrote them (a picture that changed since says so). Both
+    # are matched by search through FTS5, stemmed as English is (Florence-2 writes English); the
+    # row goes with its picture. The owner's words never go with
+    # it: a picture's record deleted (its folder taken out of the library, one from outside it
+    # forgotten) keeps them in `kept_captions`, by the file's name, size and time, for the same
+    # file to take back when Mado records it again.
+    """
+    CREATE TABLE captions (
+        picture_id   INTEGER PRIMARY KEY REFERENCES pictures (id) ON DELETE CASCADE,
+        size         INTEGER,          -- the file as Mado read it; NULL while Mado hasn't
+        modified     INTEGER,
+        short        TEXT,             -- Mado's caption: '' when it found nothing to say
+        small        INTEGER NOT NULL DEFAULT 0 CHECK (small IN (0, 1)),  -- too small to read
+        read_at      TEXT,
+        own          TEXT,             -- the owner's own words, shown in place of Mado's
+        own_size     INTEGER,          -- the file as it was when they wrote them
+        own_modified INTEGER,
+        own_at       TEXT
+    ) STRICT;
+    CREATE VIRTUAL TABLE caption_words USING fts5 (
+        own, short, tokenize = 'porter unicode61 remove_diacritics 2'
+    );
+    CREATE TRIGGER caption_words_go AFTER DELETE ON captions BEGIN
+        DELETE FROM caption_words WHERE rowid = old.picture_id;
+    END;
+    CREATE TABLE kept_captions (
+        id           INTEGER PRIMARY KEY,
+        path         TEXT NOT NULL,    -- where the picture was, as its record last had it
+        name         TEXT NOT NULL COLLATE NOCASE,  -- its file's name: what it's found by again
+        size         INTEGER NOT NULL, -- and its size and last-written time (ns)
+        modified     INTEGER NOT NULL,
+        own          TEXT NOT NULL,
+        own_size     INTEGER,
+        own_modified INTEGER,
+        own_at       TEXT,
+        kept_at      TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX kept_captions_by_file ON kept_captions (name, size, modified);
+    -- Before any picture's record goes (a cascade from its folder too), its owner's words are kept.
+    CREATE TRIGGER captions_kept BEFORE DELETE ON pictures BEGIN
+        INSERT INTO kept_captions (path, name, size, modified, own, own_size, own_modified,
+                                   own_at, kept_at)
+            SELECT old.path, old.name, old.size, old.modified, c.own, c.own_size, c.own_modified,
+                   c.own_at, strftime('%Y-%m-%dT%H:%M:%S', 'now', 'localtime')
+            FROM captions AS c WHERE c.picture_id = old.id AND c.own IS NOT NULL;
+    END;
+    """,
 )

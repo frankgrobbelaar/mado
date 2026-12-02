@@ -287,6 +287,9 @@ export interface Settings {
   /** Which reader reads the words in pictures for search: as this PC suits, Windows' own
    * (Fast) or PP-OCRv6 (Best). */
   wordsReader: "auto" | "fast" | "best";
+  /** Captions: a sentence for every library picture, written in the background once search has
+   * read it; off, nothing more is written and what was written stays. */
+  captions: boolean;
 }
 
 export const useSettings = () => useEngineQuery<Settings>("/settings");
@@ -657,6 +660,98 @@ export function useNeighbours(id: number, shown: Shown) {
 /** Reads a picture again now: `read.mutate({ path: "/pictures/7/read" })`. */
 export const useReadAgain = () => useEngineAction<PictureDetails>(LIBRARY);
 
+/** Where a picture's caption is. */
+export type CaptionState =
+  /** There's a caption: the owner's own words, or Mado's. */
+  | "shown"
+  /** Mado writes it next. */
+  | "writing"
+  /** It waits while reading the library is paused. */
+  | "paused"
+  /** It waits for Florence-2 (`model` says where its download has got). */
+  | "model"
+  /** Florence-2 couldn't run (`said` says why). */
+  | "problem"
+  /** The owner turned captions off. */
+  | "off"
+  /** Too small for Mado to say what it shows. */
+  | "small"
+  /** Mado read it and found nothing to say. */
+  | "empty"
+  /** It couldn't be read for one now: tried again after the next scan. */
+  | "unreadable"
+  /** From outside the library: written when asked. */
+  | "outside"
+  /** It won't be: a picture that won't open, or one waiting in a quarantine. */
+  | "none";
+
+/** A picture's caption, as its page shows it: Mado's, or the owner's own words, which Mado never
+ * writes over. */
+export interface Caption {
+  /** What's shown: the owner's own words, else Mado's; null while there's none. */
+  text: string | null;
+  /** Whose words they are. */
+  by: "you" | "mado" | null;
+  /** Mado's caption for the picture as it is now, for the editor's "Mado's caption". */
+  mado: string | null;
+  /** The owner's words were written before the picture changed. */
+  changed: boolean;
+  state: CaptionState;
+  /** What stopped Florence-2, in words. */
+  said: string | null;
+  /** Florence-2's download. */
+  model: Tool | null;
+}
+
+/** A picture's caption, asked again while it's being written or its model comes. One of the
+ * library's not written yet is written next, as its page waits for it. */
+export const useCaption = (id: number | null) =>
+  useEngineQuery<Caption>(
+    `/pictures/${id}/caption`,
+    (caption) =>
+      caption?.state === "writing"
+        ? 1500
+        : caption?.state === "model" && caption.model && busy(caption.model.state)
+          ? 1000
+          : false,
+    id !== null,
+  );
+
+/**
+ * A picture's caption changed: the owner's own words kept (`PUT /pictures/7/caption`, `{ text }`,
+ * empty or Mado's own giving Mado's back), still right after the picture changed
+ * (`/caption/still-right`), or written now (`/caption/write`). The engine's answer is the caption
+ * shown at once, so the line has it before anything else is asked.
+ */
+export function useCaptionAction(method: "POST" | "PUT" = "POST") {
+  const engine = useEngine();
+  const refresh = useRefresh();
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: ({ path, body }: { path: string; body?: unknown }) => {
+      if (engine.state !== "ready") throw new EngineError("The engine isn't ready yet.");
+      const init: RequestInit = { method };
+      if (body !== undefined) {
+        init.body = JSON.stringify(body);
+        init.headers = { "Content-Type": "application/json" };
+      }
+      return callEngine<Caption>(engine, path, init);
+    },
+    // The picture asked about, from what was asked: a reply that comes after the page moved on
+    // to another picture is still its own picture's.
+    onSuccess: (caption, { path }) => {
+      const asked = /^\/pictures\/\d+\/caption/.exec(path)?.[0];
+      if (asked) queries.setQueryData(engineKey(engine, asked), caption);
+    },
+    onSettled: () => refresh(["/search"]),
+  });
+}
+
+/** Reading goes on, or Florence-2 is tried again, from a picture's caption line
+ * (`/search/resume`): its caption is asked for again with search's state. */
+export const useCaptionReading = (id: number) =>
+  useEngineAction<SearchState>(["/search", `/pictures/${id}/caption`]);
+
 /** Gives a picture a heart, or takes it back:
  * `heart.mutate({ path: "/pictures/7/favourite", body: { favourite: true } })`. */
 export const useSetFavourite = () =>
@@ -746,8 +841,11 @@ export interface WordsPiece {
 
 /** A picture a search found. */
 export interface SearchHit extends PictureItem {
-  /** SigLIP's score for it (described), or how alike it is (like). */
+  /** How sure Mado is it's what was described (SigLIP's score, raised by a caption that says
+   * it), or how alike it is (like). */
   score: number | null;
+  /** Its caption, shown: the owner's words, else Mado's (described). */
+  caption: string | null;
   /** Its words, those the search matched marked (words). */
   words: WordsPiece[] | null;
   /** Its drive isn't connected: found by what Mado read of it before. */
@@ -777,6 +875,30 @@ export interface WordsReader {
   place: Place;
 }
 
+/** How far writing captions has got, after search's own reading, and what it waits for. */
+export interface CaptionsState {
+  /** The owner wants them written (Settings › General › Search). */
+  on: boolean;
+  /** Pictures with Mado's caption for their file as it is now. */
+  written: number;
+  /** As search's `of`. */
+  of: number;
+  /** Writing now. */
+  reading: boolean;
+  /** Pictures that couldn't be read now: tried again after the next scan. */
+  failed: number;
+  /** Florence-2 couldn't run: what it said (Try again: `/search/resume`). */
+  problem: string | null;
+  /** Seconds a caption has taken lately: how long the rest will take. */
+  each: number | null;
+  /** The queue has the graphics card: writing takes its turns more slowly. */
+  busy: boolean;
+  /** Florence-2's download. */
+  model: Tool | null;
+  /** Where it reads a picture. */
+  place: Place;
+}
+
 /** How far reading the library for search has got, and what it waits for. */
 export interface SearchState {
   /** Pictures read as they are now. */
@@ -796,6 +918,7 @@ export interface SearchState {
   /** SigLIP's download. */
   describer: Tool | null;
   words: WordsReader;
+  captions: CaptionsState;
 }
 
 export interface SearchProblem {
@@ -819,15 +942,25 @@ export interface SearchResults {
   state: SearchState;
 }
 
-/** Whether reading the library for search is under way, or a model it needs is on its way. */
+/** Whether reading the library for search is under way, or writing its captions, or a model
+ * either needs is on its way. */
 const searching = (state: SearchState | undefined) =>
   !!state &&
   !state.paused &&
-  !state.problem &&
-  (state.reading ||
-    (readable(state) && state.read + state.failed < state.of) || // between turns, or the scan
-    (state.describer !== null && busy(state.describer.state)) ||
-    (state.words.model !== null && busy(state.words.model.state)));
+  ((!state.problem &&
+    (state.reading ||
+      (readable(state) && state.read + state.failed < state.of) || // between turns, or the scan
+      (state.describer !== null && busy(state.describer.state)) ||
+      (state.words.model !== null && busy(state.words.model.state)))) ||
+    writing(state.captions));
+
+/** Whether captions are being written, or their model is on its way. */
+export const writing = (captions: CaptionsState) =>
+  captions.on &&
+  !captions.problem &&
+  (captions.reading ||
+    (captions.model?.state === "ready" && captions.written + captions.failed < captions.of) ||
+    (captions.model !== null && busy(captions.model.state)));
 
 /** Whether a reader is here to read the library: SigLIP, or the reader of words in use. */
 export const readable = (state: SearchState) =>

@@ -3,6 +3,8 @@ import type {
   Backups,
   Batch,
   BatchPicture,
+  Caption,
+  CaptionsState,
   Change,
   ChangeLine,
   DataSizes,
@@ -99,6 +101,7 @@ export const SETTINGS: Settings = {
   keepLocation: false,
   bigBatchesAtNight: false,
   wordsReader: "auto",
+  captions: true,
 };
 
 /** A data folder with a little of everything in it. */
@@ -1290,6 +1293,56 @@ export function searchModel(
   };
 }
 
+/** Florence-2, which writes captions, as the engine's list of downloads says it. */
+export function captionModel(overrides: Partial<Tool> = {}): Tool {
+  return {
+    id: "florence-2-base-ft",
+    name: "Florence-2 base",
+    version: "models-4",
+    purpose: "Writes a caption for each picture in your library.",
+    licence: "MIT",
+    size: 264_755_583,
+    when: "asked",
+    state: "ready",
+    done: 264_755_583,
+    problem: null,
+    ...overrides,
+  };
+}
+
+/** Writing captions, all done, on a PC whose card reads a picture for its caption. */
+export function captionsState(overrides: Partial<CaptionsState> = {}): CaptionsState {
+  return {
+    on: true,
+    written: 4812,
+    of: 4812,
+    reading: false,
+    failed: 0,
+    problem: null,
+    each: 1.1,
+    busy: false,
+    model: captionModel(),
+    place: "card",
+    ...overrides,
+  };
+}
+
+/** A picture's caption: Mado's, shown. */
+export function caption(overrides: Partial<Caption> = {}): Caption {
+  const text =
+    overrides.text === undefined ? "A sailboat floating on a calm sea at dusk." : overrides.text;
+  return {
+    text,
+    by: "mado",
+    mado: text,
+    changed: false,
+    state: "shown",
+    said: null,
+    model: captionModel(),
+    ...overrides,
+  };
+}
+
 /** Reading the library for search, all done on a PC whose card reads words at Best. */
 export function searchState(overrides: Partial<SearchState> = {}): SearchState {
   return {
@@ -1308,13 +1361,14 @@ export function searchState(overrides: Partial<SearchState> = {}): SearchState {
       languages: ["en-GB"],
       place: "card",
     },
+    captions: captionsState(),
     ...overrides,
   };
 }
 
 /** A picture a search found: as it is in the grid, with how it was found. */
 export function hit(item: PictureItem, overrides: Partial<SearchHit> = {}): SearchHit {
-  return { ...item, score: null, words: null, away: false, ...overrides };
+  return { ...item, score: null, caption: null, words: null, away: false, ...overrides };
 }
 
 /** What a search found: its groups, each picture once. */

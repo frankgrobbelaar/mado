@@ -44,6 +44,7 @@ def test_export_writes_one_zip_with_the_database_settings_and_manifest(
     assert archive == expected
     with zipfile.ZipFile(expected) as zipped:
         assert sorted(zipped.namelist()) == [
+            "captions.csv",
             "changes.json",
             "duplicates.json",
             "favourites.json",

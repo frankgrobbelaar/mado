@@ -20,7 +20,8 @@ _UNSAFE = str.maketrans(dict.fromkeys('<>:"/\\|?*', "-"))
 def export_data(paths: DataPaths, folder: Path, now: datetime | None = None) -> Path | None:
     """Write `Mado export <date>.zip` into `folder` and return its path: the database, its
     settings as JSON, the library's folders as JSON and its pictures as CSV (what Mado read of
-    each), the words Mado read in each for search as CSV, History as CSV (each picture made,
+    each), the words Mado read in each for search as CSV, their captions (Mado's, and the owner's
+    own words) as CSV, History as CSV (each picture made,
     replaced, taken away or set aside, and what waits in quarantine), the owner's looks (listed
     in JSON, each a .cube file any app opens), their painting styles (listed in JSON with each
     one's numbers, and the small copy each keeps of its picture), their recipes and watch folders
@@ -49,6 +50,7 @@ def export_data(paths: DataPaths, folder: Path, now: datetime | None = None) -> 
             library_folders = _folders(source)
             pictures = _pictures(source)
             words = _words(source)
+            written = _captions(source)
             done = _history(source)
             looks = _looks(source)
             styles = _styles(source)
@@ -72,6 +74,7 @@ def export_data(paths: DataPaths, folder: Path, now: datetime | None = None) -> 
             archive.writestr("folders.json", json.dumps(library_folders, indent=2))
             archive.writestr("pictures.csv", pictures)
             archive.writestr("words.csv", words)
+            archive.writestr("captions.csv", written)
             archive.writestr("history.csv", done)
             archive.writestr("looks.json", json.dumps([each for each, _ in looks], indent=2))
             for listed, text in looks:
@@ -346,6 +349,39 @@ def _words(conn: sqlite3.Connection) -> str:
             writer.writerow(
                 (row["path"], row["text"] or "", row["reader"], row["language"] or "", row["at"])
             )
+    return out.getvalue()
+
+
+def _captions(conn: sqlite3.Connection) -> str:
+    """Each library picture's captions, as CSV: its path, the owner's own words, Mado's caption
+    (for the file as Mado read it), and when each was written; a picture too small to read says
+    so. The owner's words for a picture not in the library now (gone, from
+    outside it, or kept when its folder was taken out) are there too, so none is ever lost."""
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(("path", "yours", "mados", "tooSmall", "readAt", "yoursAt", "inLibrary"))
+    if _has_table(conn, "captions"):
+        for row in conn.execute(
+            """SELECT p.path, p.gone_at IS NULL AND p.folder_id IS NOT NULL AS listed, c.*
+               FROM captions AS c JOIN pictures AS p ON p.id = c.picture_id
+               WHERE (p.gone_at IS NULL AND p.folder_id IS NOT NULL) OR c.own IS NOT NULL
+               ORDER BY p.path"""
+        ):
+            listed = bool(row["listed"])
+            writer.writerow(
+                (
+                    row["path"],
+                    row["own"] or "",
+                    row["short"] or "" if listed else "",
+                    "yes" if row["small"] and listed else "",
+                    row["read_at"] or "" if listed else "",
+                    row["own_at"] or "",
+                    "yes" if listed else "no",
+                )
+            )
+    if _has_table(conn, "kept_captions"):
+        for row in conn.execute("SELECT * FROM kept_captions ORDER BY path, id"):
+            writer.writerow((row["path"], row["own"], "", "", "", row["own_at"] or "", "no"))
     return out.getvalue()
 
 

@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineProvider, type PictureDetails, type PictureItem } from "@/lib/engine";
-import { FOLDERS, fakeEngine, PICTURES, READY, rawReader } from "@/test/engine";
+import { caption, FOLDERS, fakeEngine, PICTURES, READY, rawReader } from "@/test/engine";
 import { PicturePage } from "./picture-page";
 
 const shell = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -403,6 +403,110 @@ describe("PicturePage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "More like this" }));
 
     expect(screen.getByTestId("address")).toHaveTextContent(/^\/library\?like=12$/);
+  });
+
+  it("shows its caption under its name, and as its picture's description", async () => {
+    engine({
+      "/pictures/12/caption": caption({ text: "A small sailboat on a calm sea." }),
+    });
+    renderPicture("/library/pictures/12?folder=1");
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Edit the caption: A small sailboat on a calm sea. (Mado's guess)",
+      }),
+    ).toBeVisible();
+    expect(screen.getByText("· Mado's guess")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("img", { name: "Little sail" })).toHaveAttribute(
+        "aria-description",
+        "A small sailboat on a calm sea.",
+      ),
+    );
+  });
+
+  it("keeps a caption left for the next picture on its own picture, never the next one", async () => {
+    let answer: (kept: unknown) => void = () => {};
+    engine({
+      "/pictures/12/caption": caption({ text: "A small sailboat on a calm sea." }),
+      "/pictures/13/caption": caption({ text: "A meadow of spring flowers." }),
+      "PUT /pictures/12/caption": () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
+    renderPicture("/library/pictures/13?folder=1"); // Spring meadow first: its caption kept
+    await screen.findByRole("button", { name: /A meadow of spring flowers/ });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Previous picture" })).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Previous picture" }));
+    fireEvent.click(await screen.findByRole("button", { name: /A small sailboat/ }));
+    const field = screen.getByRole("textbox", { name: "Caption" });
+    fireEvent.change(field, { target: { value: "Our little sail" } });
+    const next = screen.getByRole("button", { name: "Next picture" });
+
+    fireEvent.blur(field, { relatedTarget: next }); // kept as the owner goes on, while it's sent
+    fireEvent.click(next);
+    expect(
+      await screen.findByRole("heading", { name: "Spring meadow", level: 1 }),
+    ).toBeInTheDocument();
+    answer(
+      caption({ text: "Our little sail", by: "you", mado: "A small sailboat on a calm sea." }),
+    );
+
+    await waitFor(() => expect(screen.getByTestId("address")).toHaveTextContent("/pictures/13"));
+    expect(
+      await screen.findByRole("button", { name: /A meadow of spring flowers/ }),
+    ).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText("Our little sail")).not.toBeInTheDocument();
+  });
+
+  it("keeps the keys typed into its caption to the caption: no deleting, no next picture", async () => {
+    engine({ "/pictures/12/caption": caption({ text: "A small sailboat on a calm sea." }) });
+    renderPicture("/library/pictures/12?folder=1");
+    fireEvent.click(await screen.findByRole("button", { name: /Edit the caption/ }));
+    const field = screen.getByRole("textbox", { name: "Caption" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Next picture" })).toBeEnabled());
+
+    for (const key of ["Delete", "ArrowRight", "ArrowLeft", "Backspace"]) {
+      fireEvent.keyDown(field, { key });
+    }
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("address")).toHaveTextContent("/library/pictures/12?folder=1");
+    expect(field).toBeInTheDocument();
+    // Left, the page's keys are its own again.
+    fireEvent.keyDown(field, { key: "Escape" });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(
+      await screen.findByRole("heading", { name: "Spring meadow", level: 1 }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps \\ typed into its caption from holding up the original on the Looks tab", async () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    engine({ "/pictures/12/caption": caption({ text: "A small sailboat on a calm sea." }) });
+    renderPicture("/library/pictures/12?folder=1");
+    fireEvent.click(await screen.findByRole("tab", { name: "Looks" }));
+    const hold = await screen.findByRole("button", { name: /Hold to see the original/ });
+    fireEvent.click(await screen.findByRole("button", { name: /Edit the caption/ }));
+    const field = screen.getByRole("textbox", { name: "Caption" });
+
+    fireEvent.keyDown(field, { key: "\\" });
+
+    expect(hold).toHaveAttribute("aria-pressed", "false");
+    fireEvent.keyDown(field, { key: "Escape" });
+    fireEvent.keyDown(window, { key: "\\" });
+    expect(hold).toHaveAttribute("aria-pressed", "true");
   });
 
   it("makes it a wallpaper in the studio", async () => {

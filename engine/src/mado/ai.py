@@ -65,6 +65,10 @@ HELD: dict[str, int] = {
     # recogniser's three widths); as reading is background work, it goes on the card only with
     # room besides for the queue's heaviest model at its tile (docs/stack/search.md).
     "pp-ocrv6-small": 2560 * _MIB,
+    # Florence-2's vision encoder and encoder, which read a picture for its caption, keep about
+    # 812 MB together (report-4 item 8); in the background as search's reading is, so on the
+    # card only with room besides for the queue's heaviest model (docs/stack/captions.md).
+    "florence-2-base-ft": 2500 * _MIB,
     SCUNET.id: 1300 * _MIB,
     FBCNN.id: 1340 * _MIB,
     NAFNET.id: 380 * _MIB,

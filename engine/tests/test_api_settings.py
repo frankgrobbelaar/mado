@@ -13,6 +13,7 @@ DEFAULTS = {
     "keepLocation": False,
     "bigBatchesAtNight": False,
     "wordsReader": "auto",  # search's reader of words: as this PC suits
+    "captions": True,  # a caption written for every picture, till turned off
 }
 
 
