@@ -947,9 +947,20 @@ function words(entry: HistoryEntry): [string, string] {
         madeWith(entry)
           ? `Made ${stem(entry.name)} ${madeWith(entry)}`
           : `Saved ${stem(entry.name)} as ${formatOf(entry.resultName)}`, // saved as it is
-        `${entry.depth?.startsWith(MOTION_WORDS) ? "As a video" : "As a new picture"}: ${entry.resultName ?? ""}${entry.result ? ` in ${split(split(entry.result)[1])[0]}` : ""}`,
+        entry.resultGone
+          ? whereItWent(entry.resultName ?? "What it made", entry.resultGone)
+          : `${entry.depth?.startsWith(MOTION_WORDS) ? "As a video" : "As a new picture"}: ${entry.resultName ?? ""}${entry.result ? ` in ${split(split(entry.result)[1])[0]}` : ""}`,
       ];
   }
+}
+
+/** Why a picture made isn't where it was: gone outside Mado, or waiting in quarantine with a
+ * line of its own that puts it back. */
+function whereItWent(name: string, why: "outside" | "deleted" | "aside"): string {
+  if (why === "outside")
+    return `${name} isn't there any more: it was moved or deleted outside Mado.`;
+  const how = why === "deleted" ? "you deleted it" : "it was set aside from its duplicates";
+  return `${name} is in quarantine: ${how}, and its own line puts it back.`;
 }
 
 /** The format a picture saved as it is was saved in, by its name: "JPEG", "AVIF". */

@@ -1,13 +1,61 @@
-"""The library's folders: how they may sit together, where a picture sits inside one, and how
-long a scan has left. mado/library.py does the looking."""
+"""The library's folders: how they may sit together, where a picture sits inside one, how long a
+scan has left, and which pictures a scan found moved or renamed. mado/library.py does the
+looking."""
 
-from collections.abc import Iterable
+from collections import defaultdict
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import PureWindowsPath
 
 from mado.core.files import skipped_folder
 
 _MIN_FOR_PACE = 5  # pictures read before a pace is worth going by
+
+
+@dataclass(frozen=True)
+class Seen:
+    """A picture's file as a scan saw it: its record's number, where it is, its size and its
+    last-written time (nanoseconds), which Windows keeps through a move or a rename."""
+
+    id: int
+    path: PureWindowsPath
+    size: int
+    modified: int
+
+
+def moves(gone: Sequence[Seen], found: Sequence[Seen]) -> list[tuple[int, int]]:
+    """Which pictures a scan found gone are files it found new (`found`): moved or renamed in
+    File Explorer, each a pair of the record gone and the record found, one to one. A file
+    moved or renamed keeps its size and its time to the nanosecond, and a moved one its name
+    too: a size and time that only one file gone and one found share are a pair, and where
+    copies share them, the name tells which went where, else none of them is taken for
+    another. A copy leaves its original where it is, so it's never among those gone."""
+    by_file: defaultdict[tuple[int, int], tuple[list[Seen], list[Seen]]] = defaultdict(
+        lambda: ([], [])
+    )
+    for each in gone:
+        by_file[each.size, each.modified][0].append(each)
+    for each in found:
+        by_file[each.size, each.modified][1].append(each)
+    pairs: list[tuple[int, int]] = []
+    for went, came in by_file.values():
+        if len(went) == 1 and len(came) == 1:
+            pairs.append((went[0].id, came[0].id))
+            continue
+        names_went = _by_name(went)
+        names_came = _by_name(came)
+        for name, (one, *more) in names_went.items():
+            others = names_came.get(name, [])
+            if not more and len(others) == 1:
+                pairs.append((one.id, others[0].id))
+    return sorted(pairs)
+
+
+def _by_name(pictures: Sequence[Seen]) -> dict[str, list[Seen]]:
+    named: dict[str, list[Seen]] = {}
+    for each in pictures:
+        named.setdefault(each.path.name.casefold(), []).append(each)
+    return named
 
 
 @dataclass(frozen=True)
@@ -42,6 +90,30 @@ def holding(picture: PureWindowsPath, folders: Iterable[PureWindowsPath]) -> Pur
             inside = picture.parent.relative_to(folder).parts
             return None if any(skipped_folder(part) for part in inside) else folder
     return None
+
+
+def narrowed(
+    asked: Iterable[tuple[PureWindowsPath, bool]], folders: Iterable[PureWindowsPath]
+) -> list[tuple[PureWindowsPath, PureWindowsPath, bool]]:
+    """Where a scan of what changed looks: each folder asked about (with the folders inside it,
+    or only what's in it) in the library folder holding it, as (library folder, folder, all of
+    it), in the order asked; never outside the library or in a folder a scan never looks into,
+    and never twice, as a folder looked through all of covers what's inside it."""
+    library = list(folders)
+    placed: dict[tuple[str, bool], tuple[PureWindowsPath, PureWindowsPath, bool]] = {}
+    for path, recursive in asked:
+        key = (str(path).casefold(), recursive)
+        if key in placed:  # told again: as last written (a folder renamed only in its case)
+            placed[key] = (placed[key][0], path, recursive)
+        elif (root := holding(path / "_", library)) is not None:
+            placed[key] = (root, path, recursive)
+    wholes = {folded for folded, recursive in placed if recursive}
+    return [
+        (root, path, recursive)
+        for (folded, _), (root, path, recursive) in placed.items()
+        if not (not recursive and folded in wholes)
+        and not any(str(parent).casefold() in wholes for parent in path.parents)
+    ]
 
 
 def inner_folder(root: PureWindowsPath, picture: PureWindowsPath) -> str:

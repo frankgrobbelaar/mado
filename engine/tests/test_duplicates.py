@@ -594,7 +594,7 @@ def test_heic_pictures_are_looked_at_once_ffmpeg_is_there(paths: DataPaths, tmp_
     tools: dict[str, Any] = {"ffmpeg": None}
     previews = Previews(paths, lambda: tools["ffmpeg"])
     finder = Finder(paths, previews, lambda: tools["ffmpeg"], now=datetime.now)
-    scanner = Scanner(paths, previews, ended=finder.wake)
+    scanner = Scanner(paths, previews, ended=lambda _changed: finder.wake())
     with closing(db.connect(paths.database)) as conn:
         db.migrate(conn)
         add_folder(conn, folder, now=datetime.now())

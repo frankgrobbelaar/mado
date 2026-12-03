@@ -93,6 +93,46 @@ export function DuplicatesPage() {
 
   // What changed in the owner's choices, a choice made or a step undone or redone, is written.
   const choices = history.value;
+
+  // A group that went since it was shown (one of its pictures deleted or moved away in File
+  // Explorer, say) leaves the review's history, as one set aside does: undone or redone, its steps
+  // would write to what isn't a group any more. Gone means not listed once the list is all here,
+  // or passed by it (a group listed after it before is listed still): one pushed on past the
+  // groups listed so far by groups found new keeps its steps. Not one let go as not the same,
+  // which is out of the list by the owner's own choice and comes back with its Undo. Nor while
+  // another kind's groups still stand in for those of the kind chosen, as they come.
+  const listed = found.data !== undefined && !found.isPlaceholderData;
+  const whole = !found.hasNextPage;
+  const shownKeys = groups.map((group) => group.key).join(" ");
+  const listedBefore = useRef<{ kind: DuplicateKind; keys: number[] }>({ kind, keys: [] });
+  const { rewrite } = history;
+  useEffect(() => {
+    if (!listed) return;
+    const keys = shownKeys.split(" ").filter(Boolean).map(Number);
+    const shown = new Set(keys);
+    const was = listedBefore.current.kind === kind ? listedBefore.current.keys : [];
+    listedBefore.current = { kind, keys };
+    const passed = (key: number) => {
+      const at = was.indexOf(key);
+      return at >= 0 && was.slice(at + 1).some((later) => shown.has(later));
+    };
+    const went = [...before.current]
+      .filter(
+        ([key, group]) =>
+          !shown.has(key) &&
+          (kind === "all" || group.kind === kind) &&
+          !choices[key]?.apart &&
+          (whole || passed(key)),
+      )
+      .map(([key]) => key);
+    if (went.length === 0) return;
+    for (const key of went) before.current.delete(key);
+    rewrite((was) => {
+      const left = { ...was };
+      for (const key of went) delete left[key];
+      return went.some((key) => key in was) ? left : was;
+    });
+  }, [listed, whole, shownKeys, kind, choices, rewrite]);
   const { mutate: keepThese } = keep;
   const { mutate: toMados } = forget;
   const { mutate: apart } = notSame;

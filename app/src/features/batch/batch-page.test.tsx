@@ -43,6 +43,7 @@ function renderBatch(start: BatchStart | null) {
       </EngineProvider>
     </QueryClientProvider>,
   );
+  return queries;
 }
 
 function sent(fetch: ReturnType<typeof fakeEngine>, method: string, path: string) {
@@ -83,6 +84,57 @@ describe("BatchPage", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     shell.invoke.mockReset();
+  });
+
+  it("keeps up with its pictures' files: one deleted in File Explorer is left out, saying so", async () => {
+    const [dunes, lake, market] = PICKED.pictures;
+    const renamed = {
+      ...lake,
+      path: "D:\\Pictures\\Holiday\\Lake at dawn.heic",
+      name: "Lake at dawn.heic",
+    };
+    let changed = false;
+    const fetch = fakeEngine({
+      ...ENGINE,
+      "POST /batches/check": () =>
+        changed
+          ? {
+              pictures: [dunes, renamed],
+              leftOut: [{ name: market?.name, why: "It isn't there any more.", waiting: false }],
+            }
+          : { pictures: PICKED.pictures, leftOut: [] },
+    });
+    const dropped = { ...PICKED, words: "dropped from Holiday" };
+    const queries = renderBatch({
+      pick: { how: "dropped", paths: ["D:\\Pictures\\Holiday"] },
+      picked: dropped,
+    });
+    expect(
+      await screen.findByText(
+        (_, element) =>
+          element?.tagName === "P" &&
+          element.textContent === "3 pictures dropped from Holiday · 8.1 MB",
+      ),
+    ).toBeInTheDocument();
+    expect(sent(fetch, "POST", "/batches/check")).toEqual([{ pictures: PICKED.pictures }]);
+
+    changed = true; // Night market.jpg deleted, Still lake.heic renamed; the window's change count moves
+    await act(() => queries.invalidateQueries());
+
+    expect(
+      await screen.findByText(
+        (_, element) =>
+          element?.tagName === "P" &&
+          element.textContent === "2 pictures dropped from Holiday · 5.4 MB",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "Left out, as they are: Night market.jpg (It isn't there any more).",
+    );
+    expect(await screen.findByRole("button", { name: "Put 2 in the queue" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(sent(fetch, "POST", "/batches/takes").at(-1)?.pictures).toEqual([dunes, renamed]),
+    );
   });
 
   it("goes back Home to change which, for pictures pasted or opened from File Explorer", async () => {

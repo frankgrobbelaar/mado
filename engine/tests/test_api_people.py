@@ -389,7 +389,7 @@ def test_a_picture_renamed_in_file_explorer_keeps_its_faces(client: TestClient, 
     waited(lambda: (root / "beach 2.png").rename(root / "seaside.png"))
     rescan(client)
     new = ids_by_name(client)["seaside.png"]
-    assert new != old
+    assert new == old  # the same picture, its record following its file
     moved = client.get(f"/pictures/{new}/faces").json()["faces"]
     assert [each["id"] for each in moved] == [face["id"]]
     assert moved[0]["name"] == "Ana"

@@ -39,6 +39,7 @@ function renderPage(at = "/duplicates") {
       </EngineProvider>
     </QueryClientProvider>,
   );
+  return queries;
 }
 
 function sent(fetch: ReturnType<typeof fakeEngine>, method: string, path: string) {
@@ -144,6 +145,73 @@ describe("DuplicatesPage", () => {
     );
   });
 
+  it("lets a group go from its Undo once one of its pictures went, and says nothing wrong", async () => {
+    let found = duplicates();
+    const fetch = engine({
+      "/duplicates": () => found,
+      "PUT /duplicates/41/keep": burstGroup({ chosen: true }),
+      "DELETE /duplicates/41/keep": () =>
+        Response.json(
+          {
+            detail: "Those pictures aren't a group any more: one changed, went, or was set aside.",
+          },
+          { status: 404 },
+        ),
+    });
+    const queries = renderPage();
+    const burst = await screen.findByRole("region", { name: "Burst · 3 shots" });
+    fireEvent.click(within(burst).getByRole("button", { name: "Keep IMG_2043.jpg instead" }));
+    await waitFor(() => expect(sent(fetch, "PUT", "/duplicates/41/keep")).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "Undo" })).toHaveAttribute(
+      "title",
+      "Undo: Kept IMG_2043.jpg",
+    );
+
+    // IMG_2041.jpg deleted in File Explorer: the burst isn't one any more, and the window asks
+    // again as its change count moves.
+    found = duplicates({ groups: [copiesGroup()], bursts: 0, pictures: 1, bytes: 900_000 });
+    await act(() => queries.invalidateQueries());
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Burst · 3 shots" })).not.toBeInTheDocument(),
+    );
+
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(sent(fetch, "DELETE", "/duplicates/41/keep")).toHaveLength(0);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps a group's choice in its Undo when new groups push it on past those listed", async () => {
+    let first = duplicates();
+    let rest = duplicates({ groups: [] });
+    const fetch = engine({
+      "/duplicates": (_init: RequestInit | undefined, url: URL) =>
+        url.searchParams.get("offset") === "0" ? first : rest,
+      "PUT /duplicates/11/keep": copiesGroup({ chosen: true }),
+    });
+    const queries = renderPage();
+    const copies = await screen.findByRole("region", { name: "Duplicates · 2 copies" });
+    fireEvent.click(
+      within(copies).getByRole("button", { name: "Keep Harbour at dusk small.jpg instead" }),
+    );
+    await waitFor(() => expect(sent(fetch, "PUT", "/duplicates/11/keep")).toHaveLength(1));
+    const undo = () => screen.getByRole("button", { name: "Undo" });
+    expect(undo()).toHaveAttribute("title", "Undo: Kept Harbour at dusk small.jpg");
+
+    // A burst found new at the top: the copies go on to the page after, not asked for yet.
+    first = duplicates({ groups: [burstGroup({ key: 51 }), burstGroup()], next: 2, bursts: 2 });
+    rest = duplicates({ groups: [copiesGroup({ chosen: true })] });
+    await act(() => queries.invalidateQueries());
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("region", { name: "Duplicates · 2 copies" }),
+      ).not.toBeInTheDocument(),
+    );
+
+    expect(undo()).toBeEnabled();
+    expect(undo()).toHaveAttribute("title", "Undo: Kept Harbour at dusk small.jpg");
+  });
+
   it("lets a group go as not the same, and sets one group aside on its own", async () => {
     const fetch = engine({
       "POST /duplicates/11/not-same": null,
@@ -165,6 +233,44 @@ describe("DuplicatesPage", () => {
       }),
     );
     expect(sent(fetch, "POST", "/duplicates/11/not-same")).toHaveLength(1);
+  });
+
+  it("keeps a group's choice in its Undo while another kind is shown, and as it comes back", async () => {
+    let answer: (found: unknown) => void = () => {};
+    engine({
+      "/duplicates": (_init: RequestInit | undefined, url: URL) => {
+        const kind = url.searchParams.get("kind");
+        if (kind === "bursts") return duplicates({ groups: [burstGroup()], duplicates: 0 });
+        if (kind === "duplicates") return new Promise((done) => (answer = done)); // a moment
+        return duplicates();
+      },
+      "PUT /duplicates/11/keep": copiesGroup({ chosen: true }),
+    });
+    renderPage();
+    const copies = await screen.findByRole("region", { name: "Duplicates · 2 copies" });
+    fireEvent.click(
+      within(copies).getByRole("button", { name: "Keep Harbour at dusk small.jpg instead" }),
+    );
+    const undo = () => screen.getByRole("button", { name: "Undo" });
+    await waitFor(() =>
+      expect(undo()).toHaveAttribute("title", "Undo: Kept Harbour at dusk small.jpg"),
+    );
+
+    fireEvent.click(screen.getByRole("radio", { name: "Bursts 1" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("region", { name: "Duplicates · 2 copies" }),
+      ).not.toBeInTheDocument(),
+    );
+    // Back to Duplicates: the bursts stay shown a moment while the duplicates come.
+    fireEvent.click(screen.getByRole("radio", { name: /^Duplicates/ }));
+    await act(async () => {});
+    answer(duplicates({ groups: [copiesGroup({ chosen: true })], bursts: 0 }));
+
+    expect(
+      await screen.findByRole("region", { name: "Duplicates · 2 copies" }),
+    ).toBeInTheDocument();
+    expect(undo()).toHaveAttribute("title", "Undo: Kept Harbour at dusk small.jpg");
   });
 
   it("opens at the group a tag in the Library names, marked, its page long enough to hold it", async () => {

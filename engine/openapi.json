@@ -373,6 +373,29 @@
         ]
       }
     },
+    "/changed": {
+      "get": {
+        "summary": "Changed",
+        "operationId": "changed_changed_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/pictures": {
       "get": {
         "summary": "Pictures",
@@ -584,7 +607,7 @@
     "/pictures/{picture_id}": {
       "get": {
         "summary": "Picture",
-        "description": "One picture, with everything Mado read of it. One from outside the library, which no\nscan looks after, is looked at as it is now: read again once its file changed (a Save in its\nplace, say), 404 with why once it went; and it counts as opened again, its month before it's\nforgotten starting afresh. A camera RAW waiting for Mado's RAW reader asks for it.",
+        "description": "One picture, with everything Mado read of it. One from outside the library, which no\nscan looks after, is looked at as it is now: read again once its file changed (a Save in its\nplace, say; not while another app is still writing it), followed to its new name when it was\nrenamed in its own folder, 404 with why once it went; and it counts as opened again, its\nmonth before it's forgotten starting afresh, its folder watched while it's shown, so its page\nhears when it changes. A camera RAW waiting for Mado's RAW reader asks for it.",
         "operationId": "picture_pictures__picture_id__get",
         "security": [
           {
@@ -3092,6 +3115,50 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Picked"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/batches/check": {
+      "post": {
+        "summary": "Check",
+        "description": "A batch's pictures as they are now, while it's being set up, asked again whenever\nsomething changes on disk: moved or renamed (in the library, or one from outside it in its\nown folder), changed, or gone and left out, saying why. The folders of those from outside\nthe library are watched while it's set up, so it hears when one of them changes.",
+        "operationId": "check_batches_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Checked"
                 }
               }
             }
@@ -8539,6 +8606,60 @@
         ],
         "title": "ChangeOut"
       },
+      "Changed": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count"
+        ],
+        "title": "Changed"
+      },
+      "CheckIn": {
+        "properties": {
+          "pictures": {
+            "items": {
+              "$ref": "#/components/schemas/BatchPicture"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Pictures"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pictures"
+        ],
+        "title": "CheckIn"
+      },
+      "Checked": {
+        "properties": {
+          "pictures": {
+            "items": {
+              "$ref": "#/components/schemas/BatchPicture"
+            },
+            "type": "array",
+            "title": "Pictures"
+          },
+          "leftOut": {
+            "items": {
+              "$ref": "#/components/schemas/BatchLeftOut"
+            },
+            "type": "array",
+            "title": "Leftout"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pictures",
+          "leftOut"
+        ],
+        "title": "Checked"
+      },
       "Choice": {
         "type": "string",
         "enum": [
@@ -10162,6 +10283,22 @@
               }
             ],
             "title": "Note"
+          },
+          "resultGone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "outside",
+                  "deleted",
+                  "aside"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resultgone"
           }
         },
         "type": "object",

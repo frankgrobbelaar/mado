@@ -136,6 +136,21 @@ export function useEngineQuery<T>(
 }
 
 /**
+ * Whether the window asks the engine again after `failures` failed answers, as the app's query
+ * client does for every query (app.tsx): not after an answer the engine gave and meant (a 4xx: not
+ * there, not now), as asking again wouldn't change it, so a picture whose file went says so at
+ * once; a few times when one didn't come (the engine busy a moment, or restarting).
+ */
+export function askAgain(failures: number, error: Error): boolean {
+  return !meant(error) && failures < 3;
+}
+
+/** Whether the engine answered and meant it: a refusal or a "not there", not a fault. */
+function meant(error: Error): boolean {
+  return error instanceof EngineError && error.status !== null && error.status < 500;
+}
+
+/**
  * Asks the engine again for what these paths' queries show, so screens catch up with a change.
  * A path covers everything under it: "/backups" also refreshes "/backups?all" and "/backups/3".
  */
@@ -211,6 +226,64 @@ const CHANGED_ON_ITS_OWN = [
 export function useEngineChanged(): () => void {
   const refresh = useRefresh();
   return useCallback(() => void refresh(CHANGED_ON_ITS_OWN), [refresh]);
+}
+
+/** How many changes the engine has seen on disk since it started: a scan that found pictures
+ * new, changed, moved or gone, or a picture from outside the library on screen that changed. */
+export interface Changed {
+  count: number;
+}
+
+/** What a change on disk can change: the scan and the library in numbers, every list of
+ * pictures (Home's newest too) and a picture's page (its details, neighbours, caption and people,
+ * not what's worked out for its tools, which follows its version), duplicates, space, search,
+ * people, History, Many at once's pictures and the studio. */
+function changedOnDisk(asked: string): boolean {
+  if (/^\/pictures\/\d+(\/(neighbours|caption|people))?(\?|$)/.test(asked)) return true;
+  return CHANGED_ON_DISK.some(
+    (path) => asked === path || asked.startsWith(`${path}?`) || asked.startsWith(`${path}/`),
+  );
+}
+
+const CHANGED_ON_DISK = [
+  "/scan",
+  "/library",
+  "/folders",
+  "/pictures/newest",
+  "/duplicates",
+  "/space",
+  "/search",
+  "/people",
+  "/history",
+  "/batches/check",
+  "/wallpaper",
+];
+
+/**
+ * Keeps every screen up with what changes on disk (in File Explorer, say): the engine's count of
+ * changes asked for every second, and each screen's data asked again whenever it moves on; a
+ * screen not shown asks once it's shown again. Asked once, for the whole window; not while the
+ * engine answers nothing but the way back from damaged records.
+ */
+export function useKeepingUp(enabled = true) {
+  const engine = useEngine();
+  const queries = useQueryClient();
+  const changed = useEngineQuery<Changed>("/changed", () => 1000, enabled);
+  const count = changed.data?.count;
+  const seen = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (count === undefined || engine.state !== "ready") return;
+    const before = seen.current;
+    seen.current = count;
+    if (before === undefined || before === count) return;
+    void queries.invalidateQueries({
+      predicate: ({ queryKey: [scope, address, asked] }) =>
+        scope === "engine" &&
+        address === engine.url &&
+        typeof asked === "string" &&
+        (asked === "/pictures" || asked.startsWith("/pictures?") || changedOnDisk(asked)),
+    });
+  }, [count, engine, queries]);
 }
 
 // The engine's API. These types mirror engine/openapi.json: change both together.
@@ -610,12 +683,14 @@ export const useRemoveFolder = () => useEngineAction<void>(LIBRARY, "DELETE");
 const caughtUp = new WeakMap<object, string>();
 
 /**
- * The latest scan, asked again every second while it runs and every three seconds otherwise, so
- * one the engine starts by itself (a picture added) shows soon too. While it runs, the library's
- * numbers follow it, and the grid every few seconds; once it ends, everything catches up.
+ * The latest scan, asked again every second while it runs; one the engine starts by itself (a
+ * picture added in File Explorer, a folder back) is told of by the window's change count
+ * (`useKeepingUp`) once it changed something or has gone on for a second, which asks again for
+ * it. While it runs, the library's numbers follow it, and the grid every few seconds; once it
+ * ends, everything catches up.
  */
 export function useScan() {
-  const scan = useEngineQuery<Scan>("/scan", (now) => (now?.state === "running" ? 1000 : 3000));
+  const scan = useEngineQuery<Scan>("/scan", (now) => (now?.state === "running" ? 1000 : false));
   const refresh = useRefresh();
   const queries = useQueryClient();
   const now = scan.data;
@@ -659,7 +734,16 @@ export function usePictures(shown: Shown, enabled = true) {
   });
 }
 
-export const usePicture = (id: number) => useEngineQuery<PictureDetails>(`/pictures/${id}`);
+/** A picture's details. One from outside the library is asked again every few minutes while
+ * it's shown, so the engine keeps watching its folder (it tells the window when it changes). */
+export const usePicture = (id: number) =>
+  useEngineQuery<PictureDetails>(`/pictures/${id}`, (shown) =>
+    shown?.outside ? SHOWN_AGAIN : false,
+  );
+
+/** How often what's shown from outside the library is asked again, so the engine, which watches
+ * the folders of pictures shown lately (ten minutes), keeps watching them. */
+const SHOWN_AGAIN = 5 * 60 * 1000;
 
 /** The library's newest pictures, for Home: the latest found first, never one Mado made. */
 export const useNewest = () => useEngineQuery<PictureItem[]>("/pictures/newest");
@@ -2181,6 +2265,10 @@ export interface HistoryEntry {
   sidecars: string[];
   /** A picture shrunk: what putting it back left as it was ("… stays beside it"). */
   note: string | null;
+  /** A picture made: why it isn't where it was any more, so there's nothing to take away. Moved
+   * or deleted outside Mado; or deleted in Mado, or set aside from its duplicates, waiting in
+   * quarantine with a line of its own that puts it back. */
+  resultGone: "outside" | "deleted" | "aside" | null;
 }
 
 /** A change the owner approved (renaming by date taken) as History's one line for it. */
@@ -2703,6 +2791,39 @@ const QUEUE = ["/queue", "/batches/done", "/jobs", "/history", "/recipes"];
 /** The pictures a batch would be made of, found once. */
 export const usePicked = (pick: Pick | null) =>
   useEnginePost<Picked>("/batches/pictures", pick, pick !== null, true);
+
+/** A batch's pictures as they are now, while it's being set up. */
+export interface Checked {
+  /** Still there: where they are now (moved or renamed), as they are now (changed). */
+  pictures: BatchPicture[];
+  /** Gone since, or that won't open now, and why. */
+  leftOut: BatchLeftOut[];
+}
+
+/**
+ * A batch's pictures as they are now (`POST /batches/check`), asked again whenever something
+ * changes on disk (`useKeepingUp`) and when the window gets the focus; every few minutes too while
+ * it holds pictures from outside the library, so the engine keeps watching their folders.
+ */
+export function useBatchCheck(pictures: BatchPicture[] | null) {
+  const engine = useEngine();
+  const sent = pictures?.length ? JSON.stringify({ pictures }) : null;
+  const outside = pictures?.some((each) => each.id === null) ?? false;
+  return useQuery({
+    queryKey: [...engineKey(engine, "/batches/check"), sent],
+    queryFn: () => {
+      if (engine.state !== "ready") throw new EngineError("The engine isn't ready yet.");
+      return callEngine<Checked>(engine, "/batches/check", {
+        method: "POST",
+        body: sent,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+    enabled: engine.state === "ready" && sent !== null,
+    refetchInterval: outside ? SHOWN_AGAIN : false,
+    retry: false,
+  });
+}
 /** Finds the pictures in files and folders dropped or picked, once:
  * `find.mutate({ path: "/batches/pictures", body: pick })`. */
 export const useFindPictures = () => useEngineAction<Picked>([]);

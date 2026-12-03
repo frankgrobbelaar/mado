@@ -163,6 +163,30 @@ function Pictures(props: {
   });
   const ticked = ticks.list === listKey ? ticks.ids : NONE;
   const last = useRef<number | null>(null); // the picture ticked last, where a Shift run starts
+  // A picture that went (deleted or moved away in File Explorer, say) leaves the ticks, so it never
+  // comes back ticked: one the list no longer holds once it's all here, or that the list has gone
+  // past (a picture listed after it before is listed still). One pushed on past the pictures
+  // listed so far keeps its tick, as does one moved or renamed in the library: the same picture.
+  const listed = searching ? found !== undefined : pages !== undefined;
+  const whole = searching || !list.hasNextPage;
+  const before = useRef<{ list: string; ids: number[] }>({ list: listKey, ids: [] });
+  useEffect(() => {
+    if (!listed) return; // the list is still coming
+    const ids = loaded.map((picture) => picture.id);
+    const there = new Set(ids);
+    const was = before.current.list === listKey ? before.current.ids : [];
+    before.current = { list: listKey, ids };
+    const passed = (id: number) => {
+      const at = was.indexOf(id);
+      return at >= 0 && was.slice(at + 1).some((later) => there.has(later));
+    };
+    setTicks((now) => {
+      if (now.list !== listKey) return now;
+      const went = new Set([...now.ids].filter((id) => !there.has(id) && (whole || passed(id))));
+      if (went.size === 0) return now;
+      return { list: listKey, ids: new Set([...now.ids].filter((id) => !went.has(id))) };
+    });
+  }, [listed, whole, loaded, listKey]);
   const { onShow } = props;
   const navigate = useNavigate();
   const [words, setWords] = useState(shown.q);

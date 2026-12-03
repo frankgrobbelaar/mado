@@ -31,6 +31,7 @@ from mado.api import (
     depth,
     duplicates,
     editing,
+    feed,
     health,
     history,
     jobs,
@@ -77,6 +78,7 @@ from mado.duplicates import Finder
 from mado.editing import Editor
 from mado.events import Notify
 from mado.faces import FaceModels, Faces
+from mado.feed import Feed
 from mado.florence import FLORENCE, Florence
 from mado.hardware import Here
 from mado.history import settle
@@ -231,7 +233,7 @@ def create_app(
             except sqlite3.Error:
                 log.exception("Mado couldn't say a change was cut short")
         scanner: Scanner = running.state.scanner
-        watcher = Watcher(paths, scanner) if watch else None
+        watcher = Watcher(paths, scanner, changed=running.state.feed.bump) if watch else None
         running.state.watcher = watcher
         if watcher is not None:
             watcher.start()  # catches up on what changed while Mado was closed, then watches
@@ -349,10 +351,14 @@ def create_app(
         now=_now,
     )
 
-    def scan_ended() -> None:
+    def scan_ended(due: bool) -> None:
         """A scan ended: favourites, captions and faces follow pictures it found moved or renamed
-        (and the owner's words go back to a folder's pictures added again), and what it read is
-        looked at for duplicates."""
+        (and the owner's words go back to a folder's pictures added again), what it read is
+        looked at for duplicates, and what couldn't be read is tried again; none of it after a
+        scan of where something changed that changed and read nothing, as those come with every
+        change."""
+        if not due:
+            return
         try:
             with closing(db.connect(paths.database)) as conn:
                 favourites.follow(conn)
@@ -373,7 +379,11 @@ def create_app(
         """A rename a stop caught halfway, its drive back since, settled before a scan looks."""
         settle(conn, _now())
 
-    app.state.scanner = Scanner(paths, app.state.previews, ended=scan_ended, settle=settled)
+    # How the window hears that pictures changed on disk: what a scan found, a picture shown.
+    app.state.feed = Feed()
+    app.state.scanner = Scanner(
+        paths, app.state.previews, ended=scan_ended, settle=settled, changed=app.state.feed.bump
+    )
     app.state.watcher = None  # set while it watches
 
     # Checked changes the owner approves, made a picture at a time: renaming by date taken, and
@@ -589,6 +599,7 @@ def create_app(
         settings,
         library,
         scan,
+        feed,
         pictures,
         captions,
         opening,

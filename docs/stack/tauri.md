@@ -66,6 +66,12 @@ A new command is a `#[tauri::command]` function, listed in `generate_handler!` i
 its types mirrored in `app/src/lib/`. Commands return `Result<T, String>`; the string is shown to
 the person, so write it as a sentence.
 
+The window also follows its own focus (`getCurrentWindow().onFocusChanged`, Tauri's
+`tauri://focus` and `tauri://blur`, which `core:default` lets it listen to): `app/src/lib/focus.ts`
+hands it to TanStack Query's `focusManager`, so the screen shown asks again as the window gets the
+focus. TanStack's own listener goes by the page becoming visible, which never happens when the
+owner comes back from File Explorer beside Mado: the window stays visible.
+
 ## Security
 
 - **Capabilities** (`capabilities/default.json`): the window gets `core:default` plus the title bar
@@ -175,6 +181,12 @@ every path (15 and 100 files: one choice in 0.7 s), but Windows refuses once the
 passes 32,767 letters ("The filename or extension is too long": 200 files 160 letters deep
 already), and it's a second menu entry. The verb, and the folder's own entry, cover more, so Mado
 has no Send to.
+
+**While it's shown.** A picture opened this way from outside the library follows its file while
+its page or Many at once shows it: the engine watches its folder (not the folders inside it, a few
+folders at most, see [watchdog.md](watchdog.md)) and tells the window when it changes, is renamed
+in its folder or goes, and the page asks again; renamed, its page follows its new name as the same
+picture.
 
 **Starting cold.** The first start takes its own paths as it starts; the others wait for its
 window, then hand theirs over. The window takes each choice once the engine is ready

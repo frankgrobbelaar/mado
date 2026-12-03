@@ -23,8 +23,19 @@ from mado.config import DataPaths
 from mado.core.files import kind_of
 from mado.core.library import holding, inner_folder
 from mado.core.opening import Found, long_form, not_a_picture, not_there
-from mado.library import WAITING, folders, record, save_facts, save_problem, save_waiting
+from mado.library import (
+    CHANGING,
+    WAITING,
+    folders,
+    follow_file,
+    follow_lines,
+    record,
+    save_facts,
+    save_problem,
+    save_waiting,
+)
 from mado.libraw import Reader
+from mado.moves import being_written
 from mado.pictures import (
     InUseError,
     NeedsReaderError,
@@ -119,9 +130,21 @@ def open_picture(
     folder_id = library[root].id if root is not None else None
     place = inner_folder(root, PureWindowsPath(path)) if root is not None else ""
     with conn:
+        # One another app is still writing (saved again in an editor, say) stays as it was till
+        # it's written: the watcher tells its page again then.
         outcome, picture_id = record(
-            conn, folder_id, path, place, kind, stat.st_size, stat.st_mtime_ns, stamp
+            conn,
+            folder_id,
+            path,
+            place,
+            kind,
+            stat.st_size,
+            stat.st_mtime_ns,
+            stamp,
+            settled=lambda: not being_written(path),
         )
+        if outcome == "busy" and picture_id == 0:
+            raise OpenError(f"{path.name} is still being written. Open it once it's done.", 409)
         if folder_id is None:
             conn.execute(
                 "UPDATE pictures SET opened_at = ?, pasted = MAX(pasted, ?) WHERE id = ?",
@@ -133,9 +156,64 @@ def open_picture(
         f"SELECT read_at IS NULL OR {WAITING} FROM pictures WHERE id = ?",  # noqa: S608 - fixed
         (picture_id,),
     ).fetchone()[0]
+    if unread and (outcome == "busy" or being_written(path)):  # never read half there
+        raise OpenError(f"{path.name} is still being written. Open it once it's done.", 409)
     if unread:
         _read(conn, picture_id, path, now, reader)
     return picture_id
+
+
+def follow(conn: sqlite3.Connection, picture_id: int) -> Path | None:
+    """Where a picture from outside the library is now, its record following it: at its path,
+    or renamed in its own folder in File Explorer (the one picture there with its size and its
+    time to the nanosecond, as a rename keeps them, that Mado knows as no other picture), its
+    record then following it there as Mado's own renames make one follow (its number, so all
+    that's its own stays its own). None when it isn't found: moved away, deleted, or its drive
+    away. Never Mado's own paste, which nobody renames."""
+    row = conn.execute(
+        "SELECT path, size, modified, pasted FROM pictures WHERE id = ? AND folder_id IS NULL",
+        (picture_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    path = Path(row["path"])
+    if path.is_file() or row["pasted"]:
+        return path if path.is_file() else None
+
+    def known(candidate: Path) -> bool:
+        return (
+            conn.execute("SELECT 1 FROM pictures WHERE path = ?", (str(candidate),)).fetchone()
+            is not None
+        )
+
+    now = renamed(path, row["size"], row["modified"], known)
+    if now is None:
+        return None
+    with CHANGING, conn:
+        follow_file(conn, path, now)
+        follow_lines(conn, path, now)
+    return now
+
+
+def renamed(
+    path: Path, size: int, modified: int, taken: Callable[[Path], bool] = lambda _path: False
+) -> Path | None:
+    """A picture gone from `path`, found renamed in its own folder: the one picture file there
+    with its size and its time to the nanosecond (a rename keeps both) that isn't `taken` (known
+    as another picture); None for none, or more than one (copies, which can't be told apart)."""
+    try:
+        with os.scandir(path.parent) as entries:
+            found = [
+                Path(entry.path)
+                for entry in entries
+                if kind_of(entry.name) is not None
+                and entry.is_file(follow_symlinks=False)
+                and (entry.stat().st_size, entry.stat().st_mtime_ns) == (size, modified)
+            ]
+    except OSError:  # its folder went too (moved away, or its drive)
+        return None
+    free = [each for each in found if not taken(each)]
+    return free[0] if len(free) == 1 else None
 
 
 def opened(conn: sqlite3.Connection, picture_id: int, now: datetime) -> None:

@@ -31,7 +31,7 @@ from typing import Literal, cast
 
 from mado.core.naming import QUARANTINE, in_quarantine
 from mado.core.shrinking import PARTIAL, format_of_name
-from mado.library import CHANGING, follow_file, follow_shrunk, holder
+from mado.library import CHANGING, follow_file, follow_lines, follow_shrunk, holder
 from mado.moves import MovesError, denied, in_use, move_together, rename_together, taken
 from mado.quarantine import MoveError, Quarantine, movable, tidy_day
 
@@ -348,34 +348,6 @@ def forget_all(conn: sqlite3.Connection, entry_ids: Sequence[int]) -> None:
         conn.executemany("DELETE FROM history WHERE id = ?", [(i,) for i in entry_ids])
 
 
-def follow_lines(conn: sqlite3.Connection, old: Path, new: Path) -> None:
-    """The lines naming a file Mado renamed follow it, within the caller's transaction, so they
-    still find it: an original a picture was made from (its family, which duplicates never
-    group); a made picture still there, or an original put back, to take away or replace again;
-    a picture kept from its duplicates. A renamed line keeps its own: a picture's names are put
-    back newest first."""
-    was, now = str(old), str(new)
-    conn.execute(
-        "UPDATE history SET original = ? WHERE kind = 'made' AND original = ? COLLATE NOCASE",
-        (now, was),
-    )
-    conn.execute(
-        """UPDATE history SET result = ?
-           WHERE kind IN ('made', 'replaced', 'shrunk') AND undone_at IS NULL
-             AND result = ? COLLATE NOCASE""",
-        (now, was),
-    )
-    conn.execute(
-        """UPDATE history SET original = ?
-           WHERE kind IN ('replaced', 'aside') AND undone_at IS NOT NULL
-             AND original = ? COLLATE NOCASE""",
-        (now, was),
-    )
-    conn.execute(
-        "UPDATE history SET kept = ? WHERE kind = 'aside' AND kept = ? COLLATE NOCASE", (now, was)
-    )
-
-
 def renamed(conn: sqlite3.Connection, entry_id: int, result: Path) -> None:
     """The picture a line made going to another name: the one it was to have was taken."""
     with conn:
@@ -451,6 +423,17 @@ def _undo(conn: sqlite3.Connection, quarantine: Quarantine, entry_id: int, now: 
     match found.kind:
         case "made":
             result = Path(found.result or "")
+            if result_gone(found):
+                aside = result_aside(conn, found)
+                if aside is not None:
+                    raise UndoError(
+                        f"{result.name} is in quarantine already: {_WHY_ASIDE[aside]}, so "
+                        "there's nothing to take away."
+                    )
+                raise UndoError(
+                    f"{result.name} isn't there any more: it was moved or deleted outside Mado, "
+                    "so there's nothing to take away."
+                )
             try:
                 aside = quarantine.set_aside(result, now)
             except MoveError as error:
@@ -465,6 +448,33 @@ def _undo(conn: sqlite3.Connection, quarantine: Quarantine, entry_id: int, now: 
         case "emptied":
             raise UndoError("What was emptied out of quarantine is gone for good.")
     return entry(conn, entry_id) or found
+
+
+def result_gone(found: Entry) -> bool:
+    """Whether the picture a line made isn't where it was any more: moved or deleted outside
+    Mado (in File Explorer, say), its drive there. A picture moved within the library is
+    followed there (mado/library.py, `follow_lines`), so it's never this."""
+    if not found.result:
+        return False
+    result = Path(found.result)
+    return not result.exists() and (not result.anchor or Path(result.anchor).exists())
+
+
+def result_aside(conn: sqlite3.Connection, found: Entry) -> Literal["deleted", "aside"] | None:
+    """How Mado itself set aside the picture a line made, when it did: deleted in the Library, or
+    set aside from its duplicates. It waits in quarantine, and its own line puts it back."""
+    if not found.result:
+        return None
+    match _comes_back(conn, Path(found.result)):
+        case "deleted":
+            return "deleted"
+        case "aside":
+            return "aside"
+        case _:
+            return None
+
+
+_WHY_ASIDE = {"deleted": "you deleted it", "aside": "it was set aside from its duplicates"}
 
 
 def _put_aside_back(

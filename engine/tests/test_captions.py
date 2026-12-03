@@ -9,6 +9,7 @@ tests/fake_search.py): a picture is its colour."""
 import csv
 import io
 import os
+import shutil
 import sqlite3
 import zipfile
 from collections.abc import Callable, Iterator
@@ -889,17 +890,21 @@ def test_the_owners_words_follow_a_picture_moved_in_file_explorer(
     read_all(captioning)
 
     moved = ids_by_name(captioning)["Red wall.png"]
-    assert moved != red
+    assert moved == red  # the same picture: its record followed its file
     said = caption_of(captioning, moved)
     assert (said["text"], said["by"]) == ("The kite we flew", "you")
-    assert said["mado"] == "A red kite flying in the sky."  # Mado's went with it: the same file
+    assert said["mado"] == "A red kite flying in the sky."  # Mado's stays: the same file
     assert sorted(florence.written) == ["green", "red"]  # so it isn't written again
 
 
-def test_the_owners_words_follow_a_moved_picture_mado_wrote_a_caption_for_first(
+def test_the_owners_words_follow_copies_moved_alike_after_mado_wrote_their_captions_first(
     captioning: TestClient, tmp_path: Path, paths: DataPaths, monkeypatch: pytest.MonkeyPatch
 ):
+    # Copies alike to the byte and the nanosecond, moved and renamed at once: the scan can't tell
+    # which is which, so each comes back as a new record (mado/core/library.py, `moves`), and the
+    # owner's words follow to one of them, even after reading wrote it a caption first.
     root = library(tmp_path / "Phone", "red", "green")
+    shutil.copy2(root / "Red wall.png", root / "Red copy.png")
     add(captioning, root)
     read_all(captioning)
     red = ids_by_name(captioning)["Red wall.png"]
@@ -910,10 +915,12 @@ def test_the_owners_words_follow_a_moved_picture_mado_wrote_a_caption_for_first(
 
     monkeypatch.setattr("mado.api.follow_captions", late)
     (root / "Kites").mkdir()
-    (root / "Red wall.png").rename(root / "Kites" / "Red wall.png")
+    (root / "Red wall.png").rename(root / "Kites" / "Kite A.png")
+    (root / "Red copy.png").rename(root / "Kites" / "Kite B.png")
     rescan(captioning)
     read_all(captioning)
-    moved = ids_by_name(captioning)["Red wall.png"]
+    moved = ids_by_name(captioning)["Kite A.png"]
+    assert moved != red
     assert caption_of(captioning, moved)["by"] == "mado"  # written for its new record first
 
     with closing(db.connect(paths.database)) as conn:
@@ -923,7 +930,7 @@ def test_the_owners_words_follow_a_moved_picture_mado_wrote_a_caption_for_first(
     said = caption_of(captioning, moved)
     assert (said["text"], said["by"]) == ("The kite we flew", "you")
     assert said["mado"] == "A red kite flying in the sky."
-    assert found(captioning, "flew") == {"described": ["Red wall.png"]}
+    assert found(captioning, "flew") == {"described": ["Kite A.png"]}
 
 
 def test_captions_follow_a_move_a_scan_finds_after_the_clocks_went_back(

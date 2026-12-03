@@ -140,6 +140,13 @@ its design canvas.
   (`export const useTools = () => useEngineQuery<Tool[]>("/tools")`), with its type mirroring
   `engine/openapi.json`. Changes use `useEngineAction` and refresh the queries they affect.
 - No `fetch` or `invoke` outside `src/lib/`.
+- What changes on disk (in File Explorer) reaches every screen through `useKeepingUp` in
+  `AppShell`: the engine's count of changes (`/changed`), asked every second, asks again for
+  every query a change on disk can change (`changedOnDisk` in `lib/engine.tsx`: add a new one
+  there), shown or not; and the window's focus asks again for what's shown (`lib/focus.ts`,
+  TanStack's `focusManager` told by Tauri's focus event). A query whose answer only follows a
+  picture's version (a tool's plan) stays out of it, and one that mustn't be asked again on focus
+  says `refetchOnWindowFocus: false`.
 - Pictures the engine serves (thumbnails, views, a picture at full size) come through
   `usePictureImage(pictureAddress(picture, "thumbnail"))`: fetched with the token and shown as an
   object URL, let go when the address goes null. A long grid fetches thumbnails only as they near

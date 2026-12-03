@@ -14,7 +14,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse
 
 from mado import favourites, hdr, outside
-from mado.api.common import ApiModel, Copies, Database, Finding, Paths, Searching, SetAside
+from mado.api.common import (
+    ApiModel,
+    Copies,
+    Database,
+    Finding,
+    Paths,
+    Searching,
+    SetAside,
+    Watching,
+)
 from mado.core.files import kind_of
 from mado.duplicates import Found, choices, kept
 from mado.library import (
@@ -250,21 +259,31 @@ def newest(
 
 @router.get("/pictures/{picture_id}")
 def picture(
-    picture_id: int, conn: Database, aside: SetAside, copies: Copies, paths: Paths
+    picture_id: int,
+    conn: Database,
+    aside: SetAside,
+    copies: Copies,
+    paths: Paths,
+    watching: Watching,
 ) -> PictureDetails:
     """One picture, with everything Mado read of it. One from outside the library, which no
     scan looks after, is looked at as it is now: read again once its file changed (a Save in its
-    place, say), 404 with why once it went; and it counts as opened again, its month before it's
-    forgotten starting afresh. A camera RAW waiting for Mado's RAW reader asks for it."""
+    place, say; not while another app is still writing it), followed to its new name when it was
+    renamed in its own folder, 404 with why once it went; and it counts as opened again, its
+    month before it's forgotten starting afresh, its folder watched while it's shown, so its page
+    hears when it changes. A camera RAW waiting for Mado's RAW reader asks for it."""
     row = _row(conn, picture_id)
     reader = copies.reader
     if reader is not None and row["raw"] and row["read_at"] and row["width"] is None:
         reader.ask()  # opening a RAW fetches its reader, as reading one does
     if row["folder_id"] is None:
+        path = outside.follow(conn, picture_id) or Path(row["path"])
+        if watching is not None:
+            watching.show([path])
         try:
             outside.open_picture(
                 conn,
-                Path(row["path"]),
+                path,
                 now=datetime.now().astimezone(),
                 forget=copies.forget,
                 data=paths,

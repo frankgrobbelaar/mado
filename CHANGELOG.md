@@ -21,6 +21,31 @@ shows these notes when it offers the update.
   with less than 2 GB free, with what's set aside there to empty, or the drive in File Explorer.
 - The Library's Add a folder is as wide as the folders above it.
 
+### Fixed
+- What you change in File Explorer shows in Mado within a second or two, where it took eight to
+  ten: a picture added, deleted, renamed, moved or edited, or a folder added, renamed or deleted,
+  in a library folder. Mado looks only where something changed, half a second after it goes
+  quiet, and every screen catches up, those you aren't looking at too; coming back to Mado's
+  window asks again for what it shows.
+- A picture renamed or moved in File Explorer, or in a folder you renamed, stays the same picture:
+  its heart, its caption and your own words, the people in it, its History, your choices among
+  duplicates, what a watch folder took of it and your own wallpaper stay with it, and nothing
+  about it is read or made again. A copy is never taken for it.
+- A picture still being copied in (a card's pictures, a big file over the network) is read once
+  it's all there, rather than half copied and listed as one that won't open.
+- A picture opened from outside the library keeps up with its file: edited elsewhere, its page
+  shows it anew; renamed in its own folder, its page follows it; moved away or deleted, its page
+  says so at once. Many at once does the same for its pictures, the library's and those dropped,
+  leaving out what went and saying so.
+- A picture's page whose file goes while it's open says so straight away and offers no tool for
+  it; History says when a picture Mado made was moved or deleted outside Mado, or is in quarantine
+  because you deleted it in Mado, rather than offer to take away what isn't there; the Library
+  lets go of the tick of a picture that went, so it never comes back ticked; and the review of
+  duplicates and bursts lets a group whose picture went go from its Undo, rather than say
+  something went wrong.
+- A library folder away for a while (its drive unplugged) is looked through again once it's
+  back, for what changed meanwhile.
+
 ## 0.21.1 - 2026-12-03
 
 ### Fixed

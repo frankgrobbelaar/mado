@@ -4,7 +4,12 @@
 One scan runs at a time, on a background thread with its own database connection. Everything it
 learns is saved as it goes, so a scan stopped by Mado closing, or a crash, loses nothing: the
 next one (the watcher starts one as Mado opens, mado/watch.py) reads only what's still to read.
-A scan asked for while one runs follows it. Nothing in the folders changes: a scan only looks.
+A scan looks through every library folder, or only the folders where something changed (the
+watcher says which), and sees to what it didn't find once it has looked everywhere it was to
+look, so a picture moved from one folder to another, or a folder renamed, keeps its record
+(mado/library.py, `settle`). A picture another app is still writing is looked at again a moment
+later, never read half copied. A scan asked for while one runs follows it, with all that was
+asked meanwhile. Nothing in the folders changes: a scan only looks.
 
 A camera RAW is read by Mado's RAW reader, which a RAW still to read asks for the first time,
 as does a scan finding RAWs that wait for it: till it's there, the RAW is listed as it is, and
@@ -18,7 +23,7 @@ import logging
 import sqlite3
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime
@@ -28,21 +33,28 @@ from typing import Literal
 from mado import db, hdr
 from mado.config import DataPaths
 from mado.core.files import Kind
-from mado.core.library import time_left
+from mado.core.library import narrowed, time_left
 from mado.library import (
     CHANGING,
+    Folder,
+    Scope,
+    Settled,
     Unread,
+    Walked,
+    absent,
     any_waiting,
-    find_pictures,
     folders,
     hdr_unlooked,
     save_facts,
     save_hdrs,
     save_problem,
     save_waiting,
+    settle,
     unread,
+    walk,
 )
 from mado.libraw import Reader
+from mado.moves import being_written
 from mado.pictures import (
     Facts,
     InUseError,
@@ -59,6 +71,12 @@ from mado.previews import Previews, Source
 log = logging.getLogger(__name__)
 
 _HDR_BATCH = 200  # pictures looked at for a gain map, kept in one go
+BUSY_AGAIN = 1.0  # seconds before a picture another app is still writing is looked at again
+BUSY_LONGEST = 120.0  # one still being written after this is taken as it is
+# How long what a scan found gone or new is matched against by the scans after it: the halves of
+# a move can fall in two scans, the second of two quick moves coming while the first's scan ran.
+LATELY = 60.0
+SHOWN_AFTER = 1.0  # seconds: a scan still going is told of, so the window shows it under way
 
 type State = Literal["idle", "running", "done", "failed", "stopped"]
 type Stage = Literal["finding", "reading", "done"]
@@ -121,16 +139,28 @@ class Scanner:
         *,
         now: Callable[[], datetime] = _now,
         read: Callable[[Path, Kind], Facts] | None = None,
-        ended: Callable[[], None] = lambda: None,
+        ended: Callable[[bool], None] = lambda _changed: None,
         again_after: float = 60.0,
         settle: Callable[[sqlite3.Connection], None] = lambda _conn: None,
+        changed: Callable[[], None] = lambda: None,
+        writing: Callable[[Path], bool] = being_written,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        """`ended` hears when a scan ends, however it ends: what it read is looked at next for
-        duplicates (mado/duplicates.py). A scan that left a picture open in another app scans
-        again `again_after` seconds on, nothing else telling it the app let go. A camera RAW is
-        read by the previews' RAW reader. `settle` is asked first: a rename a stop caught halfway
-        (its drive back, say) is settled by what's on the disk before the scan looks
-        (mado/history.py), so it never takes it for one picture gone and another found."""
+        """`ended` hears when a scan ends, however it ends, and whether what follows a scan is
+        due: after one that changed or read anything, or looked through every folder (Scan now,
+        Mado starting), not one of where something changed that found nothing new, changed or
+        gone; what it read is looked at next for duplicates (mado/duplicates.py). `changed`
+        hears as soon as a scan has changed what the
+        library holds (pictures new, changed, moved or gone), and again once it has read them,
+        so every screen catches up (mado/feed.py). A scan that left a picture open in another app
+        scans again `again_after` seconds on, nothing else telling it the app let go; one that
+        found a picture another app is still writing (`writing`) looks at it again every
+        BUSY_AGAIN seconds and scans its folder once it's written, or has been written to for
+        BUSY_LONGEST.
+        A camera RAW is read by the previews' RAW reader. `settle` is asked first: a rename a
+        stop caught halfway (its drive back, say) is settled by what's on the disk before the
+        scan looks (mado/history.py), so it never takes it for one picture gone and another
+        found."""
         self._paths = paths
         self._previews = previews
         self._now = now
@@ -141,6 +171,9 @@ class Scanner:
 
         self._read: Callable[[Path, Kind], Facts] = read or with_reader
         self._ended = ended
+        self._changed = changed
+        self._writing = writing
+        self._clock = clock
         self._again_after = again_after
         self._in_use = False  # this scan left a picture open in another app
         self._lock = threading.Lock()
@@ -150,6 +183,12 @@ class Scanner:
         # asked to follow it. Its thread may live a moment longer; a scan asked for then begins.
         self._busy = False
         self._again = False  # another scan was asked for while this one ran
+        self._again_in: list[Scope] | None = []  # where it's to look: None, everywhere
+        # Pictures another app was writing as a scan came to them, by path: since when.
+        self._written: dict[str, float] = {}
+        # The scans of the last LATELY seconds: when each settled, the records it found gone and
+        # those it made for files new to the library.
+        self._lately: list[tuple[float, tuple[int, ...], tuple[int, ...]]] = []
         self._current: str | None = None
         self._reading_since: float | None = None
         self._read_live = 0
@@ -164,18 +203,23 @@ class Scanner:
         with self._lock:
             if self._running():
                 raise ScanBusyError
-            self._begin()
+            self._begin(None)
         return self.status()
 
-    def request(self) -> None:
-        """Scans now or, while a scan runs, once it's done: what it may have missed is seen."""
+    def request(self, scopes: Collection[Scope] | None = None) -> None:
+        """Scans now or, while a scan runs, once it's done: what it may have missed is seen.
+        Every library folder, or only `scopes` (where the watcher saw something change)."""
         if self._stopping.is_set():
             return
         with self._lock:
             if self._running():
                 self._again = True
+                if scopes is None or self._again_in is None:
+                    self._again_in = None
+                else:
+                    self._again_in.extend(scopes)
             else:
-                self._begin()
+                self._begin(None if scopes is None else list(scopes))
 
     def wait(self, timeout: float | None = None) -> None:
         """Waits for the scan running now (and one asked to follow it) to end."""
@@ -201,7 +245,7 @@ class Scanner:
     def _running(self) -> bool:
         return self._busy
 
-    def _begin(self) -> None:
+    def _begin(self, scopes: list[Scope] | None) -> None:
         started = self._now().isoformat()
         with closing(db.connect(self._paths.database)) as conn, conn:
             scan_id: int = conn.execute(
@@ -210,17 +254,32 @@ class Scanner:
                 (started,),
             ).fetchone()[0]
         self._thread = threading.Thread(
-            target=self._run, args=(scan_id, started), name="scan", daemon=True
+            target=self._run, args=(scan_id, started, scopes), name="scan", daemon=True
         )
         self._busy = True
         self._thread.start()
 
-    def _run(self, scan_id: int, started: str) -> None:
+    def _run(self, scan_id: int, started: str, scopes: list[Scope] | None) -> None:
+        busy: list[Path] = []
+        changed = False
+        self._read_live = 0
+        # One the engine started (a folder back, a big one moved in) shows as it finds, not after.
+        showing = threading.Timer(SHOWN_AFTER, self._changed)
+        showing.daemon = True
+        showing.start()
         with closing(db.connect(self._paths.database)) as conn:
             try:
                 self._settle(conn)
-                if not self._find(conn, started):
+                walks = self._find(conn, started, scopes)
+                if walks is None:
                     return
+                busy = [path for walked in walks for path in walked.busy]
+                settled = self._settled(conn, walks, started)
+                changed = bool(
+                    settled.moved or settled.gone or any(w.added or w.changed for w in walks)
+                )
+                if changed:
+                    self._changed()  # what moved or went shows before what's new is read
                 _set(conn, scan_id, stage="reading")
                 if not self._read_all(conn, started):
                     return
@@ -238,41 +297,130 @@ class Scanner:
                 log.exception("The scan stopped")
                 _set(conn, scan_id, state="failed", problem=_stopped_by(error))
             finally:
+                showing.cancel()
+                changed = changed or self._read_live > 0  # before a scan to follow starts afresh
                 self._current = None
                 self._reading_since = None
                 with self._lock:
                     self._busy = False
                     if self._again and not self._stopping.is_set():
                         self._again = False
-                        self._begin()
+                        again, self._again_in = self._again_in, []
+                        self._begin(again)
                 if self._in_use and not self._stopping.is_set():
                     self._in_use = False
                     later = threading.Timer(self._again_after, self.request)
                     later.daemon = True
                     later.start()
-                self._ended()
+                self._look_again(busy)
+                # What follows a scan (duplicates found again, readers tried again, hearts
+                # following moves) only after one that changed or read something, or looked
+                # through everything: scans of where something changed come with every change.
+                self._ended(changed or scopes is None)
+                if changed:
+                    self._changed()  # and once what's new is read
 
-    def _find(self, conn: sqlite3.Connection, started: str) -> bool:
-        """Walks every library folder, including any added while it walks. False when the
-        engine is stopping."""
+    def _settled(self, conn: sqlite3.Connection, walks: list[Walked], started: str) -> Settled:
+        """What the walks didn't find, settled (library.settle), matched against what the scans
+        of the last LATELY seconds found gone and new too; then this one's remembered."""
+        with self._lock:
+            now = self._clock()
+            self._lately = [each for each in self._lately if now - each[0] < LATELY]
+            lately = list(self._lately)
+        found = settle(
+            conn,
+            started,
+            walks,
+            gone_lately=[each for _at, gone, _new in lately for each in gone],
+            new_lately=[each for _at, _gone, new in lately for each in new],
+        )
+        with self._lock:
+            new = tuple(each for walked in walks for each in walked.new)
+            self._lately.append((self._clock(), found.gone, new))
+        return found
+
+    def _look_again(self, busy: list[Path]) -> None:
+        """Pictures another app was still writing: each looked at again every BUSY_AGAIN seconds
+        (whether it's still written to, nothing more), and its folder scanned once it isn't."""
+        if not busy or self._stopping.is_set():
+            return
+
+        def look() -> None:
+            if self._stopping.is_set():
+                return
+            still = [path for path in busy if not absent(path) and self._still_written(path)]
+            done = [path for path in busy if path not in still]
+            if still:
+                self._look_again(still)
+            if done:
+                folders_ = {str(path.parent).casefold(): path.parent for path in done}
+                self.request([Scope(folder, recursive=False) for folder in folders_.values()])
+
+        later = threading.Timer(BUSY_AGAIN, look)
+        later.daemon = True
+        later.start()
+
+    def _still_written(self, path: Path) -> bool:
+        """Whether another app is still writing a picture, as a scan or a look comes to it: one
+        it has been writing for longer than BUSY_LONGEST is taken as it is, as it may never let
+        go."""
+        key = str(path).casefold()
+        if not self._writing(path):
+            with self._lock:
+                self._written.pop(key, None)
+            return False
+        with self._lock:
+            now = self._clock()
+            for other, since in list(self._written.items()):  # one deleted mid-copy, never seen
+                if other != key and now - since > 2 * BUSY_LONGEST:
+                    del self._written[other]
+            since = self._written.setdefault(key, now)
+            return now - since < BUSY_LONGEST
+
+    def _find(
+        self, conn: sqlite3.Connection, started: str, scopes: list[Scope] | None
+    ) -> list[Walked] | None:
+        """Walks every library folder, including any added while it walks, or only `scopes`.
+        None when the engine is stopping."""
+        walks: list[Walked] = []
+        if scopes is not None:
+            for folder, within in _where(folders(conn), scopes, self._paths.root):
+                if not self._walk(conn, started, folder, within, walks):
+                    return None
+            return walks
         walked: set[int] = set()
         while waiting := [folder for folder in folders(conn) if folder.id not in walked]:
             for folder in waiting:
                 walked.add(folder.id)
-                found = find_pictures(
-                    conn,
-                    folder,
-                    stamp=started,
-                    on_file=self._looking_at,
-                    stop=self._stopping.is_set,
-                    away=self._paths.root,
-                )
-                if self._stopping.is_set():
-                    return False
-                if found is not None:
-                    for problem in found.problems:
-                        log.warning("%s", problem)
-                    self._previews.forget(found.changed)
+                if not self._walk(conn, started, folder, None, walks):
+                    return None
+        return walks
+
+    def _walk(
+        self,
+        conn: sqlite3.Connection,
+        started: str,
+        folder: Folder,
+        within: Scope | None,
+        walks: list[Walked],
+    ) -> bool:
+        found = walk(
+            conn,
+            folder,
+            stamp=started,
+            on_file=self._looking_at,
+            stop=self._stopping.is_set,
+            away=self._paths.root,
+            within=within,
+            writing=self._still_written,
+        )
+        if self._stopping.is_set():
+            return False
+        if found is not None:
+            for problem in found.problems:
+                log.warning("%s", problem)
+            self._previews.forget(found.changed)
+            walks.append(found)
         return True
 
     def _read_all(self, conn: sqlite3.Connection, started: str) -> bool:
@@ -410,6 +558,21 @@ class Scanner:
             added=added,
             gone=gone,
         )
+
+
+def _where(library: list[Folder], scopes: list[Scope], away: Path) -> list[tuple[Folder, Scope]]:
+    """Where a scan of what changed looks (`core.library.narrowed`): each folder in the library
+    folder holding it, never inside Mado's own data folder (`away`)."""
+    by_path = {PureWindowsPath(folder.path): folder for folder in library}
+    asked = [
+        (PureWindowsPath(scope.path), scope.recursive)
+        for scope in scopes
+        if not PureWindowsPath(scope.path).is_relative_to(PureWindowsPath(away))
+    ]
+    return [
+        (by_path[root], Scope(Path(path), recursive))
+        for root, path, recursive in narrowed(asked, by_path)
+    ]
 
 
 # What the scan that started at :started changed: the pictures it found that weren't there

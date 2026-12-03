@@ -86,6 +86,10 @@ class EntryOut(ApiModel):
     change: int | None  # the change it was part of, which History shows as one line
     sidecars: list[str]  # the files beside it renamed or deleted with it, by their names (before)
     note: str | None  # 'shrunk': what putting it back left as it was ("… stays beside it")
+    # 'made': why the picture it made isn't where it was any more: moved or deleted outside Mado
+    # ("outside"); or deleted in Mado, or set aside from its duplicates, waiting in quarantine with
+    # a line of its own that puts it back ("deleted", "aside")
+    result_gone: Literal["outside", "deleted", "aside"] | None = None
 
 
 class BatchLine(ApiModel):
@@ -515,8 +519,11 @@ def empty_quarantine(body: EmptyQuarantine, conn: Database, quarantine: SetAside
 
 def _out(conn: sqlite3.Connection, found: Entry) -> EntryOut:
     gone = found.cleared_at is not None
+    result_gone: Literal["outside", "deleted", "aside"] | None = None
+    if found.kind == "made" and found.undone_at is None and history.result_gone(found):
+        result_gone = history.result_aside(conn, found) or "outside"
     can_undo = found.undone_at is None and (
-        (found.kind == "made" and found.result is not None)
+        (found.kind == "made" and found.result is not None and result_gone is None)
         or (found.kind in ("replaced", "aside") and found.aside is not None and not gone)
         or (found.kind == "renamed" and found.moving is None and found.result is not None)
         or (
@@ -561,6 +568,7 @@ def _out(conn: sqlite3.Connection, found: Entry) -> EntryOut:
         change=found.change_id,
         sidecars=[before for before, _after in found.sidecars],
         note=found.note,
+        result_gone=result_gone,
     )
 
 

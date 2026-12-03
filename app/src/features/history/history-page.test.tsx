@@ -189,6 +189,38 @@ describe("History", () => {
     expect(within(before).queryByRole("button")).not.toBeInTheDocument();
   });
 
+  it("says a picture made that went outside Mado isn't there, with nothing to take away", async () => {
+    fakeEngine({
+      "/history": {
+        entries: [entry({ resultGone: "outside", canUndo: false })],
+        older: null,
+      },
+    });
+    renderHistory();
+
+    const line = (await screen.findByText("Made Harbour at dusk for TV 8K")).closest("li");
+    expect(line).toHaveTextContent(
+      "Harbour at dusk (TV 8K).jpg isn't there any more: it was moved or deleted outside Mado.",
+    );
+    expect(within(line as HTMLElement).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("says a picture made that was deleted in Mado waits in quarantine on a line of its own", async () => {
+    fakeEngine({
+      "/history": {
+        entries: [entry({ resultGone: "deleted", canUndo: false })],
+        older: null,
+      },
+    });
+    renderHistory();
+
+    const line = (await screen.findByText("Made Harbour at dusk for TV 8K")).closest("li");
+    expect(line).toHaveTextContent(
+      "Harbour at dusk (TV 8K).jpg is in quarantine: you deleted it, and its own line puts it back.",
+    );
+    expect(within(line as HTMLElement).queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("says what a picture saved as it is was saved as, and a batch of just Save", async () => {
     fakeEngine({
       "/history": {

@@ -509,9 +509,12 @@ Everything decided so far. Don't ask again; change only with the owner.
   its folder where the breadcrumb was (a click shows it in File Explorer) with the quiet "Add its
   folder to the library", no neighbours, and no "Mark as damaged" (Won't open lists only the
   library's); as no scan looks after it, asking for its page looks at its file (read again once it
-  changed, a Save in its place included; gone, the engine's words say so, or that its drive isn't
-  connected), and the page asks again once its Save is done. Not opened for 30 days (the month the
-  quarantine and the edits' masks keep), an outside picture is forgotten by the daily care with its
+  changed, a Save in its place included, not while another app is still writing it; renamed in its
+  own folder, followed there as the same picture; gone, the engine's words say so, or that its
+  drive isn't connected), its folder is watched while it's shown so the page hears when it changes
+  (keeping up with File Explorer, below), and the page asks again once its Save is done. Not
+  opened for 30 days (the month the quarantine and the edits' masks keep), an outside picture is
+  forgotten by the daily care with its
   cache, unless a job waiting names it or a line of History naming it is recent or has something in
   quarantine; opening its page counts as opening it. Save beside it writes in its own folder;
   Replace sends the original to its drive's quarantine, and History puts it back. A picture in a
@@ -615,11 +618,13 @@ Everything decided so far. Don't ask again; change only with the owner.
   has passed; only Mado's older PNGs go, from its own folder (Settings › Your data shows
   "Wallpapers"). Favourites (migration 9 with the studio's tables: `favourites`, `studio`,
   `studio_pictures`, `wallpapers`, `desktop_yours`, `desktop_before`) are kept by the picture's
-  number: a Save in its place keeps it; a move or rename is one picture gone and one found by the
-  same scan, and the heart goes to the one found then with the same size and file time, the same
-  name first, then the same folder (two files written in the same instant can share both, so one
-  there before never counts); one gone 30 days is forgotten; a folder taken out takes its pictures'
-  hearts. A picture from outside the library can be a favourite (the heart means the same on every
+  number: a Save in its place keeps it; a move or rename in File Explorer keeps the picture's
+  record, so its heart (keeping up with File Explorer, below); copies alike to the byte and the
+  nanosecond moved at once, which the scan can't tell apart, come back as new records, and the
+  heart goes to the one found then with the same size and file time, the same name first, then the
+  same folder (two files written in the same instant can share both, so one there before never
+  counts); one gone 30 days is forgotten; a folder taken out takes its pictures' hearts. A picture
+  from outside the library can be a favourite (the heart means the same on every
   page, and the studio works on them), and one is never let go while it is, nor while the studio has
   it. The heart is on a picture's page by its name and on the grid's tiles (on hover, always when
   given); Favourites is the Library's (`?favourites=1`), searched and ordered as the rest, a
@@ -1560,11 +1565,13 @@ Everything decided so far. Don't ask again; change only with the owner.
   stemmed as English is; `kept_captions`, the owner's words of a record deleted, by its file's name,
   size and time), in backups and the export (`captions.csv`, the owner's words not in the library
   too). The owner's words are never lost: a trigger keeps them before any picture's record goes (a
-  folder taken out), and the same file takes them back once recorded again; captions follow a
-  picture moved or renamed in File Explorer to where it went (the same size and time, as a heart
-  does), Mado's with them as the file is the same, the owner's onto the caption reading wrote for
-  the new record if it came first, the scans taken in their order, as clocks can go back, all of a
-  scan's moves at once; a picture Mado shrinks or puts back keeps its captions as they are, as it
+  folder taken out), and the same file takes them back once recorded again; a picture moved or
+  renamed in File Explorer keeps its record, so its captions (keeping up with File Explorer,
+  below), and copies alike that the scan can't tell apart, new records, have them follow to where
+  they went (the same size and time, as a heart does), Mado's with them as the file is the same,
+  the owner's onto the caption reading wrote for the new record if it came first, the scans taken
+  in their order, as clocks can go back, all of a scan's moves at once; a picture Mado shrinks or
+  puts back keeps its captions as they are, as it
   looks the same, and a JPEG XL is captioned as the JPEG inside it. On a picture's page (one caption
   line a picture, so nothing being edited carries over to the next, and a keep's answer goes to the
   picture it was for) the caption sits under its name and facts in Graphite's sans, one line, the
@@ -1685,8 +1692,9 @@ Everything decided so far. Don't ask again; change only with the owner.
   said; one set aside keeps its faces, out of sight, till it's put back, and one gone a month takes
   them; one renamed by Mado keeps its number; one Mado shrinks (or whose original it puts back)
   keeps its faces without being read again, its `faces_read` following its file in
-  `library.follow_shrunk` as search's words and captions do; one moved in File Explorer is followed
-  as favourites are (one query: 2,000 gone of 50,000 in 0.05 s); a person with no face left goes,
+  `library.follow_shrunk` as search's words and captions do; one moved in File Explorer keeps its
+  record and so its faces (copies alike the scan can't tell apart followed as favourites are, one
+  query: 2,000 gone of 50,000 in 0.05 s); a person with no face left goes,
   and their page says they aren't there any more. Names and faces are never written into a file:
   Save doesn't offer XMP's face regions, as a saved copy is what gets shared and photo services read
   them. The export has `people.json` (names, hidden, each person's pictures and boxes): names and
@@ -1754,6 +1762,68 @@ Everything decided so far. Don't ask again; change only with the owner.
   a queue not paused yet was offered for room it had nothing to say of, and a picture put back
   after being replaced in place was kept out of the newest; and Needs you's heading had a half
   pixel of line height that set the rows' captions a pixel apart.
+- Keeping up with File Explorer, as built (2026-12-03, the owner: "if the user makes changes to the
+  folders, etc where the files are, even the dropped ones, the changes dont seem to appear in the
+  app quick enough or even at all"; Claude's calls; docs/stack/watchdog.md): a change in a library
+  folder shows within about a second and a half, where it took eight to ten. The watcher says where
+  each change happened (the folder a picture is in; a folder that came, went or was renamed, all of
+  it; what Windows couldn't tell, the whole library folder) and the scan looks only there, half a
+  second after the changes go quiet (`QUIET`; watchdog's own gathering cut from a second to a
+  tenth), as a scan of 20,000 pictures with nothing changed takes 2.5 to 3.9 s; the full scan stays
+  as Mado starts and when a folder comes back (it never did: a folder away longer than the quiet
+  period wasn't looked at again). Windows is told to report names, sizes and times written, not last
+  access, so reading a picture is no change. A picture another app is still writing is left and
+  looked at again every second (the file opened, not a scan), taken as it is two minutes on: before,
+  a scan read one half copied, its folder's listing saying it was 0 bytes, and listed it as won't
+  open; only a file made or changed in the last hour, or empty, is asked about, as asking opens it
+  (3.1 s for 20,000 pictures here, a round trip each on a network drive). A picture moved or
+  renamed, or in a folder renamed, stays the same picture: before anything is marked gone, what the
+  scan found new is matched to what it didn't find by the size, the time to the nanosecond and the
+  name when only the folder changed, one to one (copies alike told apart by their names or not at
+  all; a copy leaves its original, so it's never one), what the scans of the last minute found gone
+  and new matched too (a move's halves can fall in two scans: a second quick move while the first's
+  scan runs, or a move during the scan at start), and the record follows its file as Mado's own
+  renames make it follow (`follow_file`, `follow_lines`, its folder and place, a job waiting for
+  it), keeping its number and so everything that's its own; the follows for hearts, captions and
+  faces stay for the copies the scan can't tell apart. The window hears of a change through the
+  engine's count of changes, `GET /changed`, asked every second by `useKeepingUp`, which asks every
+  screen's data again (details, lists and Home's newest, duplicates, space, search, people, History,
+  Many at once, the studio; not what's worked out for a picture's tools, which follows its version),
+  rather than a long poll (it would hold one of the window's six connections to the engine, which
+  the grid's thumbnails share) or server-sent events (they can't carry the token); `useScan` asks
+  only while a scan runs, and a scan still going after a second is told of (`SHOWN_AFTER`), so one
+  the engine started (a folder back) shows as it finds. What follows a scan (duplicates found again,
+  readers tried again) runs only after one that changed something, or looked through everything
+  (Scan now, Mado starting). As the window gets the focus (Tauri's focus event, `lib/focus.ts`),
+  TanStack's `focusManager` asks again for what's shown: the page never becomes hidden beside File
+  Explorer, so TanStack's own listener never fired; the window losing the focus is never told, as
+  that pauses every poll. A picture from outside the library follows its file: its folder watched
+  while its page or Many at once shows it (a few folders, the latest shown first, not the folders
+  inside them, ten minutes since last shown; the window asks again every five), as watching measured
+  better than polling (a change heard in 0.1 s and four idle observers 0.16% of one core, against a
+  page's 22 ms a request and 0.53 s to look at 10,000 dropped pictures each time); renamed in its
+  own folder (the one picture there with its size and time), its page follows it as the same
+  picture; edited, it's read again; gone, its page says so in the words it had. Many at once asks
+  `POST /batches/check` whenever something changes: its pictures where they are now, as they are
+  now, those gone left out first, saying so. Found on the way, each fixed with its test: History
+  offered to take away a picture made that was moved or deleted outside Mado (`resultGone`, and the
+  undo says why); a picture's page whose file went while it was open kept its name, facts and tools
+  (Save) over the words saying it was gone; the Library kept the tick of a picture that went, ticked
+  again if it came back; and the review of duplicates and bursts kept a group whose picture went in
+  its Undo, writing to what wasn't a group any more (both let go only of what the list has passed,
+  or doesn't hold once it's all there). A fresh review found more, each fixed with its test: a page
+  waited through 7 s of retries to say its file went (an answer meant isn't retried); a folder
+  renamed stalled the scan (watchdog's made-up event per file skipped, the narrowing one pass); a
+  copy's end (`attrib`) went unheard; a record from the last minute given a heart or a caption was
+  never taken for a move's other half; a scan of where something changed went through links, and
+  took a folder it couldn't open for one gone; History said "outside Mado" of a picture made that
+  was deleted in Mado, in quarantine now ("deleted", "aside"); and a picture from outside being
+  written was read half there when opened. Measured on the owner's PC with 20,000 made-up pictures
+  (from the change to the API answering, and to a window asking as Mado's does): before 8.5 to 9.5 s
+  and 8.7 to 10.5 s; after 0.67 to 0.86 s and 0.8 to 1.5 s (1.7 at worst), a scan of where it
+  happened 0.10 to 0.29 s; a renamed folder's 105 pictures kept their records (new ones before); a
+  picture from outside the library renamed, edited or deleted, told in 0.33 s, its page having it at
+  0.35 s.
 - The name (the owner, 2026-11-22: "Go with Mado"), the pick of six (Mado, Akari, Kagami, Iro,
   Sumi, Gaku): Kura the storehouse, Maku the curtain, Tansu the chest of drawers, Mado the window
   you see your pictures through. The only namesake found was an obscure "MadoPhoto" listing.

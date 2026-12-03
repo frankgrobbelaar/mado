@@ -28,6 +28,7 @@ import { Needs } from "@/features/picture/size-tab";
 import {
   type BatchSaving,
   type BatchStep,
+  type Checked,
   type CutoutStepItem,
   type DepthStepItem,
   type FixStepItem,
@@ -39,6 +40,7 @@ import {
   type SizeStepItem,
   type Starts,
   shownQuery,
+  useBatchCheck,
   useKeepRecipe,
   useLetGo,
   usePicked,
@@ -109,7 +111,10 @@ export function BatchPage() {
 function Batch({ start }: { start: BatchStart }) {
   const navigate = useNavigate();
   const asked = usePicked(start.picked ? null : start.pick);
-  const found: Picked | undefined = start.picked ?? asked.data;
+  const first: Picked | undefined = start.picked ?? asked.data;
+  // As they are now: moved, renamed, changed or gone in File Explorer while it's set up.
+  const checked = useBatchCheck(first?.pictures ?? null).data;
+  const found = useMemo(() => asTheyAre(first, checked), [first, checked]);
   const settings = useSettings();
   const recipes = useRecipes();
   // Setting it up, its pictures aside: each step added, taken out or changed, how they're saved,
@@ -679,6 +684,17 @@ function SavingPanel(props: {
 }
 
 /** Those left out of a batch, and why. */
+/** A batch's pictures as found, as they are now: those gone since left out first, saying why. */
+function asTheyAre(found: Picked | undefined, now: Checked | undefined): Picked | undefined {
+  if (!found || !now) return found;
+  return {
+    ...found,
+    pictures: now.pictures,
+    bytes: now.pictures.reduce((all, each) => all + each.size, 0),
+    leftOut: [...now.leftOut, ...found.leftOut],
+  };
+}
+
 function LeftOut({ picked }: { picked: Picked }) {
   const shown = picked.leftOut.slice(0, 3);
   const more = picked.leftOut.length - shown.length;

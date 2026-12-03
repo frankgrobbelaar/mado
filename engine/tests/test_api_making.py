@@ -234,6 +234,70 @@ def test_taking_a_new_picture_away_and_putting_it_back_from_history(
     assert back["canUndo"]
 
 
+def test_a_new_picture_deleted_outside_mado_is_said_so_in_history_with_nothing_to_take_away(
+    client: TestClient, library: Library
+):
+    picture = library["ids"]["Sunny hill.png"]
+    job = client.post(
+        f"/pictures/{picture}/make", json={"recipe": _recipe(), "saving": {"format": "PNG"}}
+    ).json()
+    saved = Path(made(client, job)["result"])
+
+    saved.unlink()  # deleted in File Explorer
+    line = client.get("/history").json()["entries"][0]
+
+    assert (line["resultGone"], line["canUndo"], line["canRedo"]) == ("outside", False, False)
+    taken = client.post(f"/history/{line['id']}/undo")
+    assert taken.status_code == 409
+    assert taken.json()["detail"] == (
+        f"{saved.name} isn't there any more: it was moved or deleted outside Mado, so there's "
+        "nothing to take away."
+    )
+    # Moved within the library, it's followed there, and can still be taken away.
+    other = client.post(
+        f"/pictures/{picture}/make", json={"recipe": _recipe(), "saving": {"format": "PNG"}}
+    ).json()
+    second = Path(made(client, other)["result"])
+    app: Any = client.app
+    app.state.scanner.request()  # the library knows it, as the watcher would have it
+    app.state.scanner.wait(timeout=30)
+    elsewhere = library["folder"] / "Kept"
+    elsewhere.mkdir()
+    moved = second.rename(elsewhere / second.name)
+    app.state.scanner.request()
+    app.state.scanner.wait(timeout=30)
+    newest = client.get("/history").json()["entries"][0]
+    assert (newest["result"], newest["resultGone"], newest["canUndo"]) == (str(moved), None, True)
+
+
+def test_a_new_picture_deleted_in_mado_is_said_to_wait_in_quarantine_with_its_own_line(
+    client: TestClient, library: Library
+):
+    picture = library["ids"]["Sunny hill.png"]
+    job = client.post(
+        f"/pictures/{picture}/make", json={"recipe": _recipe(), "saving": {"format": "PNG"}}
+    ).json()
+    saved = Path(made(client, job)["result"])
+    app: Any = client.app
+    app.state.scanner.request()  # the library knows it, as the watcher would have it
+    app.state.scanner.wait(timeout=30)
+    shown = client.get("/pictures", params={"limit": 1000}).json()["pictures"]
+    it = next(each for each in shown if each["name"] == saved.name)
+
+    asked = [{"id": it["id"], "version": it["version"]}]
+    plan = client.post("/deleting", json={"pictures": asked}).json()
+    assert client.post(f"/deleting/{plan['id']}", json={"partners": False}).status_code == 202
+    assert app.state.changes.wait(30)
+
+    line = next(each for each in client.get("/history").json()["entries"] if each["kind"] == "made")
+    assert (line["resultGone"], line["canUndo"]) == ("deleted", False)
+    taken = client.post(f"/history/{line['id']}/undo")
+    assert (taken.status_code, taken.json()["detail"]) == (
+        409,
+        f"{saved.name} is in quarantine already: you deleted it, so there's nothing to take away.",
+    )
+
+
 def test_replacing_the_original_sets_it_aside_and_history_puts_it_back(
     client: TestClient, library: Library, quarantine: Quarantine
 ):

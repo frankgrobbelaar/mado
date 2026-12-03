@@ -10,13 +10,14 @@ import logging
 import os
 import shutil
 import sqlite3
+import threading
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
 from typing import Literal, cast
 
-from mado import own_looks, own_styles
+from mado import outside, own_looks, own_styles
 from mado.ai import BIREFNET, COLOURER, DETECTOR, Ai
 from mado.core.batch import (
     KEPT_SECONDS,
@@ -65,6 +66,7 @@ from mado.making import (
     screens_kept,
     waiting_for,
 )
+from mado.moves import being_written
 from mado.pictures import NeedsReaderError, PictureGoneError, UnreadableError, read_facts
 from mado.previews import version
 
@@ -258,6 +260,86 @@ def from_paths(
     source = _name_of(shared) if shared else "several folders"
     words = f"{how if how in ('dropped', 'pasted', 'opened') else 'picked'} from {source}"
     return Picked(_most(pictures, left), source, str(shared) if shared else None, words, left)
+
+
+GONE = "It isn't there any more."  # a picture of a batch being set up, moved away or deleted
+
+
+def recheck(
+    conn: sqlite3.Connection, pictures: Sequence[Picture], reader: Reader | None = None
+) -> tuple[list[Picture], list[tuple[str, str]]]:
+    """A batch's pictures as they are now, while it's being set up, in their order: one in the
+    library as its record has it (moved or renamed in File Explorer, where it went); one from
+    outside it read again once its file changed (not while another app is still writing it),
+    and found again renamed in its own folder; one gone, or that won't open now, left out
+    saying why."""
+    ids = [each.id for each in pictures if each.id is not None]
+    rows = {
+        row["id"]: row
+        for row in _rows(conn, "p.id IN (SELECT value FROM json_each(?))", [json.dumps(ids)])
+    }
+    taken = {str(each.path).casefold() for each in pictures}
+    kept: list[Picture] = []
+    left: list[tuple[str, str]] = []
+    for each in pictures:
+        if each.id is not None:
+            row = rows.get(each.id)
+            found = _from_row(row) if row is not None else None
+            if found is None:
+                left.append((each.name, _why(row) if row is not None else GONE))
+            else:
+                kept.append(found)
+            continue
+        now = _outside_now(each, taken, reader)
+        if isinstance(now, str):
+            left.append((each.name, now))
+        else:
+            taken.add(str(now.path).casefold())
+            kept.append(now)
+    return kept, left
+
+
+def _outside_now(picture: Picture, taken: set[str], reader: Reader | None) -> Picture | str:
+    """A batch's picture from outside the library as it is now, or why it's left out."""
+    path = picture.path
+    try:
+        stat = path.stat()
+    except OSError:
+        try:
+            modified, size = (int(part, 16) for part in picture.version.split("-"))
+        except ValueError:
+            return GONE
+        found = outside.renamed(path, size, modified, lambda each: str(each).casefold() in taken)
+        if found is None:
+            return GONE
+        return replace(picture, path=found, name=found.name)
+    now = version(stat.st_mtime_ns, stat.st_size)
+    if now == picture.version or being_written(path):
+        return picture  # as it was, or still being written: as it was till it's done
+    key = (str(path).casefold(), now)
+    with _READ_LOCK:
+        sized = _READ.get(key)
+    if sized is None:
+        try:
+            facts = read_facts(path, kind_of(path.name) or "picture", reader)
+        except NeedsReaderError:
+            return WAITS_FOR_READER
+        except (UnreadableError, PictureGoneError, OSError) as error:
+            return str(error)
+        sized = (facts.width, facts.height)
+        with _READ_LOCK:
+            if len(_READ) >= _READ_MOST:
+                del _READ[next(iter(_READ))]  # the first read
+            _READ[key] = sized
+    width, height = sized
+    return replace(picture, size=stat.st_size, width=width, height=height, version=now)
+
+
+# Outside pictures read again once their files changed, by file and version: a batch being set up
+# is checked again with every change, as its first picks were, so each is read once, not each time.
+_READ: dict[tuple[str, str], tuple[int, int]] = {}
+_READ_LOCK = threading.Lock()
+_READ_MOST = 512
 
 
 def kept_key(path: Path) -> str:

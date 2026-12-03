@@ -670,6 +670,7 @@ export function entry(overrides: Partial<HistoryEntry> = {}): HistoryEntry {
     change: null,
     sidecars: [],
     note: null,
+    resultGone: null,
     ...overrides,
   };
 }

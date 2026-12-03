@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -66,6 +66,7 @@ function renderLibrary(at = "/library", picked: string | null = null) {
       </QueryClientProvider>
     </StrictMode>,
   );
+  return queries;
 }
 
 /** An IntersectionObserver that sees everything as in view at once. */
@@ -277,6 +278,51 @@ describe("LibraryPage", () => {
     await waitFor(() =>
       expect(screen.queryByRole("toolbar", { name: "Ticked pictures" })).not.toBeInTheDocument(),
     );
+  });
+
+  it("lets go of the tick of a picture that went, and keeps it gone if it comes back", async () => {
+    let shown = PICTURES;
+    library({ "/pictures": () => page(shown) });
+    const queries = renderLibrary("/library?folder=1");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Tick Harbour at dusk" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Tick Little sail" }));
+    expect(screen.getByRole("toolbar", { name: "Ticked pictures" })).toHaveTextContent("2 ticked");
+
+    shown = PICTURES.filter((each) => each.name !== "Little sail.jpg"); // deleted in File Explorer
+    await act(() => queries.invalidateQueries());
+    await waitFor(() =>
+      expect(screen.queryByRole("checkbox", { name: "Tick Little sail" })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("toolbar", { name: "Ticked pictures" })).toHaveTextContent("1 ticked");
+
+    shown = PICTURES; // put back from the Recycle Bin: as it was, not ticked
+    await act(() => queries.invalidateQueries());
+    expect(await screen.findByRole("checkbox", { name: "Tick Little sail" })).not.toBeChecked();
+    expect(screen.getByRole("toolbar", { name: "Ticked pictures" })).toHaveTextContent("1 ticked");
+  });
+
+  it("keeps the tick of a picture pushed on past the pictures listed so far", async () => {
+    const newest = picture(51, "First light.jpg", "2026-11-30T07:00:00");
+    let first = PICTURES;
+    let rest: PictureItem[] = [];
+    library({
+      "/pictures": (_: RequestInit | undefined, url: URL) =>
+        url.searchParams.get("after") ? page(rest) : page(first, "2026-11-11T13:22:00|32", 9),
+      ...thumbnails([newest]),
+    });
+    const queries = renderLibrary("/library?folder=1");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Tick Old pier" })); // listed last
+
+    // A picture new at the top: the last one listed goes on to the page after, not asked for yet.
+    first = [newest, ...PICTURES.slice(0, -1)];
+    rest = PICTURES.slice(-1);
+    await act(() => queries.invalidateQueries());
+    await waitFor(() =>
+      expect(screen.queryByRole("checkbox", { name: "Tick Old pier" })).not.toBeInTheDocument(),
+    );
+    (await screen.findByRole("button", { name: "Show more pictures" })).click();
+
+    expect(await screen.findByRole("checkbox", { name: "Tick Old pier" })).toBeChecked();
   });
 
   it("moves along the ticked pictures' toolbar with the arrow keys", async () => {

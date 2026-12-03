@@ -589,7 +589,10 @@ export function PicturePage() {
       ? (shown.dir.split("/").at(-1) ?? shown.dir)
       : (listed?.name ?? "Library");
   const looking = tool === "looks";
-  const undoHere = Boolean(picture.data && !picture.data.aside);
+  // Gone while its page was open (deleted or moved in File Explorer, say): what was last shown of
+  // it gives way to saying so, and no tool is offered for it.
+  const here = gone ? undefined : picture.data;
+  const undoHere = Boolean(here && !here.aside);
   const editingNow = tool === "edit";
   const fixing = tool === "fix";
   const editProblem = editing.isError ? editing.error.message : picking.problem;
@@ -610,35 +613,33 @@ export function PicturePage() {
           )}
           <div className="flex min-w-0 flex-col gap-0.5">
             <h1 className="truncate font-semibold text-18">
-              {picture.data
-                ? stem(picture.data.name)
-                : gone
-                  ? deleted
-                    ? "Deleted"
-                    : outside
-                      ? "Not there any more"
-                      : "Not in your library"
+              {gone
+                ? deleted
+                  ? "Deleted"
+                  : outside
+                    ? "Not there any more"
+                    : "Not in your library"
+                : picture.data
+                  ? stem(picture.data.name)
                   : "…"}
             </h1>
-            {picture.data && (
+            {here && (
               <p
                 className="font-mono text-12 text-fg-muted"
-                title={hdrSaid(picture.data.gainMap) ?? undefined}
+                title={hdrSaid(here.gainMap) ?? undefined}
               >
-                {factsOf(picture.data)}
+                {factsOf(here)}
               </p>
             )}
-            {picture.data?.gainMap && !picture.data.gainMap.readable && (
+            {here?.gainMap && !here.gainMap.readable && (
               // Kept narrow, so it wraps under the name rather than push the zoom to a row of its
               // own.
               <p role="note" className="max-w-96 text-12 text-fg-faint leading-normal">
-                {picture.data.gainMap.why} Mado shows and saves it as an ordinary picture.
+                {here.gainMap.why} Mado shows and saves it as an ordinary picture.
               </p>
             )}
-            {picture.data && <CaptionLine key={picture.data.id} picture={picture.data} />}
-            {picture.data && !picture.data.outside && (
-              <PicturePeople key={`people-${id}`} id={id} />
-            )}
+            {here && <CaptionLine key={here.id} picture={here} />}
+            {here && !here.outside && <PicturePeople key={`people-${id}`} id={id} />}
           </div>
           {picture.data && !picture.data.aside && !picture.isError && (
             // Its heart, and the wallpaper studio with it chosen: the picture's own, on any tab.
@@ -873,9 +874,9 @@ export function PicturePage() {
             />
           )}
       </div>
-      {picture.data && deleting && (
+      {here && deleting && (
         <DeleteDialog
-          pictures={[{ id, version: picture.data.version }]}
+          pictures={[{ id, version: here.version }]}
           unsaved={unsaved}
           onClose={() => setDeleting(false)}
           onDone={(change, plan, partners) => {
@@ -892,11 +893,11 @@ export function PicturePage() {
           }}
         />
       )}
-      {picture.data?.aside && <LookOnly />}
-      {picture.data && !picture.data.aside && (
+      {here?.aside && <LookOnly />}
+      {here && !here.aside && (
         <SaveHeld.Provider value={unchecked}>
           <ToolsColumn
-            picture={picture.data}
+            picture={here}
             tool={tool}
             onTool={chooseTool}
             size={sized}
@@ -912,7 +913,7 @@ export function PicturePage() {
             restored={shownRestore}
             styles={
               <StylesSection
-                picture={picture.data}
+                picture={here}
                 edit={editStep}
                 restore={shownRestore}
                 paint={paint}
@@ -937,7 +938,7 @@ export function PicturePage() {
             depthed={depthStep}
             depth={
               <DepthTab
-                picture={picture.data}
+                picture={here}
                 depth={depth}
                 onDepth={(next) => choose({ depth: next })}
                 mode={depthMode}
@@ -954,7 +955,7 @@ export function PicturePage() {
             }
             fix={
               <FixTab
-                picture={picture.data}
+                picture={here}
                 fix={fix}
                 onFix={(next) => choose({ fix: next })}
                 restore={restore}
@@ -972,7 +973,7 @@ export function PicturePage() {
             }
             edit={
               <EditTab
-                picture={picture.data}
+                picture={here}
                 edit={editStep}
                 tooBig={big}
                 onSize={() => chooseTool("size")}

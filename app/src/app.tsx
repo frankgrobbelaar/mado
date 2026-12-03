@@ -16,9 +16,9 @@ import { SettingsPage } from "@/features/settings/settings-page";
 import { SetupPage } from "@/features/setup/setup-page";
 import { ShrinkPage } from "@/features/shrink/shrink-page";
 import { WallpaperPage } from "@/features/wallpaper/wallpaper-page";
-import { EngineProvider } from "@/lib/engine";
+import { askAgain, EngineProvider } from "@/lib/engine";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: askAgain } } });
 
 export function App() {
   return (

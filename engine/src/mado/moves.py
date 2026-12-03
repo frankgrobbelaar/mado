@@ -2,12 +2,16 @@
 mado/renaming.py; deleting pictures into quarantine, mado/deleting.py) and for History putting it
 back (mado/history.py): each file never over another (Windows refuses a rename onto a name that's
 taken, rather than replace that file), and all of them or none: when one can't be moved, those
-moved before it go back as they were."""
+moved before it go back as they were. And whether another app is writing to a file now."""
 
+import ctypes
 import errno
+import functools
 import shutil
+import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 _IN_USE = (32, 33)  # Windows' sharing and lock violations: another app has the file open
 _DENIED = 5  # Windows' "access is denied": a folder Mado may not change, say
@@ -96,6 +100,30 @@ def _back_moved(done: list[tuple[Path, Path]]) -> bool:
 def in_use(error: OSError) -> bool:
     """Whether a file couldn't be renamed because another app has it open."""
     return getattr(error, "winerror", None) in _IN_USE
+
+
+def being_written(path: Path) -> bool:
+    """Whether another app has a file open to write to it now: one still being copied in (a
+    card's pictures, a big file over the network), saved or downloaded. Asked by opening it to
+    read while letting no one else write, which Windows refuses while someone does; a file that
+    isn't there, or that can't be asked about, isn't being written as far as Mado can tell."""
+    if sys.platform != "win32":
+        return False
+    kernel = _kernel()
+    read, share_read, open_existing = 0x80000000, 0x1, 3
+    handle = kernel.CreateFileW(str(path), read, share_read, None, open_existing, 0, None)
+    if handle in (None, ctypes.c_void_p(-1).value):
+        return ctypes.get_last_error() in _IN_USE
+    kernel.CloseHandle(ctypes.c_void_p(handle))
+    return False
+
+
+@functools.cache
+def _kernel() -> Any:
+    """Windows' own file calls, set up once: a scan asks about every new file."""
+    kernel: Any = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.restype = ctypes.c_void_p
+    return kernel
 
 
 def denied(error: OSError) -> bool:

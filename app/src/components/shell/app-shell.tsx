@@ -4,7 +4,8 @@ import { ScreenError } from "@/components/screen-error";
 import type { OpeningNote } from "@/features/batch/open";
 import { DeletedNote, DeletingProvider } from "@/features/deleting/deleting";
 import { DamagedRecords } from "@/features/records/damaged-records";
-import { useRecords } from "@/lib/engine";
+import { useKeepingUp, useRecords } from "@/lib/engine";
+import { useWindowFocus } from "@/lib/focus";
 import { ClaimProvider } from "./claim";
 import { InUse } from "./in-use";
 import { NavRail } from "./nav-rail";
@@ -21,11 +22,14 @@ import { UpdateCard } from "./update-card";
  * the current page and the status bar. Only the page scrolls: the rail, the title bar and the
  * status bar stay where they are. Pictures dropped anywhere on it, pasted, or handed over by
  * Windows open (Opening), or go to a page that takes them for itself (the wallpaper studio, through
- * claim.tsx). While Mado's records are damaged, the way back stands in for every page.
+ * claim.tsx). While Mado's records are damaged, the way back stands in for every page. Every
+ * screen keeps up with what changes on disk, and asks again as the window gets the focus.
  */
 export function AppShell() {
   const location = useLocation();
   const damage = useRecords().data;
+  useKeepingUp(!damage);
+  useWindowFocus();
   const [note, setNote] = useState<OpeningNote | null>(null);
   const clear = useCallback(() => setNote(null), []);
 

@@ -19,7 +19,7 @@ from PIL import Image
 from mado import db, outside, pasting
 from mado.config import DataPaths
 from mado.export import export_data
-from tests.conftest import add, made
+from tests.conftest import TOKEN, add, made, made_app
 from tests.dng_files import dng
 from tests.drawn import draw, exif, picture, scene
 
@@ -603,3 +603,118 @@ def test_a_picture_is_opened_by_the_paths_the_window_sends(client: TestClient):
     asked = client.post("/open", json={"paths": []})
     assert asked.status_code == 422
     assert json.loads(asked.text)["detail"]
+
+
+def test_an_outside_pictures_page_follows_it_renamed_in_its_own_folder(
+    client: TestClient, tmp_path: Path, conn: sqlite3.Connection
+):
+    pier = draw(tmp_path / "Downloads" / "IMG_2041.jpg")
+    draw(tmp_path / "Downloads" / "Other.jpg", size=(96, 72))
+    page = opened(client, pier, how="dropped")["picture"]
+    client.put(f"/pictures/{page['id']}/favourite", json={"favourite": True})
+
+    renamed = pier.rename(pier.with_name("Pier at dawn.jpg"))
+    now = client.get(f"/pictures/{page['id']}")
+
+    assert now.status_code == 200, now.text
+    assert (now.json()["id"], now.json()["name"], now.json()["path"]) == (
+        page["id"],
+        "Pier at dawn.jpg",
+        str(renamed),
+    )
+    assert now.json()["favourite"]  # the same picture: all that's its own stays its own
+    assert conn.execute("SELECT COUNT(*) FROM pictures").fetchone()[0] == 1
+
+
+def test_an_outside_picture_moved_away_or_copied_twice_isnt_followed(
+    client: TestClient, tmp_path: Path
+):
+    downloads = tmp_path / "Downloads"
+    pier = draw(downloads / "IMG_2041.jpg")
+    page = opened(client, pier, how="dropped")["picture"]
+
+    # Copied twice, then the original deleted: nothing says which is the picture.
+    for name in ("A.jpg", "B.jpg"):
+        (downloads / name).write_bytes(pier.read_bytes())
+        os.utime(downloads / name, ns=(pier.stat().st_atime_ns, pier.stat().st_mtime_ns))
+    pier.unlink()
+    twice = client.get(f"/pictures/{page['id']}")
+    assert twice.status_code == 404
+    assert twice.json()["detail"] == "IMG_2041.jpg isn't there any more: it was moved or deleted."
+
+    # Moved to another folder: its page says so in the words it has.
+    (downloads / "B.jpg").unlink()
+    (downloads / "A.jpg").rename(pier)
+    assert client.get(f"/pictures/{page['id']}").status_code == 200
+    (tmp_path / "Kept").mkdir()
+    pier.rename(tmp_path / "Kept" / pier.name)
+    away = client.get(f"/pictures/{page['id']}")
+    assert away.status_code == 404
+    assert away.json()["detail"] == "IMG_2041.jpg isn't there any more: it was moved or deleted."
+
+
+def test_an_outside_picture_still_being_written_shows_as_it_was_till_its_done(
+    client: TestClient, tmp_path: Path
+):
+    pier = draw(tmp_path / "Downloads" / "Pier.jpg", size=(64, 48))
+    page = opened(client, pier)["picture"]
+    bigger = draw(tmp_path / "Bigger.jpg", size=(96, 72)).read_bytes()
+
+    with open(pier, "wb") as saving:  # noqa: PTH123 - saved again in another app, half written
+        saving.write(bigger[: len(bigger) // 2])
+        saving.flush()
+        meanwhile = client.get(f"/pictures/{page['id']}").json()
+        saving.write(bigger[len(bigger) // 2 :])
+    done = client.get(f"/pictures/{page['id']}").json()
+
+    assert (meanwhile["width"], meanwhile["version"], meanwhile["state"]) == (
+        64,
+        page["version"],
+        "ready",
+    )
+    assert (done["width"], done["state"]) == (96, "ready")
+
+
+def test_an_outside_pictures_page_has_its_folder_watched_while_its_shown(
+    paths: DataPaths, quarantine: Any, tmp_path: Path
+):
+    app = made_app(paths, quarantine)
+    shown: list[list[Path]] = []
+
+    class Watching:
+        def show(self, pictures: Any) -> None:
+            shown.append(list(pictures))
+
+    headers = {"Authorization": f"Bearer {TOKEN}"}
+    with TestClient(app, base_url="http://127.0.0.1", headers=headers) as client:
+        app.state.watcher = Watching()
+        pier = draw(tmp_path / "Downloads" / "Pier.jpg")
+        page = opened(client, pier)["picture"]
+        client.get(f"/pictures/{page['id']}")
+
+    assert shown == [[pier]]
+
+
+def test_a_picture_whose_read_never_finished_is_never_read_half_there_when_opened_again(
+    client: TestClient, tmp_path: Path, conn: sqlite3.Connection
+):
+    pier = draw(tmp_path / "Downloads" / "Pier.jpg", size=(320, 240))
+    page = opened(client, pier, how="dropped")["picture"]
+    conn.execute("UPDATE pictures SET read_at = NULL")  # its read cut short, say
+    conn.commit()
+    whole = pier.read_bytes()
+    still = "Pier.jpg is still being written. Open it once it's done."
+    asked = {"paths": [str(pier)], "how": "opened"}
+
+    with open(pier, "r+b") as saving:  # noqa: PTH123 - another app saving it again
+        assert client.post("/open", json=asked).json()["detail"] == still  # nothing written yet
+        saving.truncate(len(whole) // 2)
+        saving.flush()
+        refused = client.post("/open", json=asked)
+        assert (refused.status_code, refused.json()["detail"]) == (409, still)
+        saving.seek(0)
+        saving.write(whole)
+
+    again = opened(client, pier)["picture"]
+    assert (again["id"], again["state"], again["width"]) == (page["id"], "ready", 320)
+    assert conn.execute("SELECT problem FROM pictures").fetchone()[0] is None

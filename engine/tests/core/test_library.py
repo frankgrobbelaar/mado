@@ -1,8 +1,105 @@
-"""How library folders may sit together, where a picture sits in one, and a scan's pace."""
+"""How library folders may sit together, where a picture sits in one, a scan's pace, and the
+pictures a scan finds moved or renamed."""
 
 from pathlib import PureWindowsPath
 
-from mado.core.library import Covered, Holds, fits, holding, inner_folder, time_left
+from mado.core.library import (
+    Covered,
+    Holds,
+    Seen,
+    fits,
+    holding,
+    inner_folder,
+    moves,
+    narrowed,
+    time_left,
+)
+
+D = PureWindowsPath(r"D:\Pictures\Phone")
+E = PureWindowsPath(r"E:\Scans")
+
+
+def test_a_scan_looks_only_where_things_changed_in_the_library():
+    asked = [
+        (D / "2026" / "Trip", False),  # a picture added or gone in it
+        (D / "2026" / "Trip", False),  # told twice
+        (E / "Old" / "Box 3", True),  # a folder moved in
+        (PureWindowsPath(r"D:\Elsewhere"), True),  # not the library's
+        (D / "Mado quarantine" / "2026-12-03", False),  # nor what a scan never looks in
+    ]
+
+    assert narrowed(asked, [D, E]) == [
+        (D, D / "2026" / "Trip", False),
+        (E, E / "Old" / "Box 3", True),
+    ]
+
+
+def test_a_folder_looked_through_covers_what_changed_inside_it():
+    asked = [
+        (D / "2026" / "Trip", False),
+        (D / "2026", True),
+        (D / "2026" / "Trip" / "Day 2", True),
+        (D / "2025", False),
+        (D, True),  # the whole of it: everything else in it is covered
+        (E / "Box", False),
+    ]
+
+    assert narrowed(asked, [D, E]) == [(D, D, True), (E, E / "Box", False)]
+
+
+def test_a_folder_renamed_only_in_its_case_is_looked_through_as_its_written_now():
+    asked = [(D / "Trip", True), (D / "trip", True)]  # where it was, then where it went
+
+    assert narrowed(asked, [D]) == [(D, D / "trip", True)]
+    assert str(narrowed(asked, [D])[0][1]) == r"D:\Pictures\Phone\trip"
+
+
+def test_a_library_folder_is_looked_through_as_it_was_asked():
+    assert narrowed([(D, False)], [D]) == [(D, D, False)]
+    assert narrowed([(PureWindowsPath(r"d:\pictures\phone\TRIP"), False)], [D]) == [
+        (D, PureWindowsPath(r"d:\pictures\phone\TRIP"), False)
+    ]
+
+
+def seen(number: int, path: str, size: int = 2_048_000, modified: int = 1_763_000_000_123_456_700):
+    return Seen(number, D / path, size, modified)
+
+
+def test_a_picture_renamed_or_moved_is_the_file_gone_with_its_size_and_time():
+    gone = [seen(1, "IMG_2041.jpg"), seen(2, "IMG_2042.jpg", size=3_100_000)]
+    found = [seen(7, "Beach.jpg"), seen(8, r"Trip\IMG_2042.jpg", size=3_100_000)]
+
+    assert moves(gone, found) == [(1, 7), (2, 8)]
+
+
+def test_a_new_picture_of_another_size_or_time_is_never_one_that_went():
+    gone = [seen(1, "IMG_2041.jpg")]
+
+    assert moves(gone, [seen(7, "IMG_2041.jpg", size=2_048_001)]) == []
+    # To the nanosecond, as Windows keeps it through a move or a rename.
+    assert moves(gone, [seen(7, "IMG_2041.jpg", modified=1_763_000_000_123_456_800)]) == []
+
+
+def test_copies_sharing_a_size_and_time_are_told_apart_by_their_names_or_not_at_all():
+    # Two copies of one picture, each moved into a folder of its own: the name tells which.
+    gone = [seen(1, "IMG_2041.jpg"), seen(2, "IMG_2041 - Copy.jpg")]
+    found = [seen(7, r"Kept\IMG_2041 - Copy.jpg"), seen(8, r"Kept\IMG_2041.jpg")]
+    assert moves(gone, found) == [(1, 8), (2, 7)]
+    # Both renamed: nothing says which is which, so neither is taken for the other.
+    found = [seen(7, "Beach.jpg"), seen(8, "Beach (2).jpg")]
+    assert moves(gone, found) == []
+    # One went and two came in its place (copied twice, the first deleted): one to one only.
+    assert moves([seen(1, "IMG_2041.jpg")], [seen(7, "A.jpg"), seen(8, "B.jpg")]) == []
+    assert moves([seen(1, "IMG_2041.jpg")], [seen(7, r"A\IMG_2041.jpg"), seen(8, "B.jpg")]) == [
+        (1, 7)
+    ]
+
+
+def test_names_are_matched_however_they_are_written():
+    gone = [seen(1, "IMG_2041.JPG"), seen(2, "img_2042.jpg")]
+    found = [seen(7, r"Trip\img_2041.jpg"), seen(8, r"Trip\IMG_2042.JPG")]
+
+    assert moves(gone, found) == [(1, 7), (2, 8)]
 
 
 def test_a_picture_is_in_the_library_folder_a_scan_would_find_it_in():

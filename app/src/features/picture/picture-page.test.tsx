@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineProvider, type PictureDetails, type PictureItem } from "@/lib/engine";
@@ -35,6 +35,7 @@ function renderPicture(at: string) {
       </EngineProvider>
     </QueryClientProvider>,
   );
+  return queries;
 }
 
 /** A picture's details, from one in the grid. */
@@ -376,6 +377,34 @@ describe("PicturePage", () => {
       "href",
       "/library?folder=1",
     );
+  });
+
+  it("says so as soon as its file goes while its page is open, and offers nothing for it", async () => {
+    let gone = false;
+    engine({
+      "/pictures/12": () =>
+        gone
+          ? Response.json(
+              { detail: "That picture isn't in your library any more." },
+              { status: 404 },
+            )
+          : details(SAIL),
+    });
+    const queries = renderPicture("/library/pictures/12");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Little sail" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Save…" })).toBeInTheDocument();
+
+    gone = true; // deleted in File Explorer: the window's change count moves, and it asks again
+    await act(() => queries.invalidateQueries());
+
+    expect(
+      await screen.findByRole("heading", { name: "This picture isn't in your library any more" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Not in your library");
+    expect(screen.queryByRole("button", { name: "Save…" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Testcam T7 Pro/)).not.toBeInTheDocument(); // what it was is gone
   });
 
   it("gives the picture a heart beside its name", async () => {

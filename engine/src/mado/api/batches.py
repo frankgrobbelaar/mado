@@ -20,6 +20,7 @@ from mado.api.common import (
     Models,
     Searching,
     Toolbox,
+    Watching,
     Working,
 )
 from mado.api.depth import DepthStepIn
@@ -289,6 +290,31 @@ def pictures(body: PickIn, conn: Database, copies: Copies, finding: Searching) -
         case "dropped" | "picked" | "pasted" | "opened":
             found = batches.from_paths(conn, body.paths, body.how, copies.reader)
     return picked_out(found, reader_here=copies.reader is not None and copies.reader.ready())
+
+
+class CheckIn(ApiModel):
+    pictures: Annotated[list[BatchPicture], Field(max_length=batches.MOST)]
+
+
+class Checked(ApiModel):
+    pictures: list[BatchPicture]  # still there: where they are now, as they are now
+    left_out: list[BatchLeftOut]  # gone since, or that won't open now, and why
+
+
+@router.post("/batches/check")
+def check(body: CheckIn, conn: Database, copies: Copies, watching: Watching) -> Checked:
+    """A batch's pictures as they are now, while it's being set up, asked again whenever
+    something changes on disk: moved or renamed (in the library, or one from outside it in its
+    own folder), changed, or gone and left out, saying why. The folders of those from outside
+    the library are watched while it's set up, so it hears when one of them changes."""
+    asked = [_picture(each) for each in body.pictures]
+    if watching is not None:
+        watching.show(each.path for each in asked if each.id is None)
+    kept, left = batches.recheck(conn, asked, copies.reader)
+    return Checked(
+        pictures=[_out(each) for each in kept],
+        left_out=[BatchLeftOut(name=name, why=why) for name, why in left],
+    )
 
 
 def picked_out(found: batches.Picked, *, reader_here: bool = False) -> Picked:

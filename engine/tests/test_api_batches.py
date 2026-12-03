@@ -15,7 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from mado import db, watching
+from mado import batches, db, watching
 from mado import samples as samples_module
 from mado.batches import Picture
 from mado.config import DataPaths
@@ -264,6 +264,69 @@ def test_pictures_dropped_from_outside_the_library_are_made_too(client: TestClie
     assert client.get("/queue").json()["batch"] is None
     done = client.get("/batches/done").json()
     assert [each["id"] for each in done] == [batch["id"]]
+
+
+def test_a_batch_being_set_up_keeps_up_with_its_pictures_files(
+    client: TestClient, library: Library, tmp_path: Path
+):
+    desk = tmp_path / "Desktop"
+    rose = draw(desk / "Rose.jpg", size=(80, 60))
+    sail = draw(desk / "Sail.jpg", size=(84, 63))
+    kite = draw(desk / "Kite.jpg", size=(88, 66))
+    dropped = _picked(client, how="dropped", paths=[str(rose), str(sail), str(kite)])["pictures"]
+    ticked = _picked(client, how="ticked", ids=[library["ids"]["Warm dunes.jpg"]])["pictures"]
+
+    # In File Explorer: one deleted, one renamed in its folder, one edited; and the library's
+    # picture moved into a folder inside its own.
+    rose.unlink()
+    renamed = sail.rename(desk / "Sail at dusk.jpg")
+    draw(kite, size=(120, 90))
+    trip = library["folder"] / "Trip"
+    trip.mkdir()
+    moved = (library["folder"] / "Warm dunes.jpg").rename(trip / "Warm dunes.jpg")
+    app: Any = client.app
+    app.state.scanner.request()
+    app.state.scanner.wait(timeout=30)
+    checked = client.post("/batches/check", json={"pictures": [*ticked, *dropped]})
+
+    assert checked.status_code == 200, checked.text
+    now = {each["name"]: each for each in checked.json()["pictures"]}
+    assert set(now) == {"Warm dunes.jpg", "Sail at dusk.jpg", "Kite.jpg"}
+    assert (now["Warm dunes.jpg"]["id"], now["Warm dunes.jpg"]["path"]) == (
+        ticked[0]["id"],
+        str(moved),
+    )
+    assert now["Sail at dusk.jpg"]["path"] == str(renamed)
+    assert (now["Kite.jpg"]["width"], now["Kite.jpg"]["height"]) == (120, 90)
+    assert checked.json()["leftOut"] == [
+        {"name": "Rose.jpg", "why": "It isn't there any more.", "waiting": False}
+    ]
+    (trip / "Warm dunes.jpg").unlink()
+    app.state.scanner.request()
+    app.state.scanner.wait(timeout=30)
+    again = client.post("/batches/check", json={"pictures": ticked}).json()
+    gone = {"name": "Warm dunes.jpg", "why": "It isn't there any more.", "waiting": False}
+    assert again == {"pictures": [], "leftOut": [gone]}
+
+
+def test_a_batch_being_set_up_has_its_outside_pictures_folders_watched(
+    client: TestClient, library: Library, tmp_path: Path
+):
+    shown: list[list[Path]] = []
+
+    class Watching:
+        def show(self, pictures: Any) -> None:
+            shown.append(list(pictures))
+
+    app: Any = client.app
+    app.state.watcher = Watching()
+    rose = draw(tmp_path / "Desktop" / "Rose.jpg", size=(80, 60))
+    dropped = _picked(client, how="dropped", paths=[str(rose)])["pictures"]
+    ticked = _picked(client, how="ticked", ids=[library["ids"]["Warm dunes.jpg"]])["pictures"]
+
+    client.post("/batches/check", json={"pictures": [*ticked, *dropped]})
+
+    assert shown == [[rose]]  # the library's are watched already, with their folders
 
 
 def test_what_a_batch_takes_says_its_steps_time_space_and_where_its_pictures_go(
@@ -946,3 +1009,25 @@ def test_a_recipe_of_cut_outs_for_cards_is_kept_and_said_as_its_line(client: Tes
         "PNG into Cut-outs",
     ]
     assert refused.status_code == 422
+
+
+def test_an_outside_picture_edited_is_read_once_however_often_its_batch_is_checked(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    # A batch being set up is checked again with every change, as its first picks' versions.
+    kite = draw(tmp_path / "Desktop" / "Kite.jpg", size=(88, 66))
+    dropped = _picked(client, how="dropped", paths=[str(kite)])["pictures"]
+    draw(kite, size=(120, 90))  # edited
+    reads: list[Path] = []
+    read_facts = batches.read_facts
+
+    def counted(path: Path, *rest: Any) -> Any:
+        reads.append(path)
+        return read_facts(path, *rest)
+
+    monkeypatch.setattr("mado.batches.read_facts", counted)
+    for _ in range(3):
+        checked = client.post("/batches/check", json={"pictures": dropped}).json()
+        assert checked["pictures"][0]["width"] == 120
+
+    assert reads == [kite]

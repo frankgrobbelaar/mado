@@ -15,12 +15,12 @@ from PIL import Image
 from mado import db
 from mado.config import DataPaths
 from mado.core.files import Kind
-from mado.library import CHANGING, add_folder, find_pictures, follow_file
+from mado.library import CHANGING, Scope, add_folder, find_pictures, follow_file
 from mado.libraw import SESSION, Reader
 from mado.outside import open_picture
 from mado.pictures import Facts, InUseError, read_facts
 from mado.previews import Previews
-from mado.scan import RAW_NOTES, STOPPED_ON, Scanner, stopped_on
+from mado.scan import BUSY_LONGEST, RAW_NOTES, STOPPED_ON, Scanner, stopped_on
 from tests.dng_files import dng
 from tests.drawn import draw, exif, scene
 from tests.hdr_files import ultra_hdr_jpeg
@@ -508,3 +508,214 @@ def test_a_picture_renamed_while_the_scan_reads_is_read_where_it_went_never_mark
     rows = pictures(conn)
     assert set(rows) == {"a.jpg", moved.name}
     assert (rows[moved.name]["gone_at"], rows[moved.name]["read_at"] is not None) == (None, True)
+
+
+def test_a_scan_of_where_something_changed_looks_only_there(
+    paths: DataPaths, conn: sqlite3.Connection, tmp_path: Path
+):
+    phone = tmp_path / "Phone"
+    draw(phone / "Trip" / "IMG_2041.jpg")
+    elsewhere = draw(phone / "Garden" / "IMG_2042.jpg", size=(80, 60))
+    add_folder(conn, phone, now=NOW)
+    moments = (NOW + timedelta(minutes=each) for each in itertools.count())
+    scanner = Scanner(paths, Previews(paths, ffmpeg=lambda: None), now=lambda: next(moments))
+    scanned(scanner)
+
+    draw(phone / "Trip" / "IMG_2043.jpg", size=(96, 72))
+    elsewhere.unlink()  # not where it was asked to look: the watcher asks there too
+    scanner.request([Scope(phone / "Trip", recursive=False)])
+    scanner.wait(timeout=30)
+
+    status = scanner.status()
+    assert (status.found, status.added, status.gone) == (2, 1, 0)
+    assert pictures(conn)["IMG_2042.jpg"]["gone_at"] is None
+    assert conn.execute("SELECT walked_at FROM folders").fetchone()[0] == NOW.isoformat()
+
+    scanner.request([Scope(phone / "Garden", recursive=False)])
+    scanner.wait(timeout=30)
+    assert pictures(conn)["IMG_2042.jpg"]["gone_at"] is not None
+
+
+def test_a_picture_still_being_written_is_left_and_read_once_its_written(
+    paths: DataPaths, conn: sqlite3.Connection, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    # A picture copied in over the network, half there: read now, it would be half a picture,
+    # said not to open (as scans did, the folder's listing saying its size was 0).
+    monkeypatch.setattr("mado.scan.BUSY_AGAIN", 0.2)
+    phone = tmp_path / "Phone"
+    phone.mkdir()
+    add_folder(conn, phone, now=NOW)
+    whole = draw(tmp_path / "Whole.jpg", size=(640, 480)).read_bytes()
+    moments = (NOW + timedelta(minutes=each) for each in itertools.count())
+    scanner = Scanner(paths, Previews(paths, ffmpeg=lambda: None), now=lambda: next(moments))
+
+    with open(phone / "IMG_2041.jpg", "wb") as copying:  # noqa: PTH123 - the copier's own handle
+        copying.write(whole[: len(whole) // 2])
+        copying.flush()
+        scanned(scanner)
+        assert pictures(conn) == {}  # not yet
+        copying.write(whole[len(whole) // 2 :])
+
+    deadline = time.monotonic() + 10  # it looks again by itself
+    while time.monotonic() < deadline and not pictures(conn).get("IMG_2041.jpg"):
+        time.sleep(0.05)
+    scanner.wait(timeout=30)
+    row = pictures(conn)["IMG_2041.jpg"]
+    assert (row["problem"], row["size"], row["width"]) == (None, len(whole), 640)
+
+
+def test_one_another_app_never_stops_writing_is_taken_as_it_is_in_the_end(
+    paths: DataPaths, conn: sqlite3.Connection, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    phone = tmp_path / "Phone"
+    draw(phone / "IMG_2041.jpg")
+    add_folder(conn, phone, now=NOW)
+    clock = [0.0]
+    moments = (NOW + timedelta(minutes=each) for each in itertools.count())
+    scanner = Scanner(
+        paths,
+        Previews(paths, ffmpeg=lambda: None),
+        now=lambda: next(moments),
+        writing=lambda _path: True,
+        clock=lambda: clock[0],
+    )
+    monkeypatch.setattr("mado.scan.BUSY_AGAIN", 3600.0)  # its looks again come from the test
+
+    for _ in range(2):
+        scanned(scanner)
+        assert pictures(conn) == {}
+        clock[0] += BUSY_LONGEST / 2
+    scanned(scanner)  # still written to, BUSY_LONGEST on
+
+    assert pictures(conn)["IMG_2041.jpg"]["read_at"] is not None
+
+
+def test_screens_hear_of_a_scan_that_changed_what_the_library_holds(
+    paths: DataPaths, conn: sqlite3.Connection, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr("mado.scan.SHOWN_AFTER", 3600.0)  # never so long it's told of meanwhile
+    phone = tmp_path / "Phone"
+    draw(phone / "IMG_2041.jpg")
+    add_folder(conn, phone, now=NOW)
+    told: list[bool] = []
+    moments = (NOW + timedelta(minutes=each) for each in itertools.count())
+    scanner = Scanner(
+        paths,
+        Previews(paths, ffmpeg=lambda: None),
+        now=lambda: next(moments),
+        changed=lambda: told.append(True),
+    )
+
+    scanned(scanner)
+    assert told == [True, True]  # found, then read
+    told.clear()
+    scanned(scanner)
+    assert told == []  # nothing changed: nothing to ask again
+
+
+def test_a_scan_of_where_something_changed_that_changed_nothing_says_so_to_what_follows(
+    paths: DataPaths, conn: sqlite3.Connection, tmp_path: Path
+):
+    # What follows a scan (duplicates found again, readers tried again, hearts following) needn't
+    # run after a scan of where something changed that found nothing new, changed or gone: those
+    # come with every change now. After a scan of everything (Scan now, Mado starting) it does:
+    # what couldn't be read is tried again.
+    phone = tmp_path / "Phone"
+    draw(phone / "IMG_2041.jpg")
+    add_folder(conn, phone, now=NOW)
+    ended: list[bool] = []
+    moments = (NOW + timedelta(minutes=each) for each in itertools.count())
+    scanner = Scanner(
+        paths, Previews(paths, ffmpeg=lambda: None), now=lambda: next(moments), ended=ended.append
+    )
+
+    scanned(scanner)
+    scanner.request([Scope(phone, recursive=False)])
+    scanner.wait(timeout=30)
+    scanned(scanner)
+
+    assert ended == [True, False, True]
+
+
+def test_a_picture_still_being_written_is_looked_at_without_a_scan_each_time(
+    paths: DataPaths, conn: sqlite3.Connection, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr("mado.scan.BUSY_AGAIN", 0.05)
+    phone = tmp_path / "Phone"
+    draw(phone / "IMG_2041.jpg")
+    add_folder(conn, phone, now=NOW)
+    writing = {"now": True}
+    moments = (NOW + timedelta(minutes=each) for each in itertools.count())
+    scanner = Scanner(
+        paths,
+        Previews(paths, ffmpeg=lambda: None),
+        now=lambda: next(moments),
+        writing=lambda _path: writing["now"],
+    )
+    scanned(scanner)
+    time.sleep(0.5)  # ten looks at it, still being written
+    assert conn.execute("SELECT COUNT(*) FROM scans").fetchone()[0] == 1
+
+    writing["now"] = False
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline and not pictures(conn):
+        time.sleep(0.05)
+    scanner.wait(timeout=30)
+
+    assert pictures(conn)["IMG_2041.jpg"]["read_at"] is not None
+    assert conn.execute("SELECT COUNT(*) FROM scans").fetchone()[0] == 2
+
+
+def test_only_a_picture_made_or_changed_lately_is_asked_whether_its_still_being_written(
+    paths: DataPaths, conn: sqlite3.Connection, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    # Asking opens the file: a scan that finds a whole library new would open every picture.
+    phone = tmp_path / "Phone"
+    draw(phone / "IMG_2041.jpg")
+    add_folder(conn, phone, now=NOW)
+    asked: list[str] = []
+
+    def writing(path: Path) -> bool:
+        asked.append(path.name)
+        return False
+
+    moments = (NOW + timedelta(minutes=each) for each in itertools.count())
+    scanner = Scanner(
+        paths, Previews(paths, ffmpeg=lambda: None), now=lambda: next(moments), writing=writing
+    )
+    monkeypatch.setattr("mado.library.WRITING_WITHIN", 0)  # every picture there is older
+    scanned(scanner)
+    assert (asked, list(pictures(conn))) == ([], ["IMG_2041.jpg"])
+
+    monkeypatch.undo()
+    draw(phone / "IMG_2042.jpg")
+    scanned(scanner)
+    assert asked == ["IMG_2042.jpg"]
+
+
+def test_a_scan_still_going_after_a_moment_is_told_of_so_it_shows_under_way(
+    paths: DataPaths, conn: sqlite3.Connection, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    # One the engine starts itself (a folder back, a big one moved in) shows as it finds.
+    monkeypatch.setattr("mado.scan.SHOWN_AFTER", 0.05)
+    phone = tmp_path / "Phone"
+    draw(phone / "IMG_2041.jpg")
+    add_folder(conn, phone, now=NOW)
+    told = threading.Event()
+    running: list[bool] = []
+
+    def writing(_path: Path) -> bool:  # the scan is finding: it waits to be told of
+        running.append(told.wait(timeout=10))
+        return False
+
+    moments = (NOW + timedelta(minutes=each) for each in itertools.count())
+    scanner = Scanner(
+        paths,
+        Previews(paths, ffmpeg=lambda: None),
+        now=lambda: next(moments),
+        changed=told.set,
+        writing=writing,
+    )
+    scanned(scanner)
+
+    assert running == [True]
