@@ -8,6 +8,8 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+## 0.21.1 - 2026-12-03
+
 ### Fixed
 - Saving a shrunk JPEG XL picture as it is, as a JPEG, gives back the very JPEG it keeps, byte for
   byte, just as it was before it shrank, rather than making it again: as long as you keep its date
