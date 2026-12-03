@@ -1,6 +1,6 @@
 """The library: its folders (adding and forgetting them, each as a tree of the folders inside it),
-what it holds in numbers, the pictures that won't open, and the room on the drives it's on, for
-Home."""
+what it holds in numbers, the pictures that won't open, and the drives it or the queue uses that
+are short of room, for Home."""
 
 import shutil
 import sqlite3
@@ -10,8 +10,9 @@ from pathlib import Path, PureWindowsPath
 from fastapi import APIRouter, HTTPException, Request, Response, status
 
 from mado import favourites
-from mado.api.common import ApiModel, Copies, Database, Finding, Scans, Watching
-from mado.jobs import drive_of, needed_on
+from mado.api.common import ApiModel, Copies, Database, Finding, Scans, Watching, Working
+from mado.core.batch import Short, short_of_room
+from mado.jobs import drive_of, needed_by_drive
 from mado.library import WAITING, FolderError, add_folder, folders, remove_folder
 from mado.previews import version
 from mado.quarantine import by_drive
@@ -89,16 +90,16 @@ class WontOpen(ApiModel):
     damaged: int  # marked as damaged, so not listed
 
 
-class DriveSpace(ApiModel):
-    """Room on a drive the library uses."""
+class ShortOfRoom(ApiModel):
+    """A drive the library or the queue uses that's short of room, for Home's Needs you."""
 
     drive: str  # "D:"
-    connected: bool
-    free: int | None  # bytes; None while it isn't connected
-    total: int | None
-    pictures: int  # bytes of the library's pictures on it
-    quarantine: int  # bytes waiting in its quarantine
-    queue: int  # bytes the pictures waiting in the queue want there
+    # Why: the queue paused itself for room there, the pictures waiting in the queue want more
+    # than is free there, or the library's pictures are there and it has less than 2 GB free.
+    why: Short
+    free: int  # bytes free there now
+    queue: int  # bytes the pictures waiting in the queue want there; 0 when none wait
+    quarantine: int  # bytes waiting in its quarantine, which emptying it frees
 
 
 @router.get("/folders")
@@ -249,46 +250,50 @@ def wont_open(conn: Database) -> WontOpen:
 
 
 @router.get("/space")
-def space(conn: Database) -> list[DriveSpace]:
-    """The drives the library's folders are on, the one with the most of its pictures first:
-    what's free, what the pictures use, what waits in quarantine and what the queue wants."""
-    used: dict[str, int] = {}
-    for folder in folders(conn):
-        used.setdefault(drive_of(folder.path), 0)
-    for row in conn.execute(
-        "SELECT f.path, COALESCE(SUM(p.size), 0) AS size FROM folders AS f"
-        " LEFT JOIN pictures AS p ON p.folder_id = f.id AND p.gone_at IS NULL GROUP BY f.id"
-    ):
-        drive = drive_of(Path(row["path"]))
-        used[drive] = used.get(drive, 0) + row["size"]
+def space(conn: Database, jobs: Working) -> list[ShortOfRoom]:
+    """The drives the library's folders are on, or the queue saves to, that are short of room
+    (core/batch.py's `short_of_room`), for Home to say so; none while every one has room. A drive
+    that isn't connected isn't listed: the Library and the queue say that themselves."""
+    library = {drive_of(folder.path) for folder in folders(conn)}
+    wanted = needed_by_drive(conn)
+    # Paused for room there, unless the owner chose to make what fits: then the queue goes on,
+    # and the drive is short only while what waits there doesn't fit.
+    held = jobs.short_of_room(conn)
+    paused_on = str(held["drive"]).casefold() if held and not held["fit"] else None
+    short: list[tuple[str, Short, int, int]] = []
+    for drive in sorted(library | set(wanted)):
+        free = _free(drive)
+        if free is None:
+            continue
+        queue = wanted.get(drive, 0)
+        paused = drive.casefold() == paused_on
+        why = short_of_room(free, queue, library=drive in library, paused=paused)
+        if why is not None:
+            short.append((drive, why, free, queue))
+    if not short:
+        return []
     aside = {drive.casefold(): size for drive, size in by_drive(conn).items()}
-    found: list[DriveSpace] = []
-    for drive, size in sorted(used.items(), key=lambda each: (-each[1], each[0])):
-        connected, free, total = _room(drive)
-        found.append(
-            DriveSpace(
-                drive=drive,
-                connected=connected,
-                free=free,
-                total=total,
-                pictures=size,
-                quarantine=aside.get(drive.casefold(), 0),
-                queue=needed_on(conn, drive),
-            )
+    return [
+        ShortOfRoom(
+            drive=drive,
+            why=why,
+            free=free,
+            queue=queue,
+            quarantine=aside.get(drive.casefold(), 0),
         )
-    return found
+        for drive, why, free, queue in short
+    ]
 
 
-def _room(drive: str) -> tuple[bool, int | None, int | None]:
-    """Whether a drive is connected, and its free and whole bytes."""
+def _free(drive: str) -> int | None:
+    """The bytes free on a drive; None while it isn't connected, or Windows won't say."""
     root = Path(f"{drive}\\")
     if not root.exists():
-        return False, None, None
+        return None
     try:
-        usage = shutil.disk_usage(root)
+        return shutil.disk_usage(root).free
     except OSError:
-        return True, None, None
-    return True, usage.free, usage.total
+        return None
 
 
 class _Node:

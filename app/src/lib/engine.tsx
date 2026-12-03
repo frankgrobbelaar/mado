@@ -661,6 +661,9 @@ export function usePictures(shown: Shown, enabled = true) {
 
 export const usePicture = (id: number) => useEngineQuery<PictureDetails>(`/pictures/${id}`);
 
+/** The library's newest pictures, for Home: the latest found first, never one Mado made. */
+export const useNewest = () => useEngineQuery<PictureItem[]>("/pictures/newest");
+
 /** The pictures either side of one, in the list it was opened from. */
 export function useNeighbours(id: number, shown: Shown) {
   const query = shownQuery(shown);
@@ -3359,24 +3362,24 @@ export const useWontOpen = (enabled = true) =>
 /** Marks one as damaged: `mark.mutate({ path: "/pictures/7/damaged" })`. */
 export const useMarkDamaged = () => useEngineAction<PictureDetails>(LIBRARY);
 
-/** Room on a drive the library uses. */
-export interface DriveSpace {
+/** A drive the library or the queue uses that's short of room, for Home's Needs you. */
+export interface ShortOfRoom {
   /** "D:" */
   drive: string;
-  connected: boolean;
-  /** Bytes; null while it isn't connected. */
-  free: number | null;
-  total: number | null;
-  /** The library's pictures on it. */
-  pictures: number;
-  /** What waits in its quarantine. */
-  quarantine: number;
-  /** What the pictures waiting in the queue want there. */
+  /** The queue paused itself for room there; the pictures waiting in the queue want more than is
+   * free there; or the library's pictures are there and it has less than 2 GB free. */
+  why: "paused" | "queue" | "low";
+  /** Bytes free there now. */
+  free: number;
+  /** What the pictures waiting in the queue want there; 0 when none wait. */
   queue: number;
+  /** What waits in its quarantine, which emptying it frees. */
+  quarantine: number;
 }
 
-/** The drives the library is on, the one with the most of it first. */
-export const useSpace = () => useEngineQuery<DriveSpace[]>("/space");
+/** The drives the library or the queue uses that are short of room; none while every one has
+ * room. */
+export const useShortOfRoom = () => useEngineQuery<ShortOfRoom[]>("/space");
 
 /** A job waiting while its picture is open in another app. */
 export interface Held {

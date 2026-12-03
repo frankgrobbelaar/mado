@@ -217,6 +217,37 @@ def pictures(
     )
 
 
+@router.get("/pictures/newest")
+def newest(
+    conn: Database, finder: Finding, limit: Annotated[int, Query(ge=1, le=24)] = 6
+) -> list[PictureItem]:
+    """The library's newest pictures, for Home: the latest found first, and those found together
+    newest taken first; never one that won't open, nor one Mado made (Home's Made today shows
+    those, as History knows them). Declared before /pictures/{picture_id}, which would take
+    "newest" for a number."""
+    # The newest pictures, as many more as Mado has made at most, then those it didn't make: the
+    # library is read once, as a whole (an index would send it hopping about the table: ten times
+    # slower at 100,000 pictures), and only those few are looked for in History.
+    made: int = conn.execute(
+        "SELECT COUNT(*) FROM history WHERE kind IN ('made', 'replaced') AND result IS NOT NULL"
+    ).fetchone()[0]
+    rows = conn.execute(
+        """SELECT p.* FROM (SELECT id, path, found_at, taken_at FROM pictures NOT INDEXED
+                            WHERE gone_at IS NULL AND read_at IS NOT NULL
+                              AND folder_id IS NOT NULL AND problem IS NULL
+                            ORDER BY found_at DESC, taken_at DESC, id DESC LIMIT ?) AS newest
+           JOIN pictures AS p USING (id)
+           WHERE NOT EXISTS (SELECT 1 FROM history AS h
+                             WHERE h.kind IN ('made', 'replaced') AND h.undone_at IS NULL
+                               AND h.result = newest.path COLLATE NOCASE)
+           ORDER BY newest.found_at DESC, newest.taken_at DESC, newest.id DESC LIMIT ?""",
+        (limit + made, limit),
+    ).fetchall()
+    tags = group_tags(finder.found(), choices(conn))
+    hearts = favourites.among(conn, (row["id"] for row in rows))
+    return [item_of(row, tags.get(row["id"]), row["id"] in hearts) for row in rows]
+
+
 @router.get("/pictures/{picture_id}")
 def picture(
     picture_id: int, conn: Database, aside: SetAside, copies: Copies, paths: Paths

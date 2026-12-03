@@ -132,6 +132,19 @@ on Radix) and are restyled to the tokens; see [stack/tailwind.md](stack/tailwind
 
 - **Page header**: `type-title`, a one-line summary beside or under it in `text-fg-muted`, the
   page's primary action on the right.
+- **Home** (made simpler at the owner's word, 2026-12-03; it follows this, not its older board):
+  the title and one quiet line of the library in numbers, Add a folder at its end; one dashed way
+  in, "Drop or paste pictures here", with the page's one primary action, Pick pictures; Needs you,
+  a panel shown only while something needs the owner; then the owner's own pictures, the library's
+  newest and what was made today. Fewer, bigger pieces, the pictures carrying the page.
+- **A line that needs you**: the status shape, what it is in semibold (a count in the mono), more
+  about it after a dot in `text-fg-muted`, and its one action at the end, a quiet bordered button.
+  One line wherever the window has room; a narrow window wraps the words, never the action.
+- **A row of pictures** (Home's newest and Made today): big 4:3 pictures in one row, as many as
+  the window has room for (three, four from 900 px, five from 1180, six from 1440), the rest left
+  out rather than squeezed; a name under each, with a fact at its end in the mono (the day it was
+  taken, what it was made for); the heading beside a link to the place it leads to. Rows on one
+  page share the grid, so they line up picture for picture.
 - **A long job**: stage steps, a bar with the percentage, and "18 min left". Pause is always there.
 - **Review before apply**: the change as before → after, grouped, with counts, one primary button,
   and Undo afterwards in a toast and in History.

@@ -11,9 +11,11 @@ History and Settings, the status bar with what the page in view says of itself
 (`components/shell/status-note.tsx`), and pictures from anywhere: dropped on it, pasted with Ctrl+V,
 or handed over by Windows (`components/shell/opening.tsx`, `features/batch/open.ts`, with its notes
 at the window's foot)), Setup (Tools, which can be left while ffmpeg downloads, with This PC; then
-Your folders), Home (the library in numbers, Drop pictures here with Pick pictures and Pick a
-folder, Needs you with duplicates and bursts to review, the pictures that won't open in a card, and
-a batch done, Space on the drives, Made today, Add a folder), the wallpaper studio
+Your folders), Home (`features/home/`: the library in one line with Add a folder; the one way in,
+Drop or paste pictures here, with Pick pictures and Pick a folder; Needs you only while something
+needs the owner, a line each, `needs-you.tsx`: a drive short of room, a batch done, duplicates and
+bursts to review, the pictures that won't open in a card; and the owner's own pictures in rows that
+line up, the newest and Made today, `pictures-row.tsx`), the wallpaper studio
 (`features/wallpaper/`: the monitors drawn as Windows arranges them, a picture for each or one
 across all, cut by dragging and zooming, This wallpaper and Every day, picking, saving as pictures,
 putting back; it takes what's dropped or pasted through `components/shell/claim.tsx`), favourites
@@ -210,7 +212,7 @@ README), shoot it from a test, as `src/test/readme-screens.test.tsx` shoots the 
   shoots each screen at 1440 × 960, dark and light, with Mado's fonts, into that folder, and warns
   of any words that came out in another font.
 - `src/test/pages-screens.test.tsx` draws every page and state no other screens test does (Home
-  empty, the Library's empty states, the Queue, Recipes, History, duplicates, the studio's cards,
+  and its states, the Library's empty states, the Queue, Recipes, History, duplicates, the studio's cards,
   Settings' sections, Setup, damaged records): add a page's new state there, or to its piece's own
   screens test, and `node scripts/cut-off.mjs` looks it over with the rest.
 

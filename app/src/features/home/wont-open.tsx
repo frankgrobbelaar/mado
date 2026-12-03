@@ -19,7 +19,11 @@ export function WontOpen({ onClose }: { onClose: () => void }) {
       <DialogContent className="w-[min(44rem,calc(100vw-2rem))]">
         <DialogHeader
           title="Won't open"
-          description="Their files are damaged or were only half copied. Mado left each exactly as it is and carried on with the others."
+          description={
+            pictures.length === 1
+              ? "Its file is damaged or was only half copied. Mado left it exactly as it is and carried on with the others."
+              : "Their files are damaged or were only half copied. Mado left each exactly as it is and carried on with the others."
+          }
         />
         <DialogBody>
           {found.isPending && (

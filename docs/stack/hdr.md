@@ -192,7 +192,7 @@ fractions to a millionth.
   says there's nothing to see first (each copy is the picture itself), and makes none; a recipe
   and a watch folder can be just Save too.
 - **History** names it: "Saved Harbour.HEIC as JPEG", a batch "Saved 240 pictures as JPEG";
-  Home's card for a batch done, "Saved as JPEG, as new pictures beside the originals".
+  Home's line for a batch done, "240 saved as JPEG, as new pictures beside the originals".
 - **"Always save this way"** isn't offered where Save can only make a new picture (saved as it
   is, a camera RAW, a paste), and the engine keeps no way from such a save: the owner's own
   stays as it was.

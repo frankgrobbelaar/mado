@@ -91,9 +91,10 @@ thumbnails only as they come near the view, so the grid holds many thousands.
 ## Looking after the library
 
 Duplicates and bursts are found in the background, from the thumbnails the scan made, and
-reviewed on a page of their own; Home's Needs you also lists the pictures that won't open, and
-its Space card the room on the drives the library uses. docs/stack/duplicates.md has the
-fingerprints, the thresholds and what was measured.
+reviewed on a page of their own; Home's Needs you also lists the pictures that won't open, and a
+drive short of room (one the queue paused itself for or wants more of than is free, or one the
+library is on with less than 2 GB free). docs/stack/duplicates.md has the fingerprints, the
+thresholds and what was measured.
 
 ```mermaid
 flowchart LR
@@ -619,11 +620,12 @@ Change a contract on both sides in the same commit.
 | `GET /folders`, `POST /folders`, `DELETE /folders/{id}` | The library's folders, each with its counts and the folders inside it as a tree; adding one (which a scan then reads, and the watcher watches); taking one out (its pictures stay where they are) |
 | `GET /library` | The library in numbers, for Home: pictures, folders, size, what's still to read, camera RAW (and how many wait for Mado's RAW reader), what won't open (and how many of those are marked as damaged), each folder's share, the favourites |
 | `GET /library/wont-open`, `POST /pictures/{id}/damaged` | The pictures that won't open, each with why, those marked as damaged left out; marking one as damaged |
-| `GET /space` | The drives the library is on, the one with the most of it first: free, the pictures, quarantine, what the queue wants there |
+| `GET /space` | The drives the library or the queue uses that are short of room, for Home's Needs you, each with why (`paused`: the queue paused itself for room there, not making what fits; `queue`: the pictures waiting want more than is free there, a margin kept; `low`: it holds library pictures and has less than 2 GB free), what's free, what the queue wants there and what its quarantine holds; none while every one has room, and never a drive that isn't connected |
 | `GET /duplicates` | The groups of duplicates and bursts, a page at a time (`kind`, `offset`, `limit`; `reach`, a group the page must hold), each with its pictures, the ones kept, and whether it can be set aside now; how far looking has got; what setting every group aside would set aside and free; the latest review, when it was put back whole |
 | `PUT /duplicates/{key}/keep`, `DELETE /duplicates/{key}/keep`, `POST /duplicates/{key}/not-same`, `POST /duplicates/same`, `POST /duplicates/aside` | Which of a group to keep, of its pictures as shown, or back to Mado's pick (a choice undone); a group not the same, or the same again with the choice it had (Not the same undone); setting aside the rest of groups as the review showed them (each one's pictures and kept ones), or of every group of a kind as long as none changed since (`version`, else 409), and what was left as it was and why |
 | `GET /scan` | How the latest scan went, or is going: its stage, what it found and read, time left, folders not connected, what came and went |
 | `GET /pictures` | A page of pictures by the day they were taken (`folder`, `dir`, `q`, `order`, `after`, `limit`; `favourites`, only the favourites, from outside the library too), with each day on it counted whole, a group's kept picture tagged ("burst of 5", "2 copies"), each picture's heart, whether it's a camera RAW (`waiting` while Mado's RAW reader comes), and whether it's an HDR photo whose gain map Mado reads (`hdr`) |
+| `GET /pictures/newest` | The library's newest pictures, for Home (`limit`, six at first): the latest found first, those found together newest taken first; never one that won't open, nor one Mado made (History's results not undone), which Made today shows |
 | `GET /pictures/{id}`, `GET /pictures/{id}/neighbours` | One picture in full (from outside the library too: where it lives, pasted, in a quarantine; looked at as its file is now, 404 with why once it went; asking counts as opening it), with an HDR photo's gain map as its headers say now (`gainMap`: whether Mado reads it and why not, how many stops brighter, an HDR base, colour, its size); the pictures either side of it in the list it was opened from (a search's results, or More like this, in their order), none for one from outside |
 | `GET /search` | What the Library's search box finds (`q`, in a folder, `dir`, or the favourites): the pictures whose words match (the words, the matched ones marked), those that look like what was described (SigLIP's score, raised where a caption says it, past its cut, best first, each with its caption), and those with every word in their name, each picture once, those on a drive away marked; whether the search reads as English, a writing the words reader can't read; how far reading has got and what it waits for. The first search fetches what reading needs |
 | `GET /search/like/{id}` | The library's pictures most like one, nearest first (it read there and then when it hasn't been) |

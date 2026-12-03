@@ -19,9 +19,13 @@ from mado.core.sizes import DPI, Purpose, Size
 
 type Starts = Literal["now", "tonight", "after"]
 type Step = dict[str, object]
+type Short = Literal["paused", "queue", "low"]  # why a drive is short of room
 
 NIGHT = (time(23, 0), time(7, 0))  # when a batch for tonight runs
 MARGIN = 256 * 1024 * 1024  # bytes kept free on a drive, so Windows and other apps have room
+# A drive the library is on with less free than this is short of room, for Home: a phone's day of
+# pictures, or a batch made for an 8K TV, wouldn't fit.
+LOW = 2_000_000_000
 ORDER = (
     "cutout",
     "restore",
@@ -90,6 +94,20 @@ def calibrated(
 def fits(needed: int, free: int) -> bool:
     """Whether a drive with `free` bytes has room for `needed` more, a margin kept free."""
     return free - needed >= MARGIN
+
+
+def short_of_room(free: int, queue: int, *, library: bool, paused: bool) -> Short | None:
+    """Why a drive with `free` bytes is short of room, for Home, or None while it has room: the
+    queue paused itself for room there ("paused"), the pictures waiting in the queue want more
+    than is free there (`queue` bytes, a margin kept free: "queue"), or the library's pictures are
+    there (`library`) and less than LOW is free ("low")."""
+    if paused:
+        return "paused"
+    if queue > 0 and not fits(queue, free):
+        return "queue"
+    if library and free < LOW:
+        return "low"
+    return None
 
 
 def fitting(needs: Sequence[int], free: int) -> int:

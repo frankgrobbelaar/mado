@@ -24,7 +24,7 @@ on your own Windows PC. Nothing is uploaded, and nothing changes until you say.
   <br>
 </p>
 
-![Mado's Home: drop pictures in, what needs you, and what was made today](docs/readme/home.png)
+![Mado's Home: pictures dropped, pasted or picked, what needs you, your newest pictures and what was made today](docs/readme/home.png)
 
 ## Made for every screen
 
@@ -138,7 +138,7 @@ Mado's look is Graphite: the mid-grey that photo editors judge colour on, so the
 changes how a picture's colours look. Its light is Aluminium. Mado turns light or dark with
 Windows, or stays the way you choose in Settings. Your pictures look the same in both.
 
-![Home in Graphite, and in Aluminium, the light](docs/readme/light-dark.png)
+![Home in Graphite, and in Aluminium, the light: your pictures look the same in both](docs/readme/light-dark.png)
 
 ## Safe by design
 

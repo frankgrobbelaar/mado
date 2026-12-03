@@ -13,6 +13,7 @@ import {
   restoredAs,
   size,
   split,
+  takenDay,
   takenOn,
   versionOf,
 } from "./format";
@@ -167,6 +168,14 @@ describe("taken", () => {
   it("says when on a day a picture was taken, and when in full", () => {
     expect(clock("2026-11-12T18:42:07")).toBe("18:42");
     expect(takenOn("2026-11-12T18:42:07")).toBe("12 Nov 2026, 18:42");
+  });
+
+  it("says the day a picture was taken, short, with its year when it isn't this one", () => {
+    const now = new Date(2026, 11, 3);
+
+    expect(takenDay("2026-11-14T18:42:07", now)).toBe("14 Nov");
+    expect(takenDay("1990-06-03T12:00:00", now)).toBe("3 Jun 1990");
+    expect(takenDay("not a time", now)).toBe("");
   });
 });
 

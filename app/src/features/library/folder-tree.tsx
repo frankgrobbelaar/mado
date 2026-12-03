@@ -116,7 +116,7 @@ export function FolderTree(props: {
       ))}
       <Button
         size="sm"
-        className="mt-3 self-start bg-transparent px-2.5 font-medium"
+        className="mt-3 w-full bg-transparent font-medium"
         disabled={props.adding}
         onClick={props.onAdd}
       >

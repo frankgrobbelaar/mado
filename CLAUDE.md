@@ -33,8 +33,8 @@ ticked pictures, room on a drive, a drive not connected, carrying on after a sto
 watch folders; a notification and Home's Needs you and Made today; History's one line a batch);
 and looking after the library, the fifth (duplicates and bursts found from the thumbnails in the
 background and reviewed on a page of their own, the rest set aside into quarantine under one line
-of History; the pictures that won't open, to try again or mark as damaged; the space on the
-drives the library uses; a picture open in another app waiting while the queue goes on); and
+of History; the pictures that won't open, to try again or mark as damaged; a drive short of room
+said on Home; a picture open in another app waiting while the queue goes on); and
 editing by clicking, the sixth (the Edit tab: Select picks parts with SAM 2.1, then erase them,
 cut them out, blur what's behind them or give them a look; Erase's brush; Cut out finds the
 subject; looks on just a part; "Cut out the subject" in batches and recipes; each model
@@ -102,7 +102,9 @@ yes, the faces in the library's pictures found by YuNet and read by SFace on the
 person's grouped, named by the owner in the Library's People place or on a picture's page, which
 says who's in it, and found by name in a search; nothing leaves the PC, off is one switch, and
 Forget the faces removes every face, number and name, from the backups too).
-Everything in [What's next](#whats-next) is built, released by 0.21.0 (2026-12-03).
+Everything in [What's next](#whats-next) is built, released by 0.21.0 (2026-12-03), and since then
+Home is simpler, at the owner's word (2026-12-03: the way in, what needs the owner only while
+something does, and their own pictures, the newest and what was made today).
 
 ## Ground rules
 
@@ -363,14 +365,15 @@ Everything decided so far. Don't ask again; change only with the owner.
   Mado's reckoning was wrong once. A drive not connected waits, one unplugged while its picture is
   made too (back in line, not a try); a picture open in another app waits too (looking after the
   library, below). With nothing waiting, the Queue keeps the latest batch done in the last week
-  whose pictures didn't all work, with Try again, till "Clear", as Home's card says "the queue says
+  whose pictures didn't all work, with Try again, till "Clear", as Home's line says "the queue says
   why". When
   nothing of a batch waits, a notification ("Holiday prints is done", "48 pictures made for TV 8K ·
   1 didn't work") leads to Home, whose "Needs you" shows a batch done in the last week (not a watch
   folder's, which come as pictures arrive) till its "Open folder" (the folder its pictures went to,
   when they share one; else "Done"); "Made today" shows the newest six, thumbnails from History for
   pictures outside the library too. Home's board's "Won't open", "Duplicates and bursts" and "Space
-  on D:" came with looking after the library (below). History shows a batch as one line in the
+  on D:" came with looking after the library (below); Home as it is now is the piece "Home, simple
+  and beautiful" (below). History shows a batch as one line in the
   board's words ("Made 47 pictures for the TV overnight", "The watch folder To TV made 6
   pictures", "Replaced 48 pictures with their TV 8K versions") with "Take them away" or "Put the
   originals back" (and back again) once nothing of it waits ("Still being made" till then), each
@@ -429,8 +432,10 @@ Everything decided so far. Don't ask again; change only with the owner.
   picture's page has too); the mark clears once a scan finds the file changed; a picture another app
   held while it was read is read again a minute on instead, and Try again on one says so. Space: the
   drive with most of the library's pictures (free, the pictures, quarantine, what the queue wants
-  there; not connected says so), a line for each other. A picture open in another app (to read, or
-  its original to move as it's replaced, which is asked before the picture is made): its job waits,
+  there; not connected says so), a line for each other, till Home was made simpler (2026-12-03):
+  now only a drive short of room is said, a line of Needs you (below). A picture open in another
+  app (to read, or its original to move as it's replaced, which is asked before the picture is
+  made): its job waits,
   tried again every 30 s for 10 minutes and then counted as not working, with the small things
   board's note at the window's foot: Try again now (its ten minutes afresh) and Skip it (not
   working, to try again later). Measured on the owner's PC with 4,950 made-up pictures (60 exact
@@ -735,8 +740,9 @@ Everything decided so far. Don't ask again; change only with the owner.
   never a picture from outside the library, in a quarantine, that won't open or is marked as
   damaged, a RAW waiting for its reader, nor one on a drive that isn't connected (whose readings
   stay: found, its tile saying "Away"); paused and going on (kept across restarts); saying how far
-  it has got ("Read 2,340 of 18,200 so far: search covers those", in the Library's results, Home's
-  Your library while it reads and Settings); taking turns at the card's one lock with the queue and
+  it has got ("Read 2,340 of 18,200 so far: search covers those", in the Library's results and
+  Settings; Home's Your library said it too, till Home was made simpler); taking turns at the
+  card's one lock with the queue and
   edits, a run at a time, resting nine times its turn on the card while the queue makes a picture
   (twelve made-up photos made for a 4K monitor at Fast took 3.64 s each with reading paused and
   3.61 s while the library was read at Best on the card). A reader that can't run says so, with Try
@@ -1543,9 +1549,10 @@ Everything decided so far. Don't ask again; change only with the owner.
   the owner asked for every picture to get one and the reading pauses and gives the card to the
   queue; off, nothing more is written and what was written stays, shown and found (writing it again
   would take the same hours; the switch says so, and a picture's page says they're off and where).
-  Progress is said where search's is: the Library's notes once search has read the library, Home's
-  Your library while they're written, Settings. A picture from outside the library is described when
-  asked ("Describe it", there and then; before the model's here the page says so, with Get it, and
+  Progress is said where search's is: the Library's notes once search has read the library, and
+  Settings (Home's Your library said it too, till Home was made simpler). A picture from outside
+  the library is described when asked ("Describe it", there and then; before the model's here the
+  page says so, with Get it, and
   the caption is written the moment it comes), as its page is any picture's page and a caption is
   what a screen reader reads; kept while Mado remembers it, never searched, and still its own if its
   folder joins the library. Kept in mado.db (migration 19: `captions`, by the file as Mado read it,
@@ -1699,6 +1706,54 @@ Everything decided so far. Don't ask again; change only with the owner.
   went, grouping stopped by a folder taken out, numbers read again counted twice, people answered
   while off, quarantined pictures read, names told apart by accents) and six in the window, all
   mended, each with its test.
+- Home, simple and beautiful, as built (the owner, 2026-12-03: "I would like an improved home
+  screen", "we dont need the space on your drive card for the home", "Lets make it simple and
+  beautful"; Claude's calls within Graphite): fewer, calmer, bigger pieces, one primary action, and
+  the owner's own pictures carrying the page. Home follows this piece now, not the Mado Screens
+  canvas's Home board, which isn't redrawn. Top to bottom: "Home" and its one quiet line (pictures,
+  folders, size, when the library was last read and what came and went, or how far a scan has
+  read; how many camera RAWs wait for the RAW reader), Add a folder at its end; the one way in, the
+  dashed panel ("Drop or paste pictures here", dropping and pasting said once, a line on what Mado
+  does with them, the formats in a quiet mono line, Pick pictures the page's one primary action
+  and Pick a folder beside it; its icon left out below 900 px, giving the words room); Needs you,
+  only while something needs the owner, never an empty card, a line each with its shape, what it
+  is, more after a dot and its one quiet action: a drive short of room, a batch done, duplicates
+  and bursts to review (once some are found: looking with none found yet needs nothing of the
+  owner), pictures that won't open (one said as one); then "Newest in your library" and Made today,
+  each a row of big 4:3 pictures with their names under them and a fact in the mono (the day it
+  was taken; what it was made for), as many as the window has room for (three, four from 900 px,
+  five from 1180, six from 1440), the rest left out rather than squeezed, so the two rows line up
+  picture for picture. The newest (`/pictures/newest`) are the latest found first, those found
+  together newest taken first, never one that won't open nor one Mado made (History's `made` and
+  `replaced` results, those not undone: Made today shows them), each opening its page and wearing
+  the Library's tag where it has one (a RAW beside its JPEG told apart), Library beside the
+  heading; while a library with none read yet is read, their six places wait, saying they show as
+  Mado reads the folders. The Your library card went (each folder's share is the Library's tree,
+  the RAWs waiting joined Home's line, what's still to read is the scan's "reading", how far
+  search and captions have read is in Settings and the Library's notes, and faces' in the
+  Library's People place), and so did the Space card: a drive short of room is a line of Needs
+  you, and only then. `/space` now lists only such drives, each with why (core/batch.py's
+  `short_of_room`): the queue paused itself for room there (Open the queue, whose card has every
+  choice; making what fits isn't paused, and is short only while the rest don't fit); the pictures
+  waiting in the queue want more than is free there, its 256 MB margin kept; or the library's
+  pictures are there and less than 2 GB is free (`LOW`: a phone's day of pictures, or a batch made
+  for an 8K TV, wouldn't fit). Those two offer making room: See what's set aside (Settings › Your
+  data, where its quarantine can be emptied) while its quarantine holds something, else Open D: in
+  File Explorer, as the queue, not paused yet, has nothing to say of room. A drive that isn't
+  connected is never short of room (the Library and the queue say so); everything else about space
+  stays where it was (Settings › Your data, the Queue's room on a drive). The newest are found by
+  reading the library once, whole (an index sent the planner hopping about the table, ten times
+  slower), and looking for only as many more than Mado has made in History: on 100,000 made-up
+  pictures, 38 ms with a few made and 157 ms with 20,000. Motion comes only from the tokens: the
+  parts fade up, pictures fade in, a newest picture lifts a little under the pointer, none with
+  Windows' animations off. The Library's Add a folder is as wide as the folder column (the owner:
+  "full width on the add button pelase"). Every README picture was taken again, its status bar
+  showing the version app/package.json has (the README's screens test reads it, where it said
+  0.7.0), and the light and dark pair cut where it crosses no words, measured. A fresh agent's
+  review found three faults, all mended, each with its test: making what fits was called paused,
+  a queue not paused yet was offered for room it had nothing to say of, and a picture put back
+  after being replaced in place was kept out of the newest; and Needs you's heading had a half
+  pixel of line height that set the rows' captions a pixel apart.
 - The name (the owner, 2026-11-22: "Go with Mado"), the pick of six (Mado, Akari, Kagami, Iro,
   Sumi, Gaku): Kura the storehouse, Maku the curtain, Tansu the chest of drawers, Mado the window
   you see your pictures through. The only namesake found was an obscure "MadoPhoto" listing.
@@ -1725,6 +1780,8 @@ Everything decided so far. Don't ask again; change only with the owner.
   boards in Graphite, Home, the Library, A picture · Size and Settings › General again in
   Aluminium, and a Tokens board with every colour role in both (Aluminium: window #D3D4D7, panels
   #E4E5E8, text #1A1B1E, the accent #4C7500 with white on it). Settings sits at the rail's foot.
+  Home has outgrown its board: it follows "Home, simple and beautiful" (Decisions, 2026-12-03),
+  and its board isn't redrawn.
 - Graphite is in the app (2026-11-22, the owner: "build Graphite into the app"): its tokens and
   Aluminium's in `tokens.css`, IBM Plex Sans and Mono bundled, the rail down the side with the
   mark, a slim title bar, the status bar, and Setup, Home and Settings restyled; the downloads

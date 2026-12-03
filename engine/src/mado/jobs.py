@@ -969,14 +969,23 @@ class DriveGoneError(JobError):
 
 def needed_on(conn: sqlite3.Connection, drive: str) -> int:
     """About how many bytes the batches' pictures waiting to be saved on a drive want."""
-    needed = 0
+    return sum(
+        need for each, need in needed_by_drive(conn).items() if each.casefold() == drive.casefold()
+    )
+
+
+def needed_by_drive(conn: sqlite3.Connection) -> dict[str, int]:
+    """About how many bytes the batches' pictures waiting to be saved want on each drive they're
+    saved to ("D:")."""
+    needed: dict[str, int] = {}
     for row in conn.execute(
         "SELECT source, recipe FROM jobs WHERE state = 'queued' AND batch_id IS NOT NULL"
     ):
         order = _object(json.loads(row["recipe"]))
         need = order.get("bytes")
-        if isinstance(need, int) and _same_drive(destination(order, Path(row["source"])), drive):
-            needed += need
+        if isinstance(need, int):
+            drive = drive_of(destination(order, Path(row["source"])))
+            needed[drive] = needed.get(drive, 0) + need
     return needed
 
 

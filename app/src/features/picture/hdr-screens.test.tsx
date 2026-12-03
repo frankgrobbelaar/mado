@@ -395,22 +395,12 @@ describe.runIf(SHOTS)("HDR photos' and saving as it is's screens", () => {
           folder: "D:\\Pictures\\Phone",
         }),
       ],
-      "/space": [
-        {
-          drive: "D:",
-          connected: true,
-          free: 412_000_000_000,
-          total: 1_000_000_000_000,
-          pictures: 38_200_000_000,
-          quarantine: 1_400_000_000,
-          queue: 0,
-        },
-      ],
+      "/space": [],
       "/history/today": [],
     });
     await measuredBoxes("home-just-save");
     draw("/", "/", <HomePage />);
-    await screen.findByText(/Saved as JPEG, as new pictures beside the originals/);
+    await screen.findByText(/saved as JPEG, as new pictures beside the originals/);
     await settle();
     await dump("home-just-save");
   });

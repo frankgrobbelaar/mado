@@ -3,15 +3,16 @@
  * written out for scripts/readme-pictures.mjs to shoot (docs/development.md, "Taking the README's
  * pictures again"). Skipped unless MADO_SHOTS names a folder, so CI and `pnpm check` never run it.
  *
- * One story runs through them: Mado 0.7.0 with the made-up library (Phone, Camera and Scans,
- * 4,812 pictures), the queue making Phone wallpapers, 12 of 30, in every screen's status bar and
- * on the rail. Every picture is a scene the shoot draws by code (scripts/readme-scenes.mjs).
+ * One story runs through them: Mado, at the version app/package.json has, with the made-up library
+ * (Phone, Camera and Scans, 4,812 pictures), the queue making Phone wallpapers, 12 of 30, in every
+ * screen's status bar and on the rail. Every picture is a scene the shoot draws by code
+ * (scripts/readme-scenes.mjs).
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { afterEach, beforeEach, describe, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, it, vi } from "vitest";
 import { AppShell } from "@/components/shell/app-shell";
 import { BatchPage } from "@/features/batch/batch-page";
 import { HomePage } from "@/features/home/home-page";
@@ -52,7 +53,7 @@ import {
   studio,
   takes,
 } from "./engine";
-import { drawScenes, dump, measuredBoxes, SHOTS, scene } from "./shots";
+import { appVersion, drawScenes, dump, measuredBoxes, SHOTS, scene } from "./shots";
 
 const shell = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: shell.invoke }));
@@ -90,9 +91,23 @@ const PHONE: [PictureItem, string][] = [
   [picture(32, "Shoreline.jpg", "2026-11-11T13:22:00"), "low-tide/flip"],
   [picture(33, "Morning lake.jpg", "2026-11-11T06:40:00"), "still-lake/flip"],
 ];
-const SCENES = new Map(PHONE.map(([item, drawn]) => [item.id, drawn]));
+/** The pictures added to the library last, for Home's newest: Camera's, from a day out. */
+const NEWEST: [PictureItem, string][] = [
+  [camera(80, "Beach day.jpg", "2026-11-15T15:10:00"), "beach-day"],
+  [camera(81, "Picnic.jpg", "2026-11-15T13:20:00"), "picnic"],
+  [camera(82, "Dune walk.jpg", "2026-11-15T11:40:00"), "warm-dunes/flip"],
+  [camera(83, "Lake walk.jpg", "2026-11-15T10:05:00"), "lake-walk"],
+  [camera(84, "Open sea.jpg", "2026-11-15T09:30:00"), "little-sail/flip"],
+  [camera(85, "Green hills.jpg", "2026-11-15T08:12:00"), "spring-meadow/flip"],
+];
+const SCENES = new Map([...PHONE, ...NEWEST].map(([item, drawn]) => [item.id, drawn]));
 const ITEMS = PHONE.map(([item]) => item);
 const item = (id: number) => ITEMS.find((each) => each.id === id) as PictureItem;
+
+/** A picture in Camera. */
+function camera(id: number, name: string, takenAt: string): PictureItem {
+  return picture(id, name, takenAt, { path: `D:\\Pictures\\Camera\\${name}` });
+}
 
 /** Pictures made today, newest first, for Home, and the scene each is drawn as. */
 const MADE = [
@@ -164,10 +179,10 @@ const SIZES_HERE = {
   })),
 };
 
-/** What every screen's engine answers: Mado 0.7.0 with the made-up library, the queue making
- * Phone wallpapers. */
+/** What every screen's engine answers: Mado with the made-up library, the queue making Phone
+ * wallpapers. Its version is app/package.json's, read as the screens are drawn. */
 const EVERYWHERE: Record<string, unknown> = {
-  "/health": { status: "ok", version: "0.7.0", dataDir: "", schemaVersion: 9 },
+  "/health": { status: "ok", version: "", dataDir: "", schemaVersion: 20 },
   "/settings": SETTINGS,
   "/library": { ...LIBRARY, favourites: 24 },
   "/folders": FOLDERS,
@@ -412,6 +427,14 @@ const BOAT = {
 };
 
 describe.runIf(SHOTS)("The README's screens", () => {
+  beforeAll(async () => {
+    EVERYWHERE["/health"] = {
+      status: "ok",
+      version: await appVersion(),
+      dataDir: "",
+      schemaVersion: 20,
+    };
+  });
   beforeEach(() => {
     drawScenes();
     vi.stubGlobal("PointerEvent", PointerEventLike);
@@ -423,26 +446,20 @@ describe.runIf(SHOTS)("The README's screens", () => {
 
   it("home", async () => {
     engine({
+      // Two things need the owner, so the whole of Home shows in the window.
+      "/library": { ...LIBRARY, favourites: 24, broken: 0 },
       "/duplicates": duplicates({ duplicates: 120, bursts: 92, pictures: 212 }),
       "/batches/done": [
         batch({ done: 48, failed: 0, waiting: 0, progress: 1, look: null, finishedAt: null }),
       ],
-      "/space": [
-        {
-          drive: "D:",
-          connected: true,
-          free: 412_000_000_000,
-          total: 1_000_000_000_000,
-          pictures: 38_200_000_000,
-          quarantine: 1_400_000_000,
-          queue: 1_200_000_000,
-        },
-      ],
+      "/space": [],
+      "/pictures/newest": NEWEST.map(([newest]) => newest),
       "/history/today": MADE,
     });
     await measuredBoxes("home");
     draw("/", "/", <HomePage />);
     await screen.findByText("Made today");
+    await screen.findByText("Beach day");
     await settle();
     await dump("home");
   });

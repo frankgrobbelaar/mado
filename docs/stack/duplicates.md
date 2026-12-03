@@ -37,8 +37,8 @@ A thumbnail that can't be made (a HEIC before ffmpeg is there) leaves an empty p
 as the engine next starts and as soon as ffmpeg is there. A camera RAW is looked at once its
 reader has read it (a RAW still waiting for LibRaw isn't looked at): its thumbnail comes from the
 preview its camera kept inside it, and a burst's sharpness from that preview at 1024 px when it's
-that big, else from the RAW developed at half size (see [libraw.md](libraw.md)). Home and the
-review say how far looking
+that big, else from the RAW developed at half size (see [libraw.md](libraw.md)). Home (once some
+are found: "Still looking: 3,200 of 4,812 looked at") and the review say how far looking
 has got ("Looked at 3,200 of 4,812", of the pictures read so far) while the finder looks or a scan
 reads; a picture it can't look at now (its drive away) never keeps it "looking". A picture another
 app held while the scan read it is left to read, and the scan looks again a minute on.

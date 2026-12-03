@@ -7,9 +7,9 @@
  * groups (the words marked, the closest first, a picture on a drive away), with the library still
  * being read; search's reader of pictures on its way; nothing found, and a search in another
  * language; a writing Windows can't read here; a reader that couldn't run, and pictures that
- * couldn't be read; More like this; a picture's page with More like this; Home while the library
- * is read; Settings › General › Search. Skipped unless MADO_SHOTS
- * names a folder. Every picture is a scene the shoot draws by code, every name made up.
+ * couldn't be read; More like this; a picture's page with More like this; Settings › General ›
+ * Search. Skipped unless MADO_SHOTS names a folder. Every picture is a scene the shoot draws by
+ * code, every name made up.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";
@@ -17,13 +17,11 @@ import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 import { AppShell } from "@/components/shell/app-shell";
-import { HomePage } from "@/features/home/home-page";
 import { LibraryPage } from "@/features/library/library-page";
 import { PicturePage } from "@/features/picture/picture-page";
 import { SettingsPage } from "@/features/settings/settings-page";
 import { EngineProvider, type PictureItem } from "@/lib/engine";
 import {
-  duplicates,
   FOLDERS,
   fakeEngine,
   hit,
@@ -287,21 +285,6 @@ describe.runIf(SHOTS)("Search's screens", () => {
     await screen.findByRole("button", { name: "More like this" });
     await settle();
     await dump("picture-more-like-this");
-  });
-
-  it("home-reading", async () => {
-    engine({
-      "/search/state": READING,
-      "/duplicates": duplicates({ groups: [], duplicates: 0, bursts: 0, pictures: 0 }),
-      "/batches/done": [],
-      "/space": [],
-      "/history/today": [],
-    });
-    await measuredBoxes("home-reading");
-    draw("/", "/", <HomePage />);
-    await screen.findByText("Read for search");
-    await settle();
-    await dump("home-reading");
   });
 
   it("settings-search", async () => {

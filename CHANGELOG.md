@@ -8,6 +8,19 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+### Changed
+- Home is simpler: Pick pictures at the top (or drop or paste them, said once), what needs you
+  only while something does, a line each with its one action, and your own pictures under it, big
+  and with their names: the newest your folders brought, each opening its page, with the way to
+  the Library, and what was made today. The cards of numbers and of space are gone; Home's line
+  says how many camera RAWs wait for their reader, how far search and captions have read your
+  library is in Settings and the Library's search, and how far faces have, in the Library's
+  People.
+- A drive short of room is said in Home's Needs you, and only then: one the queue paused itself
+  for, with Open the queue; or one the queue wants more of than is free, or your library is on
+  with less than 2 GB free, with what's set aside there to empty, or the drive in File Explorer.
+- The Library's Add a folder is as wide as the folders above it.
+
 ## 0.21.1 - 2026-12-03
 
 ### Fixed

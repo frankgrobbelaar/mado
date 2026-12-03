@@ -12,7 +12,7 @@ import {
 import { clock, dayHeading, pictures as picturesWord, stem } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useNear } from "./near";
-import { Thumbnail, tagOf } from "./thumbnail";
+import { PictureTag, Thumbnail, tagOf } from "./thumbnail";
 
 /** One day of the grid: its pictures, in the list's order. */
 export interface Day {
@@ -156,17 +156,7 @@ export function Tile(props: {
         <HeartButton picture={picture} on="tile" />
         {(tag || picture.group) && (
           <span className="pointer-events-none absolute right-1.5 bottom-1.5 flex gap-1">
-            {tag && (
-              <span
-                className={cn(
-                  "rounded-4 px-1.5 py-px font-medium font-mono text-11",
-                  // Over a picture it's white on black; on a stand-in, the interface's own colours.
-                  picture.state === "ready" ? "bg-black/70 text-white" : "bg-tag text-fg",
-                )}
-              >
-                {tag}
-              </span>
-            )}
+            {tag && <PictureTag picture={picture}>{tag}</PictureTag>}
             {picture.group && <GroupChip group={picture.group} />}
           </span>
         )}

@@ -1,9 +1,10 @@
-"""The pictures through the API: the grid by the day they were taken, a picture's details, its
-neighbours, and the copies the window shows."""
+"""The pictures through the API: the grid by the day they were taken, the newest for Home, a
+picture's details, its neighbours, and the copies the window shows."""
 
 import errno
 import io
 import time
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image, ImageOps
 
+from mado import db
 from mado.api import create_app
 from mado.config import DataPaths
 from mado.libraw import SESSION, LibRaw, RawError, Reader
@@ -92,6 +94,70 @@ def test_the_grid_lists_pictures_by_the_day_they_were_taken_newest_first(
     )
     assert first["takenAt"] == "2026-11-14T18:42:07"
     assert first["version"]
+
+
+def test_home_gets_the_newest_pictures_the_latest_found_first(client: TestClient, library: Library):
+    newest = client.get("/pictures/newest").json()
+
+    # Camera was added after Phone: its picture is the newest to the library, however long ago
+    # it was taken; those found together come newest taken first.
+    assert [each["name"] for each in newest] == [
+        "Still lake.jpg",
+        "Harbour at dusk.jpg",
+        "Little sail.jpg",
+        "Red canyon.jpg",
+        "Snowfield.jpg",
+        "Green sky.jpg",
+    ]
+    assert (newest[0]["state"], newest[0]["outside"]) == ("ready", False)
+    assert newest[0]["version"]  # as the grid lists it, to show its thumbnail
+    two = client.get("/pictures/newest", params={"limit": 2}).json()
+    assert [each["name"] for each in two] == ["Still lake.jpg", "Harbour at dusk.jpg"]
+
+
+def test_the_newest_pictures_leave_out_those_mado_made_and_those_that_wont_open(
+    client: TestClient, tmp_path: Path, paths: DataPaths
+):
+    phone = tmp_path / "Phone"
+    draw(phone / "Harbour at dusk.jpg", described=exif(taken="2026:11:14 18:42:07"))
+    # Made from it a minute on, it's the newest of the folder by when it was taken.
+    draw(phone / "Harbour at dusk (TV 8K).jpg", described=exif(taken="2026:11:14 18:43:00"))
+    draw(phone / "Low tide.jpg", described=exif(taken="2026:11:14 14:20:00"))
+    draw(phone / "Still lake.jpg", described=exif(taken="2026:11:14 07:58:00"))
+    (phone / "Old pier.jpg").write_text("not a picture", encoding="utf-8")
+    add(client, phone)
+    with closing(db.connect(paths.database)) as conn, conn:
+        # Made today, as History has it (Home's Made today shows it), in another case.
+        conn.execute(
+            """INSERT INTO history (at, kind, name, made_for, original, result)
+               VALUES ('2026-11-23T09:00:00+02:00', 'made', 'Harbour at dusk.jpg', 'TV 8K',
+                       ?, ?)""",
+            (str(phone / "Harbour at dusk.jpg"), str(phone / "harbour at dusk (tv 8k).JPG")),
+        )
+        # Shrunk: the owner's own picture still, only smaller.
+        conn.execute(
+            """INSERT INTO history (at, kind, name, original, result)
+               VALUES ('2026-11-23T09:05:00+02:00', 'shrunk', 'Low tide.jpg', ?, ?)""",
+            (str(phone / "Low tide.jpg"), str(phone / "Low tide.jpg")),
+        )
+        # Replaced in place, then put back: the owner's own picture is there again.
+        conn.execute(
+            """INSERT INTO history (at, kind, name, made_for, original, result, undone_at)
+               VALUES ('2026-11-23T09:10:00+02:00', 'replaced', 'Still lake.jpg', 'TV 8K',
+                       ?, ?, '2026-11-23T09:20:00+02:00')""",
+            (str(phone / "Still lake.jpg"), str(phone / "Still lake.jpg")),
+        )
+
+    newest = client.get("/pictures/newest").json()
+
+    assert [each["name"] for each in newest] == [
+        "Harbour at dusk.jpg",
+        "Low tide.jpg",
+        "Still lake.jpg",
+    ]
+    # Asked for one, it still finds one past the picture Mado made that comes first.
+    one = client.get("/pictures/newest", params={"limit": 1}).json()
+    assert [each["name"] for each in one] == ["Harbour at dusk.jpg"]
 
 
 def test_the_grid_comes_a_page_at_a_time_each_day_counted_whole(

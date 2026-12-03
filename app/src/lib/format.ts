@@ -64,6 +64,15 @@ export function clock(takenAt: string): string {
   return takenAt.slice(11, 16);
 }
 
+/** The day a picture was taken, short: "14 Nov", with its year when it isn't this one ("3 Jun
+ * 1990"). */
+export function takenDay(takenAt: string, now = new Date()): string {
+  const moment = new Date(takenAt);
+  if (Number.isNaN(moment.getTime())) return "";
+  const day = moment.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  return moment.getFullYear() === now.getFullYear() ? day : `${day} ${moment.getFullYear()}`;
+}
+
 /** When a picture was taken, in full: "12 Nov 2026, 18:42". */
 export function takenOn(takenAt: string): string {
   const moment = new Date(takenAt);

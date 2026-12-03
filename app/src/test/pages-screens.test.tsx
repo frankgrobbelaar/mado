@@ -4,18 +4,19 @@
  *
  *   node scripts/readme-pictures.mjs --screens app/src/test/pages-screens.test.tsx --out <folder>
  *
- * The screens the other screens tests don't draw: Home empty, with everything that needs the owner,
- * and its card of the pictures that won't open; the Library empty, with no favourites yet and with
- * some, being read, a folder with nothing in it yet or not connected, all of it, and a folder's
- * card; a picture from outside the library, pasted, in a quarantine and one that won't open, the
- * Edit tab before a click, the Size tab at 100%, and one gone; Many at once with nothing picked and
- * a step's card; the Queue working, waiting for room, done with some that didn't work, empty, and
- * when the engine fails; Recipes and watch folders, empty and a recipe's card; History and History
- * empty; duplicates and bursts, empty, and a picture big beside the one kept; the wallpaper studio
- * with nothing chosen, Every day, One across all, no monitors, and the picking card with pictures
- * and with no favourites; files dragged over the window; Settings' sections; Setup's two steps; and
- * damaged records. Skipped unless MADO_SHOTS names a folder. Every picture is a scene the shoot
- * draws by code, every name made up.
+ * The screens the other screens tests don't draw: Home with nothing that needs the owner, empty,
+ * while a library is first read, with everything that needs the owner (drives short of room
+ * among it), and its card of the pictures that won't open; the Library empty, with no favourites
+ * yet and with some, being read, a folder with nothing in it yet or not connected, all of it, and
+ * a folder's card; a picture from outside the library, pasted, in a quarantine and one that won't
+ * open, the Edit tab before a click, the Size tab at 100%, and one gone; Many at once with nothing
+ * picked and a step's card; the Queue working, waiting for room, done with some that didn't work,
+ * empty, and when the engine fails; Recipes and watch folders, empty and a recipe's card; History
+ * and History empty; duplicates and bursts, empty, and a picture big beside the one kept; the
+ * wallpaper studio with nothing chosen, Every day, One across all, no monitors, and the picking
+ * card with pictures and with no favourites; files dragged over the window; Settings' sections;
+ * Setup's two steps; and damaged records. Skipped unless MADO_SHOTS names a folder. Every picture
+ * is a scene the shoot draws by code, every name made up.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
@@ -142,6 +143,7 @@ const EVERYWHERE: Record<string, unknown> = {
   "/quarantine": [],
   "/batches/done": [],
   "/history/today": [],
+  "/pictures/newest": ITEMS.slice(0, 6),
   "/space": [],
   "/duplicates": duplicates({ groups: [], duplicates: 0, bursts: 0, pictures: 0, bytes: 0 }),
   "POST /screens": [],
@@ -156,11 +158,19 @@ const EVERYWHERE: Record<string, unknown> = {
   },
 };
 
+/** Pictures made today, by their line of History, and the scene each is drawn as. */
+const MADE_SCENES: Record<number, string> = {
+  61: "harbour",
+  62: "snowfield",
+  63: "misty-pines/look=warm-film/strength=.6",
+};
+
 /** The made-up pictures the engine sends: each picture's scene, as the screen asks for it. */
 function pictureFor(url: URL): Response | undefined {
   const copy = url.pathname.match(/^\/pictures\/(\d+)\/(thumbnail|view|full)$/);
   if (copy) return scene(SCENES.get(Number(copy[1])) ?? "harbour");
-  if (/^\/history\/\d+\/thumbnail$/.test(url.pathname)) return scene("harbour");
+  const made = url.pathname.match(/^\/history\/(\d+)\/thumbnail$/);
+  if (made) return scene(MADE_SCENES[Number(made[1])] ?? "harbour");
   if (/^\/wallpaper\/monitors\/[\w-]+\/wallpaper$/.test(url.pathname)) return scene("still-lake");
   if (/^\/batches\/samples\/\w+\/\d\/(before|after|full)$/.test(url.pathname))
     return scene("warm-dunes");
@@ -259,6 +269,29 @@ describe.runIf(SHOTS)("Every page and its states", () => {
     await shot("home-empty", /Add a folder/, () => draw("/", "/", <HomePage />));
   });
 
+  it("home", async () => {
+    // Nothing needs the owner: the way in, then their own pictures.
+    engine({
+      "/library": { ...LIBRARY, broken: 0, favourites: 3 },
+      "/history/today": [
+        { id: 61, name: "Harbour at dusk", madeFor: "TV 8K", look: null, edit: null },
+        { id: 62, name: "Snowfield", madeFor: "A3 print", look: null, edit: null },
+        { id: 63, name: "Misty pines", madeFor: null, look: "Warm film at 60%", edit: null },
+      ],
+    });
+    await shot("home", "Made today", () => draw("/", "/", <HomePage />));
+  });
+
+  it("home-reading", async () => {
+    // The first read of a library, nothing read yet: the newest pictures' places wait.
+    engine({
+      "/library": { ...LIBRARY, pictures: 0, size: 0, broken: 0, parts: [] },
+      "/scan": scanDone({ state: "running", stage: "reading", read: 0, toRead: 4812 }),
+      "/pictures/newest": [],
+    });
+    await shot("home-reading", /as Mado reads your folders/, () => draw("/", "/", <HomePage />));
+  });
+
   it("home-needs", async () => {
     engine({
       "/library": { ...LIBRARY, broken: 2, damaged: 1, favourites: 3 },
@@ -292,22 +325,12 @@ describe.runIf(SHOTS)("Every page and its states", () => {
       "/space": [
         {
           drive: "D:",
-          connected: true,
-          free: 41_000_000_000,
-          total: 1_000_000_000_000,
-          pictures: 38_200_000_000,
+          why: "paused",
+          free: 3_400_000_000,
+          queue: 4_600_000_000,
           quarantine: 1_400_000_000,
-          queue: 1_200_000_000,
         },
-        {
-          drive: "E:",
-          connected: false,
-          free: null,
-          total: null,
-          pictures: 2_100_000_000,
-          quarantine: 0,
-          queue: 0,
-        },
+        { drive: "E:", why: "low", free: 1_500_000_000, queue: 0, quarantine: 0 },
       ],
       "/history/today": [
         { id: 61, name: "Harbour at dusk", madeFor: "TV 8K", look: null, edit: null },

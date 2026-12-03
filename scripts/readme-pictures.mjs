@@ -33,8 +33,9 @@ const EDGE = { dark: "#55565c", light: "#a6a7ad" };
 
 /** The README's pictures: each from a screen the test draws. Home in dark and light is cut along
  * a line from `split[0]` across the window's top to `split[1]` across its foot (the screen's own
- * pixels), chosen where it crosses the fewest words: between them in the captions and the status
- * bar, past the end of "Pick a folder". When Home changes, look at the cut again. */
+ * pixels), chosen where it crosses no words, at least 6 px clear of each: past the end of the way
+ * in's words and short of Pick pictures, between a picture's name and its date or what it was made
+ * for, and past the end of the status bar's words. When Home changes, look at the cut again. */
 export const PICTURES = [
   { file: "home.png", screen: "home" },
   { file: "size.png", screen: "size" },
@@ -44,7 +45,7 @@ export const PICTURES = [
   { file: "batch.png", screen: "batch" },
   { file: "library.png", screen: "library" },
   { file: "wallpaper.png", screen: "wallpaper" },
-  { file: "light-dark.png", screen: "home", split: [1008, 688] },
+  { file: "light-dark.png", screen: "home", split: [1104, 820] },
   { file: "save.png", screen: "save" },
 ];
 

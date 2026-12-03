@@ -325,7 +325,7 @@
     "/space": {
       "get": {
         "summary": "Space",
-        "description": "The drives the library's folders are on, the one with the most of its pictures first:\nwhat's free, what the pictures use, what waits in quarantine and what the queue wants.",
+        "description": "The drives the library's folders are on, or the queue saves to, that are short of room\n(core/batch.py's `short_of_room`), for Home to say so; none while every one has room. A drive\nthat isn't connected isn't listed: the Library and the queue say that themselves.",
         "operationId": "space_space_get",
         "responses": {
           "200": {
@@ -334,7 +334,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/DriveSpace"
+                    "$ref": "#/components/schemas/ShortOfRoom"
                   },
                   "type": "array",
                   "title": "Response Space Space Get"
@@ -512,6 +512,58 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PicturePage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pictures/newest": {
+      "get": {
+        "summary": "Newest",
+        "description": "The library's newest pictures, for Home: the latest found first, and those found together\nnewest taken first; never one that won't open, nor one Mado made (Home's Made today shows\nthose, as History knows them). Declared before /pictures/{picture_id}, which would take\n\"newest\" for a number.",
+        "operationId": "newest_pictures_newest_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 24,
+              "minimum": 1,
+              "default": 6,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PictureItem"
+                  },
+                  "title": "Response Newest Pictures Newest Get"
                 }
               }
             }
@@ -9554,64 +9606,6 @@
         ],
         "title": "DriveAside"
       },
-      "DriveSpace": {
-        "properties": {
-          "drive": {
-            "type": "string",
-            "title": "Drive"
-          },
-          "connected": {
-            "type": "boolean",
-            "title": "Connected"
-          },
-          "free": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Free"
-          },
-          "total": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Total"
-          },
-          "pictures": {
-            "type": "integer",
-            "title": "Pictures"
-          },
-          "quarantine": {
-            "type": "integer",
-            "title": "Quarantine"
-          },
-          "queue": {
-            "type": "integer",
-            "title": "Queue"
-          }
-        },
-        "type": "object",
-        "required": [
-          "drive",
-          "connected",
-          "free",
-          "total",
-          "pictures",
-          "quarantine",
-          "queue"
-        ],
-        "title": "DriveSpace",
-        "description": "Room on a drive the library uses."
-      },
       "DuplicatesOut": {
         "properties": {
           "looking": {
@@ -16691,6 +16685,47 @@
           "crop",
           "extend"
         ]
+      },
+      "Short": {
+        "type": "string",
+        "enum": [
+          "paused",
+          "queue",
+          "low"
+        ]
+      },
+      "ShortOfRoom": {
+        "properties": {
+          "drive": {
+            "type": "string",
+            "title": "Drive"
+          },
+          "why": {
+            "$ref": "#/components/schemas/Short"
+          },
+          "free": {
+            "type": "integer",
+            "title": "Free"
+          },
+          "queue": {
+            "type": "integer",
+            "title": "Queue"
+          },
+          "quarantine": {
+            "type": "integer",
+            "title": "Quarantine"
+          }
+        },
+        "type": "object",
+        "required": [
+          "drive",
+          "why",
+          "free",
+          "queue",
+          "quarantine"
+        ],
+        "title": "ShortOfRoom",
+        "description": "A drive the library or the queue uses that's short of room, for Home's Needs you."
       },
       "ShownGroup": {
         "properties": {

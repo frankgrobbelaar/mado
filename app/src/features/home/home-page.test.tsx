@@ -2,7 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EngineProvider, type EngineStatus, type PictureItem } from "@/lib/engine";
+import {
+  EngineProvider,
+  type EngineStatus,
+  type PictureItem,
+  type ShortOfRoom,
+} from "@/lib/engine";
 import {
   batch,
   duplicates,
@@ -13,6 +18,7 @@ import {
   outsidePicture,
   PICKED,
   PICTURES,
+  picture,
   pictureDetails,
   READY,
   SETTINGS,
@@ -44,10 +50,13 @@ function renderHome(
           <Routes>
             <Route index element={<HomePage />} />
             <Route path="/setup" element={<p>Setup</p>} />
+            <Route path="/library" element={<Where what="The Library" />} />
             <Route path="/library/pictures/:id" element={<Where what="A picture's page" />} />
             <Route path="/pictures/:id" element={<Where what="A picture's own page" />} />
             <Route path="/batch" element={<Where what="Many at once" />} />
             <Route path="/duplicates" element={<Where what="The review" />} />
+            <Route path="/queue" element={<Where what="The queue" />} />
+            <Route path="/settings/:section" element={<Where what="Settings" />} />
           </Routes>
         </MemoryRouter>
       </EngineProvider>
@@ -67,7 +76,9 @@ function Where({ what }: { what: string }) {
 
 function sent(fetch: ReturnType<typeof fakeEngine>, method: string, path: string) {
   return fetch.mock.calls.filter(
-    ([input, init]) => (init?.method ?? "GET") === method && String(input).endsWith(path),
+    ([input, init]) =>
+      (init?.method ?? "GET") === method &&
+      new URL(input instanceof Request ? input.url : String(input)).pathname === path,
   );
 }
 
@@ -77,31 +88,41 @@ function paragraph(text: string) {
     element?.tagName === "P" && element.textContent === text;
 }
 
+/** A drive short of room, as the engine says it: D: with little free under the library. */
+function short(overrides: Partial<ShortOfRoom> = {}): ShortOfRoom {
+  return { drive: "D:", why: "low", free: 1_500_000_000, queue: 0, quarantine: 0, ...overrides };
+}
+
+/** What Home asks of the engine with nothing that needs the owner. */
+const CALM = {
+  "/settings": SETTINGS,
+  "/library": { ...LIBRARY, broken: 0 },
+  "/scan": scanDone(),
+  "/batches/done": [],
+  "/duplicates": duplicates({ groups: [], duplicates: 0, bursts: 0, pictures: 0 }),
+  "/space": [],
+};
+
 describe("HomePage", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     shell.invoke.mockReset();
   });
 
-  it("shows the library in numbers, as the board draws it", async () => {
+  it("says the library in its one line, without a card of numbers or of space", async () => {
     fakeEngine({ "/settings": SETTINGS, "/library": LIBRARY, "/scan": scanDone() });
     renderHome();
 
-    const panel = await screen.findByRole("region", { name: "Your library" });
-    expect(within(panel).getByText("4,812")).toBeInTheDocument();
-    expect(within(panel).getByRole("img")).toHaveAccessibleName(
-      "Phone 3,104, Camera 1,422, Scans 286",
-    );
-    expect(within(panel).getByText("Camera RAW")).toBeInTheDocument();
-    expect(within(panel).queryByText("Waiting for the RAW reader")).not.toBeInTheDocument();
-    expect(within(panel).getByText("Won't open")).toBeInTheDocument();
     expect(
-      screen.getByText(paragraph("4,812 pictures · 3 folders · 38.2 GB · read today 09:14, 6 new")),
+      await screen.findByText(
+        paragraph("4,812 pictures · 3 folders · 38.2 GB · read today 09:14, 6 new"),
+      ),
     ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Drop pictures here" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Your library" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /^Space/ })).not.toBeInTheDocument();
   });
 
-  it("counts the camera RAWs waiting for Mado's RAW reader", async () => {
+  it("says how many camera RAWs wait for Mado's RAW reader, in its line", async () => {
     fakeEngine({
       "/settings": SETTINGS,
       "/library": { ...LIBRARY, rawWaiting: 318 },
@@ -109,9 +130,13 @@ describe("HomePage", () => {
     });
     renderHome();
 
-    const panel = await screen.findByRole("region", { name: "Your library" });
-    const waiting = within(panel).getByText("Waiting for the RAW reader");
-    expect(waiting.nextElementSibling).toHaveTextContent("318");
+    expect(
+      await screen.findByText(
+        paragraph(
+          "4,812 pictures · 3 folders · 38.2 GB · read today 09:14, 6 new · 318 waiting for the RAW reader",
+        ),
+      ),
+    ).toBeInTheDocument();
   });
 
   it("says how far a scan has read while it reads", async () => {
@@ -204,6 +229,23 @@ describe("HomePage", () => {
     expect(screen.queryByRole("status", { name: "Loading Home" })).not.toBeInTheDocument();
   });
 
+  it("asks for pictures in one place, saying dropping and pasting once", async () => {
+    fakeEngine({ "/settings": SETTINGS, "/library": LIBRARY, "/scan": scanDone() });
+    renderHome();
+
+    expect(
+      await screen.findByRole("heading", { name: "Drop or paste pictures here" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Make them right for any screen or print, give them a look, or fix them. They don't need to be in your library.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/drop/i)).toHaveLength(1);
+    expect(screen.getAllByText(/paste/i)).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Pick pictures" })).toHaveClass("bg-accent");
+  });
+
   it("opens one picture picked from the library on its page", async () => {
     fakeEngine({
       "/settings": SETTINGS,
@@ -275,22 +317,96 @@ describe("HomePage", () => {
     );
   });
 
-  it("asks to paste one too, as the Home board says", async () => {
-    fakeEngine({ "/settings": SETTINGS, "/library": LIBRARY, "/scan": scanDone() });
+  it("leaves Needs you out while nothing needs you, still looking for duplicates or not", async () => {
+    const fetch = fakeEngine({
+      ...CALM,
+      "/duplicates": duplicates({
+        looking: { looked: 120, of: 4812 },
+        groups: [],
+        duplicates: 0,
+        bursts: 0,
+        pictures: 0,
+      }),
+    });
     renderHome();
 
-    expect(
-      await screen.findByText(
-        "Or paste one, or pick them from your PC. Make them right for a phone, a TV or a print, give them a look, or cut something out. They don't need to be in your library.",
-      ),
-    ).toBeInTheDocument();
+    await screen.findByRole("heading", { name: "Drop or paste pictures here" });
+    await waitFor(() => {
+      for (const path of ["/batches/done", "/duplicates", "/space"])
+        expect(sent(fetch, "GET", path)).toHaveLength(1);
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(screen.queryByRole("region", { name: "Needs you" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Still looking/)).not.toBeInTheDocument();
+  });
+
+  it("says a drive the queue paused itself for is short of room, leading to the queue", async () => {
+    fakeEngine({
+      ...CALM,
+      "/space": [short({ why: "paused", free: 3_400_000_000, queue: 4_600_000_000 })],
+    });
+    renderHome();
+
+    const needs = await screen.findByRole("region", { name: "Needs you" });
+    expect(await within(needs).findByText(/is short of room/)).toBeInTheDocument();
+    expect(needs).toHaveTextContent(
+      "D: is short of room · The queue paused itself: 3.4 GB is free there, and it needs 4.6 GB.",
+    );
+    fireEvent.click(within(needs).getByRole("button", { name: "Open the queue" }));
+
+    expect(await screen.findByText("The queue at /queue")).toBeInTheDocument();
+  });
+
+  it("says a drive is short of room once the queue wants more of it than is free, to make room", async () => {
+    // The queue hasn't paused yet, so it has nothing to say of room: the way is to make some.
+    fakeEngine({
+      ...CALM,
+      "/space": [
+        short({ why: "queue", free: 3_400_000_000, queue: 4_600_000_000 }),
+        short({ drive: "E:", why: "queue", free: 3_400_000_000, queue: 4_600_000_000 }),
+      ].map((drive) => (drive.drive === "D:" ? { ...drive, quarantine: 1_400_000_000 } : drive)),
+    });
+    renderHome();
+
+    const needs = await screen.findByRole("region", { name: "Needs you" });
+    expect(await within(needs).findAllByText(/is short of room/)).toHaveLength(2);
+    expect(needs).toHaveTextContent(
+      "D: is short of room · 3.4 GB is free there, and the queue needs 4.6 GB.",
+    );
+    expect(within(needs).queryByRole("button", { name: "Open the queue" })).not.toBeInTheDocument();
+    expect(within(needs).getByRole("button", { name: "See what's set aside" })).toBeInTheDocument();
+    expect(within(needs).getByRole("button", { name: "Open E:" })).toBeInTheDocument();
+  });
+
+  it("says a library drive with little left is short of room, leading to what's set aside", async () => {
+    fakeEngine({ ...CALM, "/space": [short({ quarantine: 1_400_000_000 })] });
+    renderHome();
+
+    const needs = await screen.findByRole("region", { name: "Needs you" });
+    expect(await within(needs).findByText(/is short of room/)).toBeInTheDocument();
+    expect(needs).toHaveTextContent(
+      "D: is short of room · Only 1.5 GB is free there; 1.4 GB waits in its quarantine.",
+    );
+    fireEvent.click(within(needs).getByRole("button", { name: "See what's set aside" }));
+
+    expect(await screen.findByText("Settings at /settings/data")).toBeInTheDocument();
+  });
+
+  it("opens a drive short of room in File Explorer when nothing is set aside there", async () => {
+    fakeEngine({ ...CALM, "/space": [short({ drive: "E:" })] });
+    renderHome();
+
+    const needs = await screen.findByRole("region", { name: "Needs you" });
+    expect(await within(needs).findByText(/is short of room/)).toBeInTheDocument();
+    expect(needs).toHaveTextContent("E: is short of room · Only 1.5 GB is free there.");
+    fireEvent.click(within(needs).getByRole("button", { name: "Open E:" }));
+
+    await waitFor(() => expect(shell.invoke).toHaveBeenCalledWith("open_folder", { path: "E:\\" }));
   });
 
   it("tells of a batch done, and its folder opens, which lets it go", async () => {
     const fetch = fakeEngine({
-      "/settings": SETTINGS,
-      "/library": LIBRARY,
-      "/scan": scanDone(),
+      ...CALM,
       "/batches/done": [
         batch({ done: 48, failed: 0, waiting: 0, finishedAt: localTime(2026, 11, 23, 6, 40) }),
       ],
@@ -300,9 +416,8 @@ describe("HomePage", () => {
 
     await screen.findByText("Holiday is ready for the TV");
     const needs = screen.getByRole("region", { name: "Needs you" });
-    expect(needs).toHaveTextContent("48Holiday is ready for the TV");
     expect(needs).toHaveTextContent(
-      "Made for TV 8K, with Warm film at 60% overnight, as new pictures in Holiday › Edited.",
+      "Holiday is ready for the TV · 48 made for TV 8K, with Warm film at 60% overnight, as new pictures in Holiday › Edited.",
     );
     fireEvent.click(within(needs).getByRole("button", { name: "Open folder" }));
 
@@ -314,9 +429,7 @@ describe("HomePage", () => {
 
   it("tells of a batch that was just Save as the format they were saved in", async () => {
     fakeEngine({
-      "/settings": SETTINGS,
-      "/library": LIBRARY,
-      "/scan": scanDone(),
+      ...CALM,
       "/batches/done": [
         batch({
           done: 240,
@@ -336,45 +449,57 @@ describe("HomePage", () => {
 
     const needs = await screen.findByRole("region", { name: "Needs you" });
     expect(await within(needs).findByText("Holiday is ready")).toBeInTheDocument();
-    expect(needs).toHaveTextContent("Saved as JPEG, as new pictures beside the originals.");
+    expect(needs).toHaveTextContent(
+      "Holiday is ready · 240 saved as JPEG, as new pictures beside the originals.",
+    );
   });
 
-  it("asks for a review of duplicates and bursts, and says how far looking has got", async () => {
+  it("says what didn't work in a batch done", async () => {
     fakeEngine({
-      "/settings": SETTINGS,
-      "/library": { ...LIBRARY, broken: 0 },
-      "/scan": scanDone(),
-      "/duplicates": duplicates({ pictures: 212 }),
+      ...CALM,
+      "/batches/done": [batch({ done: 47, failed: 1, waiting: 0, look: null })],
     });
     renderHome();
 
-    await screen.findByText("Duplicates and bursts");
+    const needs = await screen.findByRole("region", { name: "Needs you" });
+    expect(await within(needs).findByText("Holiday is ready for the TV")).toBeInTheDocument();
+    expect(needs).toHaveTextContent(
+      "47 made for TV 8K overnight, as new pictures in Holiday › Edited. 1 didn't work: the queue says why.",
+    );
+  });
+
+  it("asks for a review of duplicates and bursts", async () => {
+    fakeEngine({ ...CALM, "/duplicates": duplicates({ pictures: 212 }) });
+    renderHome();
+
+    await screen.findByText(/duplicates and bursts/);
     const needs = screen.getByRole("region", { name: "Needs you" });
     expect(needs).toHaveTextContent(
-      "212Duplicates and burstsKeep the sharpest of each; the rest wait in quarantine for 30 days.",
+      "212 duplicates and bursts · Keep the sharpest of each; the rest wait in quarantine for 30 days.",
     );
     fireEvent.click(within(needs).getByRole("button", { name: "Review" }));
 
     expect(await screen.findByText("The review at /duplicates")).toBeInTheDocument();
   });
 
-  it("says looking for duplicates is under way", async () => {
+  it("says looking for duplicates is under way once some are found", async () => {
     fakeEngine({
-      "/settings": SETTINGS,
-      "/library": { ...LIBRARY, broken: 0 },
-      "/scan": scanDone(),
+      ...CALM,
       "/duplicates": duplicates({ looking: { looked: 3200, of: 4812 }, pictures: 40 }),
     });
     renderHome();
 
-    expect(await screen.findByText(/Still looking: 3,200 of 4,812 looked at/)).toBeInTheDocument();
+    const needs = await screen.findByRole("region", { name: "Needs you" });
+    expect(await within(needs).findByText(/Still looking/)).toBeInTheDocument();
+    expect(needs).toHaveTextContent(
+      "40 duplicates and bursts so far · Still looking: 3,200 of 4,812 looked at.",
+    );
   });
 
   it("lists the pictures that won't open, each to show, try again or mark as damaged", async () => {
     const fetch = fakeEngine({
-      "/settings": SETTINGS,
+      ...CALM,
       "/library": { ...LIBRARY, broken: 3, damaged: 1 },
-      "/scan": scanDone(),
       "/library/wont-open": {
         pictures: [
           {
@@ -408,7 +533,7 @@ describe("HomePage", () => {
     await screen.findByRole("button", { name: "See which" });
     const needs = screen.getByRole("region", { name: "Needs you" });
     expect(needs).toHaveTextContent(
-      "2Won't openTheir files are damaged or were only half copied. They're left as they are.",
+      "2 pictures won't open · Their files are damaged or were only half copied; Mado left them as they are.",
     );
     fireEvent.click(within(needs).getByRole("button", { name: "See which" }));
 
@@ -439,6 +564,16 @@ describe("HomePage", () => {
     expect(sent(fetch, "POST", "/pictures/32/read")).toHaveLength(1);
   });
 
+  it("says one picture won't open as one", async () => {
+    fakeEngine({ ...CALM, "/library": { ...LIBRARY, broken: 1 } });
+    renderHome();
+
+    const needs = await screen.findByRole("region", { name: "Needs you" });
+    expect(needs).toHaveTextContent(
+      "1 picture won't open · Its file is damaged or was only half copied; Mado left it as it is.",
+    );
+  });
+
   it("keeps the card of pictures that won't open while the last is marked, to say so", async () => {
     let marked = false;
     const PIER = {
@@ -452,9 +587,8 @@ describe("HomePage", () => {
       version: "v32",
     };
     fakeEngine({
-      "/settings": SETTINGS,
+      ...CALM,
       "/library": () => ({ ...LIBRARY, broken: 1, damaged: marked ? 1 : 0 }),
-      "/scan": scanDone(),
       "/library/wont-open": () => ({ pictures: marked ? [] : [PIER], damaged: marked ? 1 : 0 }),
       "POST /pictures/32/damaged": () => {
         marked = true;
@@ -465,6 +599,12 @@ describe("HomePage", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "See which" }));
     const card = await screen.findByRole("dialog");
+    // One picture is spoken of as one.
+    expect(
+      await within(card).findByText(
+        "Its file is damaged or was only half copied. Mado left it exactly as it is and carried on with the others.",
+      ),
+    ).toBeInTheDocument();
     fireEvent.click(await within(card).findByRole("button", { name: "Mark as damaged" }));
 
     expect(
@@ -474,81 +614,77 @@ describe("HomePage", () => {
     expect(screen.queryByRole("button", { name: "See which" })).not.toBeInTheDocument();
   });
 
-  it("shows the space on the drive most of the library is on, then the others", async () => {
+  it("shows the library's newest pictures, leading to the Library and each to its page", async () => {
+    const year = new Date().getFullYear();
     fakeEngine({
-      "/settings": SETTINGS,
-      "/library": LIBRARY,
-      "/scan": scanDone(),
-      "/space": [
-        {
-          drive: "D:",
-          connected: true,
-          free: 412_000_000_000,
-          total: 1_000_000_000_000,
-          pictures: 38_200_000_000,
-          quarantine: 1_400_000_000,
-          queue: 1_200_000_000,
-        },
-        {
-          drive: "E:",
-          connected: true,
-          free: 120_000_000_000,
-          total: 500_000_000_000,
-          pictures: 4_100_000_000,
-          quarantine: 0,
-          queue: 0,
-        },
-        {
-          drive: "F:",
-          connected: false,
-          free: null,
-          total: null,
-          pictures: 900_000_000,
-          quarantine: 0,
-          queue: 0,
-        },
+      ...CALM,
+      "/pictures/newest": [
+        picture(41, "Low tide.jpg", `${year}-11-14T14:20:00`),
+        picture(42, "Old map.jpg", "1990-06-03T12:00:00"),
       ],
     });
     renderHome();
 
-    const space = await screen.findByRole("region", { name: "Space on D:" });
-    expect(space).toHaveTextContent("412 GBfree");
-    expect(space).toHaveTextContent(
-      "Your pictures use 38.2 GB; quarantine holds 1.4 GB. The queue needs 1.2 GB more.",
+    const newest = await screen.findByRole("region", { name: "Newest in your library" });
+    const items = await within(newest).findAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("Low tide14 Nov");
+    expect(items[1]).toHaveTextContent("Old map3 Jun 1990");
+    expect(within(newest).getByRole("link", { name: "Library" })).toHaveAttribute(
+      "href",
+      "/library",
     );
-    expect(within(space).getByRole("img")).toHaveAccessibleName("38.2 GB of pictures, 412 GB free");
-    expect(space).toHaveTextContent("E:120 GB free · 4.1 GB of pictures");
-    expect(space).toHaveTextContent("F:not connected");
+    fireEvent.click(within(newest).getByRole("link", { name: "Low tide" }));
+
+    expect(await screen.findByText("A picture's page at /library/pictures/41")).toBeInTheDocument();
   });
 
-  it("says when the drive most of the library is on isn't connected", async () => {
+  it("tags a camera RAW among the newest, as the Library does, so it isn't taken for its JPEG", async () => {
     fakeEngine({
-      "/settings": SETTINGS,
-      "/library": LIBRARY,
-      "/scan": scanDone(),
-      "/space": [
-        {
-          drive: "D:",
-          connected: false,
-          free: null,
-          total: null,
-          pictures: 38_200_000_000,
-          quarantine: 0,
-          queue: 0,
-        },
+      ...CALM,
+      "/pictures/newest": [
+        picture(43, "Harbour at dusk.CR3", "2026-11-14T18:42:07", { raw: true, format: "CR3" }),
+        picture(44, "Harbour at dusk.JPG", "2026-11-14T18:42:07"),
       ],
     });
     renderHome();
 
-    const space = await screen.findByRole("region", { name: "Space on D:" });
-    expect(space).toHaveTextContent("D: isn't connected. Its pictures stay in your library");
+    const newest = await screen.findByRole("region", { name: "Newest in your library" });
+    const [raw, jpeg] = await within(newest).findAllByRole("listitem");
+    expect(within(raw as HTMLElement).getByText("RAW")).toBeInTheDocument();
+    expect(within(jpeg as HTMLElement).queryByText("RAW")).not.toBeInTheDocument();
+  });
+
+  it("says the newest pictures come as the library is read, while none is yet", async () => {
+    fakeEngine({
+      ...CALM,
+      "/library": { ...LIBRARY, pictures: 0, size: 0, parts: [] },
+      "/scan": scanDone({ state: "running", stage: "reading", read: 0, toRead: 4812 }),
+      "/pictures/newest": [],
+    });
+    renderHome();
+
+    const newest = await screen.findByRole("region", { name: "Newest in your library" });
+    expect(
+      await within(newest).findByText("Your newest pictures show here as Mado reads your folders."),
+    ).toBeInTheDocument();
+    expect(within(newest).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("leaves the newest out of a library with none to show", async () => {
+    const fetch = fakeEngine({ ...CALM, "/pictures/newest": [] });
+    renderHome();
+
+    await screen.findByRole("heading", { name: "Drop or paste pictures here" });
+    await waitFor(() => expect(sent(fetch, "GET", "/pictures/newest")).toHaveLength(1));
+    await new Promise((done) => setTimeout(done, 50));
+    expect(
+      screen.queryByRole("region", { name: "Newest in your library" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows what was made today, each with what it was made for", async () => {
     fakeEngine({
-      "/settings": SETTINGS,
-      "/library": LIBRARY,
-      "/scan": scanDone(),
+      ...CALM,
       "/history/today": [
         { id: 3, name: "Night market", madeFor: "TV 8K", look: null, edit: null },
         { id: 2, name: "Misty pines", madeFor: null, look: "Warm film at 60%", edit: null },

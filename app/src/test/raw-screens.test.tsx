@@ -6,7 +6,8 @@
  * The Library with RAWs read (a camera's RAW and its JPEG side by side) and while Mado's RAW
  * reader comes; a RAW's page waiting for the reader, the reader not come, a RAW from a camera the
  * reader doesn't know, a huge RAW developed at full size; Save for a RAW; Many at once with RAWs
- * waiting, and with RAWs in it; Home's numbers; Settings › About's downloads. Skipped unless
+ * waiting, and with RAWs in it; Home's line and its newest pictures while the reader comes;
+ * Settings › About's downloads. Skipped unless
  * MADO_SHOTS names a folder. Every picture is a scene the shoot draws by code, every name made up.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -388,9 +389,12 @@ describe.runIf(SHOTS)("Camera RAW's screens", () => {
       "/space": [],
       "/duplicates": null,
       "/library/wont-open": { pictures: [], damaged: 0 },
+      // The newest pictures, the RAWs among them waiting as the Library lists them.
+      "/pictures/newest": WAITING.slice(0, 6),
     });
     draw("/", "/", <HomePage />);
-    await screen.findByText("Waiting for the RAW reader");
+    await screen.findByText(/waiting for the RAW reader/);
+    await screen.findByRole("region", { name: "Newest in your library" });
     await settle();
     await dump("raw-home");
   });

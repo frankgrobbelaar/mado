@@ -1,5 +1,6 @@
 """The library through the API: its folders as a tree, adding and forgetting one, Home's
-numbers, the pictures that won't open, and the room on the drives it uses."""
+numbers, the pictures that won't open, and the drives it or the queue uses that are short of
+room."""
 
 import json
 import os
@@ -7,13 +8,17 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from mado import db
 from mado.config import DataPaths
+from mado.core.batch import LOW
 from mado.duplicates import Finder
+from mado.jobs import Jobs
 from tests.conftest import add
 from tests.dng_files import dng
 from tests.drawn import draw, exif, scene
@@ -236,17 +241,45 @@ def test_trying_one_again_that_was_mended_brings_it_back(client: TestClient, tmp
     ]
 
 
-def test_space_is_the_drive_most_of_the_library_is_on_then_each_other_one(
-    client: TestClient, tmp_path: Path, paths: DataPaths
+def _free_room(monkeypatch: pytest.MonkeyPatch, free: int) -> None:
+    """Every connected drive has `free` bytes free, as Windows says it."""
+
+    def usage(_root: object) -> SimpleNamespace:
+        return SimpleNamespace(free=free, total=free * 4, used=free * 3)
+
+    monkeypatch.setattr("mado.api.library.shutil.disk_usage", usage)
+
+
+def _stopped(client: TestClient) -> None:
+    """The queue's worker stops, so what's put in the queue by hand waits there."""
+    app: Any = client.app
+    jobs: Jobs = app.state.jobs
+    jobs.stop()
+
+
+def test_space_says_nothing_while_every_drive_has_room(
+    client: TestClient, tmp_path: Path, paths: DataPaths, monkeypatch: pytest.MonkeyPatch
 ):
     draw(tmp_path / "Phone" / "a.jpg", size=(320, 240))
-    draw(tmp_path / "Phone" / "b.jpg", size=(320, 240))
     add(client, tmp_path / "Phone")
-    pictures = sum(each.stat().st_size for each in (tmp_path / "Phone").iterdir())
+    _stopped(client)
+    with closing(db.connect(paths.database)) as conn:
+        _queue_wants(conn, tmp_path / "Phone" / "a.jpg", 5_000_000)
+    _free_room(monkeypatch, 400 * LOW)
+
+    assert client.get("/space").json() == []
+
+
+def test_a_library_drive_with_little_free_is_short_of_room_with_its_quarantine(
+    client: TestClient, tmp_path: Path, paths: DataPaths, monkeypatch: pytest.MonkeyPatch
+):
+    draw(tmp_path / "Phone" / "a.jpg", size=(320, 240))
+    add(client, tmp_path / "Phone")
     aside = tmp_path / "Mado quarantine" / "2026-11-23" / "c.jpg"
     draw(aside, size=(64, 48))
-    drive = Path(tmp_path).drive.upper()
     with closing(db.connect(paths.database)) as conn:
+        # A library folder on a drive that isn't connected: never short of room, as the Library
+        # says it isn't there.
         conn.execute(
             "INSERT INTO folders (path, added_at) VALUES ('Q:\\Old scans', '2026-11-22T09:00')"
         )
@@ -262,33 +295,106 @@ def test_space_is_the_drive_most_of_the_library_is_on_then_each_other_one(
             ),
         )
         conn.commit()
+    _free_room(monkeypatch, LOW - 1)
+
+    assert client.get("/space").json() == [
+        {
+            "drive": Path(tmp_path).drive.upper(),
+            "why": "low",
+            "free": LOW - 1,
+            "queue": 0,
+            "quarantine": aside.stat().st_size,
+        }
+    ]
+
+
+def test_a_drive_is_short_of_room_once_the_queue_wants_more_than_is_free_there(
+    client: TestClient, tmp_path: Path, paths: DataPaths, monkeypatch: pytest.MonkeyPatch
+):
+    draw(tmp_path / "Phone" / "a.jpg", size=(320, 240))
+    add(client, tmp_path / "Phone")
+    _stopped(client)
+    with closing(db.connect(paths.database)) as conn:
+        _queue_wants(conn, tmp_path / "Phone" / "a.jpg", 3 * LOW)
+    _free_room(monkeypatch, 3 * LOW)  # plenty for the library, not for the queue and its margin
+
+    [short] = client.get("/space").json()
+
+    assert (short["why"], short["free"], short["queue"]) == ("queue", 3 * LOW, 3 * LOW)
+
+
+def test_a_drive_the_queue_paused_itself_for_is_short_of_room(
+    client: TestClient, tmp_path: Path, paths: DataPaths, monkeypatch: pytest.MonkeyPatch
+):
+    draw(tmp_path / "Phone" / "a.jpg", size=(320, 240))
+    add(client, tmp_path / "Phone")
+    _stopped(client)
+    drive = Path(tmp_path).drive.upper()
+    with closing(db.connect(paths.database)) as conn:
         _queue_wants(conn, tmp_path / "Phone" / "a.jpg", 5_000_000)
+        with conn:
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES ('queue_room', ?)",
+                (json.dumps({"drive": drive.lower(), "fit": False}),),
+            )
+    # By Mado's reckoning it fits now; the drive filled up as a picture was saved.
+    _free_room(monkeypatch, 400 * LOW)
 
-    drives = client.get("/space").json()
+    [short] = client.get("/space").json()
 
-    assert [each["drive"] for each in drives] == [drive, "Q:"]
-    here, away = drives
-    assert here["connected"] is True
-    assert here["free"] > 0
-    assert here["total"] >= here["free"]
-    assert (here["pictures"], here["quarantine"], here["queue"]) == (
-        pictures,
-        aside.stat().st_size,
-        5_000_000,
-    )
-    assert away == {
-        "drive": "Q:",
-        "connected": False,
-        "free": None,
-        "total": None,
-        "pictures": 0,
-        "quarantine": 0,
-        "queue": 0,
-    }
+    assert (short["drive"], short["why"], short["queue"]) == (drive, "paused", 5_000_000)
 
 
-def _queue_wants(conn: sqlite3.Connection, source: Path, size: int) -> None:
-    """A batch's picture waiting in the queue, to be saved beside its original."""
+def test_a_drive_whose_pictures_that_fit_are_made_is_short_only_while_the_rest_dont_fit(
+    client: TestClient, tmp_path: Path, paths: DataPaths, monkeypatch: pytest.MonkeyPatch
+):
+    draw(tmp_path / "Phone" / "a.jpg", size=(320, 240))
+    add(client, tmp_path / "Phone")
+    _stopped(client)
+    drive = Path(tmp_path).drive.upper()
+    with closing(db.connect(paths.database)) as conn:
+        _queue_wants(conn, tmp_path / "Phone" / "a.jpg", 3 * LOW)
+        with conn:
+            # The owner chose "Make the ones that fit now": the queue isn't paused.
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES ('queue_room', ?)",
+                (json.dumps({"drive": drive, "fit": True}),),
+            )
+
+    _free_room(monkeypatch, 3 * LOW)  # the rest still don't fit
+    [short] = client.get("/space").json()
+    assert (short["drive"], short["why"]) == (drive, "queue")
+
+    _free_room(monkeypatch, 400 * LOW)  # room was made: all of it fits now
+    assert client.get("/space").json() == []
+
+
+def test_a_drive_only_the_queue_saves_to_is_short_of_room_too(
+    client: TestClient, tmp_path: Path, paths: DataPaths, monkeypatch: pytest.MonkeyPatch
+):
+    draw(tmp_path / "Phone" / "a.jpg", size=(320, 240))
+    add(client, tmp_path / "Phone")
+    _stopped(client)
+    with closing(db.connect(paths.database)) as conn:
+        _queue_wants(conn, tmp_path / "Phone" / "a.jpg", 3 * LOW, into="Q:\\Prints")
+
+    # Q: is there with little room; the library's own drive has plenty.
+    def free(drive: str) -> int:
+        return 2 * LOW if drive == "Q:" else 400 * LOW
+
+    monkeypatch.setattr("mado.api.library._free", free)
+
+    assert client.get("/space").json() == [
+        {"drive": "Q:", "why": "queue", "free": 2 * LOW, "queue": 3 * LOW, "quarantine": 0}
+    ]
+
+
+def _queue_wants(
+    conn: sqlite3.Connection, source: Path, size: int, *, into: str | None = None
+) -> None:
+    """A batch's picture waiting in the queue, to be saved beside its original, or `into` a
+    folder of its own."""
+    saving: dict[str, str] = {"how": "new"} if into is None else {"how": "new", "folder": into}
     with conn:
         conn.execute(
             """INSERT INTO batches (name, source, steps, starts, added_at)
@@ -297,5 +403,5 @@ def _queue_wants(conn: sqlite3.Connection, source: Path, size: int) -> None:
         conn.execute(
             """INSERT INTO jobs (kind, source, recipe, state, queued_at, batch_id)
                VALUES ('make', ?, ?, 'queued', '2026-11-23T09:00', 1)""",
-            (str(source), json.dumps({"saving": {"how": "new"}, "bytes": size})),
+            (str(source), json.dumps({"saving": saving, "bytes": size})),
         )

@@ -8,9 +8,9 @@
  * words written before the picture changed; the small things (Mado writing it, its model coming
  * and not come, a picture from outside the library described when asked and before the model is
  * here, captions off, one too small, nothing to say, the writer that couldn't run); the Library's
- * results with the captions of those found by what they show, and writing's progress; Home while
- * captions are written; Settings › General › Search with captions' switch and how far they've got,
- * and its Try again for a download that didn't finish. Skipped unless MADO_SHOTS names a folder.
+ * results with the captions of those found by what they show, and writing's progress; Settings ›
+ * General › Search with captions' switch and how far they've got, and its Try again for a
+ * download that didn't finish. Skipped unless MADO_SHOTS names a folder.
  * Every picture is a scene the shoot draws by code, every name made up.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -19,7 +19,6 @@ import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 import { AppShell } from "@/components/shell/app-shell";
-import { HomePage } from "@/features/home/home-page";
 import { LibraryPage } from "@/features/library/library-page";
 import { SettingsPage } from "@/features/settings/settings-page";
 import { type Caption, EngineProvider, type PictureItem } from "@/lib/engine";
@@ -27,7 +26,6 @@ import {
   caption,
   captionModel,
   captionsState,
-  duplicates,
   FOLDERS,
   fakeEngine,
   hit,
@@ -369,21 +367,6 @@ describe.runIf(SHOTS)("Captions' screens", () => {
     await screen.findByText(/Looks like/);
     await settle();
     await dump("caption-search");
-  });
-
-  it("caption-home", async () => {
-    engine({
-      "/search/state": WRITING,
-      "/duplicates": duplicates({ groups: [], duplicates: 0, bursts: 0, pictures: 0 }),
-      "/batches/done": [],
-      "/space": [],
-      "/history/today": [],
-    });
-    await measuredBoxes("caption-home");
-    draw("/", "/", <HomePage />);
-    await screen.findByText("Captions written");
-    await settle();
-    await dump("caption-home");
   });
 
   it("caption-settings-offline", async () => {

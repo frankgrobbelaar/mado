@@ -1,5 +1,5 @@
 import { ImageOff } from "lucide-react";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { coming, percentOf, useRawReader } from "@/components/raw-reader";
 import { type PictureItem, pictureAddress, usePictureImage } from "@/lib/engine";
 import { cn } from "@/lib/utils";
@@ -85,6 +85,21 @@ function ReaderComing({ small }: { small: boolean }) {
       )}
     >
       {small ? (coming(reader) ? `RAW · ${percentOf(reader)}%` : "RAW") : said}
+    </span>
+  );
+}
+
+/** A tag on a picture's tile ("RAW", "HEIC", "Away"): white on dark glass over the picture, in
+ * the interface's own colours over a stand-in. */
+export function PictureTag({ picture, children }: { picture: PictureItem; children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "rounded-4 px-1.5 py-px font-medium font-mono text-11",
+        picture.state === "ready" ? "bg-black/70 text-white" : "bg-tag text-fg",
+      )}
+    >
+      {children}
     </span>
   );
 }

@@ -6,6 +6,7 @@ from datetime import datetime
 import pytest
 
 from mado.core.batch import (
+    LOW,
     MARGIN,
     SPACE_HELD,
     Step,
@@ -24,6 +25,7 @@ from mado.core.batch import (
     recipe_of,
     sampled,
     saving_chip,
+    short_of_room,
     size_chip,
     size_detail,
     steps_in_order,
@@ -94,6 +96,25 @@ def test_a_drive_has_room_while_a_margin_stays_free():
     assert not fits(101, 100 + MARGIN)
     assert fitting([10, 20, 30], 35 + MARGIN) == 2  # in turn: 10, then 20 fit; 30 doesn't
     assert fitting([50, 1], 40 + MARGIN) == 0  # the first one waits, so the rest do
+
+
+def test_a_drive_is_short_of_room_for_the_queue_or_with_little_free_under_the_library():
+    plenty = 400 * LOW
+    # Nothing waits, and there's room: nothing to tell.
+    assert short_of_room(plenty, 0, library=True, paused=False) is None
+    # The pictures waiting in the queue want more than is free there, a margin kept free.
+    assert short_of_room(10 * MARGIN, 10 * MARGIN, library=True, paused=False) == "queue"
+    assert short_of_room(10 * MARGIN, 10 * MARGIN, library=False, paused=False) == "queue"
+    assert short_of_room(plenty, 10 * MARGIN, library=False, paused=False) is None
+    # The queue paused itself for room there, whatever Mado reckons now.
+    assert short_of_room(plenty, 0, library=False, paused=True) == "paused"
+    assert short_of_room(10 * MARGIN, 10 * MARGIN, library=True, paused=True) == "paused"
+    # The library's pictures are there, with less than LOW free; a drive only the queue saves to
+    # is short only when what waits doesn't fit.
+    assert short_of_room(LOW - 1, 0, library=True, paused=False) == "low"
+    assert short_of_room(LOW - 1, MARGIN, library=True, paused=False) == "low"  # it fits
+    assert short_of_room(LOW, 0, library=True, paused=False) is None
+    assert short_of_room(LOW - 1, 0, library=False, paused=False) is None
 
 
 def test_steps_are_made_in_mados_order_whatever_order_they_are_listed_in():

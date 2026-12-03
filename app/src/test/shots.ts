@@ -23,6 +23,13 @@ interface Files {
 
 const files = async () => (await import(/* @vite-ignore */ NODE_FS)) as Files;
 
+/** Mado's version as app/package.json has it (the tests run in app/), for a shot's status bar:
+ * the version that drew it, never a made-up one. */
+export async function appVersion(): Promise<string> {
+  const fs = await files();
+  return (JSON.parse(fs.readFileSync("package.json", "utf8")) as { version: string }).version;
+}
+
 /** Writes the page as it is now, rail and cards and all, to `<name>.html` in the shots folder. */
 export async function dump(name: string): Promise<void> {
   if (!SHOTS) return;
