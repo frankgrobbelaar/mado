@@ -8,6 +8,8 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+## 0.22.0 - 2026-12-03
+
 ### Changed
 - Home is simpler: Pick pictures at the top (or drop or paste them, said once), what needs you
   only while something does, a line each with its one action, and your own pictures under it, big
