@@ -105,13 +105,16 @@ def in_use(error: OSError) -> bool:
 def being_written(path: Path) -> bool:
     """Whether another app has a file open to write to it now: one still being copied in (a
     card's pictures, a big file over the network), saved or downloaded. Asked by opening it to
-    read while letting no one else write, which Windows refuses while someone does; a file that
-    isn't there, or that can't be asked about, isn't being written as far as Mado can tell."""
+    read while letting no one else write, which Windows refuses while someone does. Others may
+    still read, rename or delete it meanwhile, so an app saving by putting its new file in this
+    one's place is never stopped by Mado's asking. A file that isn't there, or that can't be
+    asked about, isn't being written as far as Mado can tell."""
     if sys.platform != "win32":
         return False
     kernel = _kernel()
-    read, share_read, open_existing = 0x80000000, 0x1, 3
-    handle = kernel.CreateFileW(str(path), read, share_read, None, open_existing, 0, None)
+    read, open_existing = 0x80000000, 3
+    share = 0x1 | 0x4  # others may read it, rename it or delete it: only writing to it waits
+    handle = kernel.CreateFileW(str(path), read, share, None, open_existing, 0, None)
     if handle in (None, ctypes.c_void_p(-1).value):
         return ctypes.get_last_error() in _IN_USE
     kernel.CloseHandle(ctypes.c_void_p(handle))

@@ -39,7 +39,9 @@ watch=True)`; tests leave it off):
   waking exactly then rather than at its next look round; changes asked for while a scan runs are
   scanned straight after it. A picture another app is still writing (a card's pictures copying, a
   big file over the network) isn't read half there: the scan asks Windows whether anyone has the
-  file open to write (`moves.being_written`), leaves it as it was if so, and looks at the file
+  file open to write (`moves.being_written`: it opens the file to read, letting others read,
+  rename or delete it but not write, so an app saving by putting a new file in its place is never
+  stopped by Mado's asking), leaves it as it was if so, and looks at the file
   again every second (opening it, not scanning), scanning its folder once it's written, or taking
   it as it is if it's still being written two minutes on. Without that, a scan read such a picture
   with its folder's listing saying its size was 0, and listed it as one that won't open till a

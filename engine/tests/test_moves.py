@@ -1,10 +1,14 @@
-"""Renaming files as one: never over another file, and all of them or none."""
+"""Renaming files as one: never over another file, and all of them or none. And whether another
+app is writing to a file."""
 
+import ctypes
+import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from mado.moves import MovesError, denied, in_use, rename_together, taken
+from mado.moves import MovesError, being_written, denied, in_use, rename_together, taken
 
 
 def _files(folder: Path, *names: str) -> list[Path]:
@@ -71,3 +75,24 @@ def test_putting_back_tries_every_file_though_one_wont_go(
 
     assert not caught.value.back
     assert first.is_file()  # put back, though the one after it wouldn't go
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' own rules for sharing a file")
+def test_a_file_open_to_write_is_being_written_and_one_open_to_rename_isnt(tmp_path: Path):
+    (picture,) = _files(tmp_path, "IMG_4821.JPG")
+    assert not being_written(picture)
+
+    with picture.open("ab"):  # a copier's or an editor's own handle, writing
+        assert being_written(picture)
+
+    # An app putting its new file in this one's place (File Explorer, an editor saving) holds it
+    # open to rename or delete it, not to write: Mado's asking lets it, so it never stops a save.
+    kernel: Any = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.restype = ctypes.c_void_p
+    delete, share_all, open_existing = 0x10000, 0x7, 3
+    handle = kernel.CreateFileW(str(picture), delete, share_all, None, open_existing, 0, None)
+    assert handle not in (None, ctypes.c_void_p(-1).value), ctypes.get_last_error()
+    try:
+        assert not being_written(picture)
+    finally:
+        kernel.CloseHandle(ctypes.c_void_p(handle))
