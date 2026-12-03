@@ -1782,48 +1782,49 @@ Everything decided so far. Don't ask again; change only with the owner.
   name when only the folder changed, one to one (copies alike told apart by their names or not at
   all; a copy leaves its original, so it's never one), what the scans of the last minute found gone
   and new matched too (a move's halves can fall in two scans: a second quick move while the first's
-  scan runs, or a move during the scan at start), and the record follows its file as Mado's own
-  renames make it follow (`follow_file`, `follow_lines`, its folder and place, a job waiting for
-  it), keeping its number and so everything that's its own; the follows for hearts, captions and
-  faces stay for the copies the scan can't tell apart. The window hears of a change through the
-  engine's count of changes, `GET /changed`, asked every second by `useKeepingUp`, which asks every
-  screen's data again (details, lists and Home's newest, duplicates, space, search, people, History,
-  Many at once, the studio; not what's worked out for a picture's tools, which follows its version),
-  rather than a long poll (it would hold one of the window's six connections to the engine, which
-  the grid's thumbnails share) or server-sent events (they can't carry the token); `useScan` asks
-  only while a scan runs, and a scan still going after a second is told of (`SHOWN_AFTER`), so one
-  the engine started (a folder back) shows as it finds. What follows a scan (duplicates found again,
-  readers tried again) runs only after one that changed something, or looked through everything
-  (Scan now, Mado starting). As the window gets the focus (Tauri's focus event, `lib/focus.ts`),
-  TanStack's `focusManager` asks again for what's shown: the page never becomes hidden beside File
-  Explorer, so TanStack's own listener never fired; the window losing the focus is never told, as
-  that pauses every poll. A picture from outside the library follows its file: its folder watched
-  while its page or Many at once shows it (a few folders, the latest shown first, not the folders
-  inside them, ten minutes since last shown; the window asks again every five), as watching measured
-  better than polling (a change heard in 0.1 s and four idle observers 0.16% of one core, against a
-  page's 22 ms a request and 0.53 s to look at 10,000 dropped pictures each time); renamed in its
-  own folder (the one picture there with its size and time), its page follows it as the same
-  picture; edited, it's read again; gone, its page says so in the words it had. Many at once asks
-  `POST /batches/check` whenever something changes: its pictures where they are now, as they are
-  now, those gone left out first, saying so. Found on the way, each fixed with its test: History
-  offered to take away a picture made that was moved or deleted outside Mado (`resultGone`, and the
-  undo says why); a picture's page whose file went while it was open kept its name, facts and tools
-  (Save) over the words saying it was gone; the Library kept the tick of a picture that went, ticked
-  again if it came back; and the review of duplicates and bursts kept a group whose picture went in
-  its Undo, writing to what wasn't a group any more (both let go only of what the list has passed,
-  or doesn't hold once it's all there). A fresh review found more, each fixed with its test: a page
-  waited through 7 s of retries to say its file went (an answer meant isn't retried); a folder
-  renamed stalled the scan (watchdog's made-up event per file skipped, the narrowing one pass); a
-  copy's end (`attrib`) went unheard; a record from the last minute given a heart or a caption was
-  never taken for a move's other half; a scan of where something changed went through links, and
-  took a folder it couldn't open for one gone; History said "outside Mado" of a picture made that
-  was deleted in Mado, in quarantine now ("deleted", "aside"); and a picture from outside being
-  written was read half there when opened. Measured on the owner's PC with 20,000 made-up pictures
-  (from the change to the API answering, and to a window asking as Mado's does): before 8.5 to 9.5 s
-  and 8.7 to 10.5 s; after 0.67 to 0.86 s and 0.8 to 1.5 s (1.7 at worst), a scan of where it
-  happened 0.10 to 0.29 s; a renamed folder's 105 pictures kept their records (new ones before); a
-  picture from outside the library renamed, edited or deleted, told in 0.33 s, its page having it at
-  0.35 s.
+  scan runs, or a move during the scan at start; never a record found before the one gone was last
+  seen, or by the scan that first found it, as the two were side by side then), and the record
+  follows its file as Mado's own renames make it follow (`follow_file`, `follow_lines`, its folder
+  and place, a job waiting for it), keeping its number and so everything that's its own; the follows
+  for hearts, captions and faces stay for the copies the scan can't tell apart. The window hears of
+  a change through the engine's count of changes, `GET /changed`, asked every second by
+  `useKeepingUp`, which asks every screen's data again (details, lists and Home's newest,
+  duplicates, space, search, people, History, Many at once, the studio; not what's worked out for a
+  picture's tools, which follows its version), rather than a long poll (it would hold one of the
+  window's six connections to the engine, which the grid's thumbnails share) or server-sent events
+  (they can't carry the token); `useScan` asks only while a scan runs, and a scan still going after
+  a second is told of (`SHOWN_AFTER`), so one the engine started (a folder back) shows as it finds.
+  What follows a scan (duplicates found again, readers tried again) runs only after one that changed
+  something, or looked through everything (Scan now, Mado starting). As the window gets the focus
+  (Tauri's focus event, `lib/focus.ts`), TanStack's `focusManager` asks again for what's shown: the
+  page never becomes hidden beside File Explorer, so TanStack's own listener never fired; the window
+  losing the focus is never told, as that pauses every poll. A picture from outside the library
+  follows its file: its folder watched while its page or Many at once shows it (a few folders, the
+  latest shown first, not the folders inside them, ten minutes since last shown; the window asks
+  again every five), as watching measured better than polling (a change heard in 0.1 s and four idle
+  observers 0.16% of one core, against a page's 22 ms a request and 0.53 s to look at 10,000 dropped
+  pictures each time); renamed in its own folder (the one picture there with its size and time), its
+  page follows it as the same picture; edited, it's read again; gone, its page says so in the words
+  it had. Many at once asks `POST /batches/check` whenever something changes: its pictures where
+  they are now, as they are now, those gone left out first, saying so. Found on the way, each fixed
+  with its test: History offered to take away a picture made that was moved or deleted outside Mado
+  (`resultGone`, and the undo says why); a picture's page whose file went while it was open kept its
+  name, facts and tools (Save) over the words saying it was gone; the Library kept the tick of a
+  picture that went, ticked again if it came back; and the review of duplicates and bursts kept a
+  group whose picture went in its Undo, writing to what wasn't a group any more (both let go only of
+  what the list has passed, or doesn't hold once it's all there). A fresh review found more, each
+  fixed with its test: a page waited through 7 s of retries to say its file went (an answer meant
+  isn't retried); a folder renamed stalled the scan (watchdog's made-up event per file skipped, the
+  narrowing one pass); a copy's end (`attrib`) went unheard; a record from the last minute given a
+  heart or a caption was never taken for a move's other half; a scan of where something changed went
+  through links, and took a folder it couldn't open for one gone; History said "outside Mado" of a
+  picture made that was deleted in Mado, in quarantine now ("deleted", "aside"); and a picture from
+  outside being written was read half there when opened. Measured on the owner's PC with 20,000
+  made-up pictures (from the change to the API answering, and to a window asking as Mado's does):
+  before 8.5 to 9.5 s and 8.7 to 10.5 s; after 0.67 to 0.86 s and 0.8 to 1.5 s (1.7 at worst), a
+  scan of where it happened 0.10 to 0.29 s; a renamed folder's 105 pictures kept their records (new
+  ones before); a picture from outside the library renamed, edited or deleted, told in 0.33 s, its
+  page having it at 0.35 s.
 - The name (the owner, 2026-11-22: "Go with Mado"), the pick of six (Mado, Akari, Kagami, Iro,
   Sumi, Gaku): Kura the storehouse, Maku the curtain, Tansu the chest of drawers, Mado the window
   you see your pictures through. The only namesake found was an obscure "MadoPhoto" listing.

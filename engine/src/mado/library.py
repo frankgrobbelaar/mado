@@ -425,8 +425,8 @@ def settle(
             and not absent(Path(row["path"]))
         ]
         pairs += moves(
-            [_seen(row) for row in (*gone, *went_lately)],
-            [_seen(row) for row in (*new, *came_lately)],
+            [_seen(row, "seen_at") for row in (*gone, *went_lately)],
+            [_seen(row, "found_at") for row in (*new, *came_lately)],
         )
         followed = {went for went, _came in pairs}
         went_now = tuple(row["id"] for row in gone if row["id"] not in followed)
@@ -478,15 +478,28 @@ def _rows_of(
     conn: sqlite3.Connection, ids: Sequence[int], where: str, *values: object
 ) -> list[sqlite3.Row]:
     rows: list[sqlite3.Row] = conn.execute(
-        f"""SELECT id, path, size, modified FROM pictures
+        f"""SELECT id, path, size, modified, seen_at, found_at FROM pictures
             WHERE id IN (SELECT value FROM json_each(?)) AND {where}""",  # noqa: S608 - fixed
         (json.dumps(list(ids)), *values),
     ).fetchall()
     return rows
 
 
-def _seen(row: sqlite3.Row) -> Seen:
-    return Seen(row["id"], PureWindowsPath(row["path"]), row["size"], row["modified"])
+def _seen(row: sqlite3.Row, when: str) -> Seen:
+    """A record as `moves` takes it, seen `when`: one gone, when a scan last saw it (`seen_at`);
+    one found new, when a scan found it (`found_at`); and when a scan first found it."""
+    path = PureWindowsPath(row["path"])
+    at, since = _time(row[when]), _time(row["found_at"])
+    return Seen(row["id"], path, row["size"], row["modified"], at, since)
+
+
+def _time(stamp: str | None) -> datetime | None:
+    """A scan's stamp as a time (one without a zone taken as here), or None when it isn't one: a
+    scan's stamp names it, and a test may name one in words."""
+    try:
+        return datetime.fromisoformat(stamp).astimezone() if stamp else None
+    except ValueError:
+        return None
 
 
 def follow_moved(conn: sqlite3.Connection, went: int, came: int, stamp: str) -> None:

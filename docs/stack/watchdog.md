@@ -80,7 +80,13 @@ the same number, so everything that's its own stays, and nothing about it is rea
 The halves of a move can fall in two scans (the second of two quick moves coming while the first's
 scan runs, or a move while Mado's scan at start goes on), so a scan also matches what the scans of
 the last minute found gone, and the records they made for files new to the library (`LATELY`); a
-picture gone longer ago than that stays gone, and a file like it that turns up later is new.
+picture gone longer ago than that stays gone, and a file like it that turns up later is new. A
+record found before the picture gone was last seen, or by the very scan that first found it, is
+never its other half: the two were there side by side then, two files however alike (copies, a
+camera's uncompressed frames of one second, or pictures written in the same tick, the same size:
+two of the tests' made-up pictures were, on GitHub's runner, and the first build of this took one
+for the other). A file copied in and moved during the scan that first finds it is gone and new,
+then: a record that new holds nothing of the owner's.
 
 ## Measured
 

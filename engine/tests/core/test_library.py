@@ -1,6 +1,7 @@
 """How library folders may sit together, where a picture sits in one, a scan's pace, and the
 pictures a scan finds moved or renamed."""
 
+from datetime import UTC, datetime
 from pathlib import PureWindowsPath
 
 from mado.core.library import (
@@ -93,6 +94,36 @@ def test_copies_sharing_a_size_and_time_are_told_apart_by_their_names_or_not_at_
     assert moves([seen(1, "IMG_2041.jpg")], [seen(7, r"A\IMG_2041.jpg"), seen(8, "B.jpg")]) == [
         (1, 7)
     ]
+
+
+def test_a_file_found_before_one_gone_was_last_seen_is_never_it_moved():
+    # It was there beside it then: another file, however alike (a copy, or a picture written in
+    # the same tick, the same size).
+    before, last_seen, after = (
+        datetime(2026, 12, 3, 10, minute, tzinfo=UTC) for minute in (0, 1, 2)
+    )
+    gone = [Seen(1, D / "Warm dunes.jpg", 1081, 7, at=last_seen)]
+    beside = Seen(7, D / "Night market.jpg", 1081, 7, at=before)
+    moved = Seen(8, D / r"Trip\Warm dunes.jpg", 1081, 7, at=after)
+
+    assert moves(gone, [beside]) == []
+    assert moves(gone, [beside, moved]) == [(1, 8)]
+    # Found by the scan that last saw the one gone: moved while that scan went on.
+    assert moves(gone, [Seen(8, D / "Dunes.jpg", 1081, 7, at=last_seen)]) == [(1, 8)]
+
+
+def test_two_files_found_by_one_scan_are_never_one_of_them_moved():
+    # Side by side as that scan found them: a camera's uncompressed frames of one second, each the
+    # same size, its time to the second.
+    first, then = (datetime(2026, 12, 3, 10, minute, tzinfo=UTC) for minute in (0, 1))
+    gone = [Seen(1, D / "_MG_0041.CR3", 25_000_000, 7, at=first, since=first)]
+
+    assert moves(gone, [Seen(7, D / "_MG_0042.CR3", 25_000_000, 7, at=first)]) == []
+    # Found by a later scan, it's the one gone, moved; so it is for one found long before.
+    moved = Seen(8, D / r"Kept\_MG_0041.CR3", 25_000_000, 7, at=then)
+    assert moves(gone, [moved]) == [(1, 8)]
+    older = [Seen(1, D / "_MG_0041.CR3", 25_000_000, 7, at=then, since=first)]
+    assert moves(older, [Seen(8, D / r"Kept\_MG_0041.CR3", 25_000_000, 7, at=then)]) == [(1, 8)]
 
 
 def test_names_are_matched_however_they_are_written():

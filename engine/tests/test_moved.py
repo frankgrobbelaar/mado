@@ -5,6 +5,7 @@ file with all that's its own, nothing about it made again. A copy leaves its ori
 is, so a copy is never taken for it."""
 
 import itertools
+import os
 import shutil
 import sqlite3
 import sys
@@ -393,6 +394,57 @@ def test_a_record_made_lately_that_the_owner_gave_something_is_never_let_go_for_
     assert record(conn, moved)["id"] == found  # the heart's picture stays as the owner left it
     assert favourites.is_favourite(conn, found)
     assert conn.execute("SELECT gone_at FROM pictures WHERE id = ?", (old,)).fetchone()[0]
+
+
+def test_a_picture_deleted_is_never_taken_for_one_like_it_that_was_there_beside_it(
+    scanner: Scanner, conn: sqlite3.Connection, tmp_path: Path
+):
+    # Two pictures alike to the byte and the nanosecond (copies, or written in one tick), both
+    # found by one scan: one moved, then deleted, within the minute. The other was there beside
+    # it all along, so it's never the one deleted, moved there.
+    phone = tmp_path / "Phone"
+    dunes = draw(phone / "Warm dunes.jpg")
+    market = phone / "Night market.jpg"
+    shutil.copyfile(dunes, market)
+    alike = dunes.stat().st_mtime_ns
+    os.utime(market, ns=(alike, alike))
+    add_folder(conn, phone, now=NOW)
+    scan(scanner)
+    number, other = record(conn, dunes)["id"], record(conn, market)["id"]
+
+    (phone / "Trip").mkdir()
+    moved = dunes.rename(phone / "Trip" / dunes.name)
+    scan(scanner)
+    assert record(conn, moved)["id"] == number
+    moved.unlink()
+    scan(scanner)
+
+    assert record(conn, market)["id"] == other
+    assert record(conn, market)["gone_at"] is None
+    assert conn.execute("SELECT gone_at FROM pictures WHERE id = ?", (number,)).fetchone()[0]
+
+
+def test_of_two_pictures_alike_found_together_the_one_left_keeps_its_own_record(
+    scanner: Scanner, conn: sqlite3.Connection, tmp_path: Path
+):
+    # Two pictures alike to the byte and the nanosecond (a camera's uncompressed frames of one
+    # second), found by one scan: one deleted within the minute is never the other, moved.
+    phone = tmp_path / "Phone"
+    first = draw(phone / "_MG_0041.jpg")
+    second = phone / "_MG_0042.jpg"
+    shutil.copyfile(first, second)
+    alike = first.stat().st_mtime_ns
+    os.utime(second, ns=(alike, alike))
+    add_folder(conn, phone, now=NOW)
+    scan(scanner)
+    number, other = record(conn, first)["id"], record(conn, second)["id"]
+
+    first.unlink()
+    scan(scanner)
+
+    assert record(conn, second)["id"] == other
+    assert record(conn, second)["gone_at"] is None
+    assert conn.execute("SELECT gone_at FROM pictures WHERE id = ?", (number,)).fetchone()[0]
 
 
 def test_a_folder_mado_cant_look_in_keeps_its_pictures(

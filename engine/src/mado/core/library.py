@@ -5,6 +5,7 @@ looking."""
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import PureWindowsPath
 
 from mado.core.files import skipped_folder
@@ -15,12 +16,16 @@ _MIN_FOR_PACE = 5  # pictures read before a pace is worth going by
 @dataclass(frozen=True)
 class Seen:
     """A picture's file as a scan saw it: its record's number, where it is, its size and its
-    last-written time (nanoseconds), which Windows keeps through a move or a rename."""
+    last-written time (nanoseconds), which Windows keeps through a move or a rename; when it was
+    seen (`at`): one gone, the last time a scan saw it; one found new, when a scan found it; and,
+    for one gone, when a scan first found it (`since`)."""
 
     id: int
     path: PureWindowsPath
     size: int
     modified: int
+    at: datetime | None = None
+    since: datetime | None = None
 
 
 def moves(gone: Sequence[Seen], found: Sequence[Seen]) -> list[tuple[int, int]]:
@@ -29,7 +34,10 @@ def moves(gone: Sequence[Seen], found: Sequence[Seen]) -> list[tuple[int, int]]:
     moved or renamed keeps its size and its time to the nanosecond, and a moved one its name
     too: a size and time that only one file gone and one found share are a pair, and where
     copies share them, the name tells which went where, else none of them is taken for
-    another. A copy leaves its original where it is, so it's never among those gone."""
+    another. A copy leaves its original where it is, so it's never among those gone; and a file
+    found before one gone was last seen, or by the very scan that first found it, was there
+    beside it then, another file however alike (copies, or a camera's frames of one second, each
+    the same size), so it's never that one moved."""
     by_file: defaultdict[tuple[int, int], tuple[list[Seen], list[Seen]]] = defaultdict(
         lambda: ([], [])
     )
@@ -39,16 +47,31 @@ def moves(gone: Sequence[Seen], found: Sequence[Seen]) -> list[tuple[int, int]]:
         by_file[each.size, each.modified][1].append(each)
     pairs: list[tuple[int, int]] = []
     for went, came in by_file.values():
+        if len(went) == 1:
+            came = [each for each in came if _moved(went[0], each)]
         if len(went) == 1 and len(came) == 1:
             pairs.append((went[0].id, came[0].id))
             continue
         names_went = _by_name(went)
         names_came = _by_name(came)
         for name, (one, *more) in names_went.items():
-            others = names_came.get(name, [])
+            others = [each for each in names_came.get(name, []) if _moved(one, each)]
             if not more and len(others) == 1:
                 pairs.append((one.id, others[0].id))
     return sorted(pairs)
+
+
+def _moved(went: Seen, came: Seen) -> bool:
+    """Whether a file found new could be one gone, moved there: found no earlier than the one gone
+    was last seen (by the scan that last saw it, moved while that scan went on, or after), and
+    later than the one gone was first found. Two files the same scan first found were side by
+    side then; a file copied in and moved during the very scan that first found it is let go
+    with them, a record so new it holds nothing of the owner's."""
+    if came.at is None:
+        return True
+    seen_since = went.at is None or came.at >= went.at
+    found_before = went.since is None or went.since < came.at
+    return seen_since and found_before
 
 
 def _by_name(pictures: Sequence[Seen]) -> dict[str, list[Seen]]:
