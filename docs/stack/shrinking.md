@@ -52,9 +52,10 @@ draws it; it's drawn in the renaming review's patterns.
   or JPEG XL, a GIF (often animated, with little to gain), an animated picture, an HDR photo under
   Smaller (an AVIF would make its gain map again at its own quality, and how its HDR rendition
   looks isn't something Mado can measure), a picture past 100 megapixels under Smaller or as a
-  WebP (the check decodes it whole), and any picture the new file wouldn't make at least a tenth,
-  and 16 KB, smaller. A WebP and an AVIF keep a picture's EXIF, XMP and colour profile and nothing
-  else, so what holds more stays, as Pillow would read past it unseen:
+  WebP (the check decodes it whole), a picture whose new name another picture there has or takes
+  first (see "The name"), and any picture the new file wouldn't make at least a tenth, and 16 KB,
+  smaller. A WebP and an AVIF keep a picture's EXIF, XMP and colour profile and nothing else, so
+  what holds more stays, as Pillow would read past it unseen:
   - a 16-bit PNG or TIFF (Pillow reads a 48-bit TIFF as 8 bits a colour, so its bits a sample,
     tag 258, are read from the file);
   - a PNG with words from the app that made it, a chunk a WebP can't keep (a provenance claim's
@@ -71,13 +72,23 @@ draws it; it's drawn in the renaming review's patterns.
   after the name before the extension (`IMG_4821.xmp`) still matches. A sidecar named after the
   whole name (`IMG_4821.JPG.xmp`, darktable's way) is renamed with it (`IMG_4821.jxl.xmp`), and back
   when it's put back. A file with the new name already (or a name Mado's records keep) leaves the
-  picture as it is: never "(2)", a copy's mark.
+  picture as it is: never "(2)", a copy's mark. The review sees it where the records say so: a
+  picture before it, by their paths, heading for the same name (`IMG_1.JPEG` and `IMG_1.JPG` both
+  become `IMG_1.jxl`, and `IMG_1.JPEG` shrinks), or a record keeping the new name, of another
+  picture there (picked or not) or one deleted and waiting in quarantine to come back. It lists
+  such a picture among what stays, "Another picture has the same new name, beside it or deleted
+  and waiting in quarantine", names told apart as Windows tells them, whatever their case
+  (`core/shrinking.py`'s `fates`), so Shrink's count is exact. It lists no folder (a big
+  library's review would wait on every folder of a slow drive), so a file that isn't a picture
+  Mado records (a sidecar left behind with the new file's sidecar's name, a new file left on its
+  way) is found as the picture shrinks, and said then, as is a name taken after the review.
 
 ## Kept
 
 - **Exact keeps everything**: the rebuilt JPEG is the original, byte for byte, so its EXIF (the
   date taken, the camera, the place, the turn), XMP, colour profile, gain map and every other part
-  are kept, and Mado reads them from it.
+  are kept, and Mado reads them from it. Saved as it is in JPEG, the very JPEG comes back
+  ([jpegxl.md](jpegxl.md)).
 - **Smaller and WebP keep** the EXIF (an AVIF's turn as `irot` and `imir`, which Windows and every
   browser follow; Pillow reads it back as EXIF's orientation), the XMP and the colour profile.
 - **The file's times**: the new file takes the original's last-written, last-read and created
@@ -182,6 +193,7 @@ sooner, its card counting "originals of pictures Mado shrank".
 | A picture changed while the batch waited | Left, "… changed since you chose to shrink it": its size and time are checked twice, before it's made and before its line is written |
 | Putting back after the shrunk file was edited elsewhere | The original back; the edited file stays beside it, the line saying so |
 | A sidecar named after the picture's whole name | Renamed with it, and back |
+| Two pictures heading for one new name (`IMG_1.JPG` and `IMG_1.JPEG`), or one whose new name another picture's record keeps (a JPEG XL not ticked, or deleted and waiting in quarantine) | The review shrinks the first by its path and lists the other among what stays, saying why, so Shrink's count is exact |
 | Mado closing halfway | Cut short after the picture it's on; a stop between files settled by the disk |
 | A power cut after a check | The new file was flushed to the disk before it was checked; `settle` takes a new file only by the size and time its line noted |
 | A 16-bit TIFF, or one with Photoshop's layers | Left, saying why: Pillow would read it as 8 bits, and a WebP keeps no layers |
@@ -228,6 +240,11 @@ quality 90, 171 MB) in one folder, the quarantine on the same drive:
 | Freed (once the originals leave quarantine) | 54 MB, 32% |
 | History's page after | 0.11 s |
 | Putting all 1,000 back | 10 s: every original back, the new files in quarantine |
+
+The review of a made-up library of 20,000 picture records in 20 folders (2026-12-03, under the
+shared measuring lock, `shrinking.gather` and both ways' choices, medians of seven): 0.68 s, where
+it took 0.45 s before it saw new names taken; 0.14 s of it is looking for them in the records
+(every record's path read once), the rest working out each picture's new name both ways.
 
 ## Gotchas
 

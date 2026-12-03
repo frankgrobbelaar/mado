@@ -482,8 +482,10 @@ class Search:
         # When search's own reading last found nothing to read, and after which wake: it isn't
         # looked for again till the next wake (a scan ended, a model came, the owner's choice) or
         # SETTLED seconds on (pictures a long scan reads meanwhile), so writing captions doesn't
-        # ask the whole library for search's work every few pictures.
+        # ask the whole library for search's work every few pictures. The reading done in turn
+        # with it (people's faces) likewise, each by its place in `also`.
         self._settled: tuple[int, float] | None = None
+        self._also_settled: dict[int, tuple[int, float]] = {}
 
     def start(self) -> None:
         self._stopping.clear()
@@ -571,24 +573,25 @@ class Search:
         describing, wording = self.siglip.ready(), self._words_ready(reader)
         away = away_folders(conn)
         with self._lock:
-            skipped = [list(each) for each in self._skipped]
+            skipped = list(self._skipped)
             problem = next(iter(self._problems.items()), None)
         read = of = 0
         with self._attached(conn):
             for row in conn.execute(
                 f"""SELECT p.folder_id, COUNT(*) AS pictures,
-                           SUM(listed AND v.picture_id IS NOT NULL) AS described,
-                           SUM(listed AND w.picture_id IS NOT NULL) AS worded,
-                           SUM(listed AND v.picture_id IS NOT NULL
+                           SUM(p.read_at IS NOT NULL AND v.picture_id IS NOT NULL) AS described,
+                           SUM(p.read_at IS NOT NULL AND w.picture_id IS NOT NULL) AS worded,
+                           SUM(p.read_at IS NOT NULL AND v.picture_id IS NOT NULL
                                AND w.picture_id IS NOT NULL) AS both
-                    FROM (SELECT p.*, p.read_at IS NOT NULL AS listed FROM pictures AS p
-                          WHERE {COUNTED}) AS p
+                    FROM pictures AS p NOT INDEXED
                     LEFT JOIN seen.vectors AS v
                       ON v.picture_id = p.id AND v.size = p.size AND v.modified = p.modified
                     LEFT JOIN words_read AS w
                       ON w.picture_id = p.id AND w.size = p.size AND w.modified = p.modified
                          AND w.reader = ?
-                    GROUP BY p.folder_id""",  # noqa: S608 - a fixed fragment
+                    WHERE {COUNTED} GROUP BY p.folder_id""",  # noqa: S608 - a fixed fragment
+                # NOT INDEXED: the folders' index makes SQLite look up every row it counts, as
+                # people's progress found; reading the table through is several times quicker.
                 (reader,),
             ):
                 if describing and wording:
@@ -601,15 +604,7 @@ class Search:
                     done = row["described"]
                 read += done
                 of += done if row["folder_id"] in away else row["pictures"]
-            failed: int = conn.execute(
-                f"""SELECT COUNT(*) FROM pictures AS p
-                    WHERE {LISTED} AND p.folder_id NOT IN (SELECT value FROM json_each(?))
-                      AND EXISTS (
-                          SELECT 1 FROM json_each(?) AS s
-                          WHERE s.value ->> 0 = p.id AND s.value ->> 1 = p.size
-                            AND s.value ->> 2 = p.modified)""",  # noqa: S608 - fixed
-                (json.dumps(sorted(away)), json.dumps(skipped)),
-            ).fetchone()[0]
+        failed = still_failing(conn, skipped, away)
         with self._lock:
             reading = self._reading
         # Reading shares the card only for the words at Best, when they're read there.
@@ -735,9 +730,8 @@ class Search:
                 return True
             with self._lock:
                 asked = self._asked
-            settled = self._settled
             worked = False
-            if settled is None or settled[0] != asked or time.monotonic() - settled[1] > SETTLED:
+            if not _still_nothing(self._settled, asked):
                 worked = self._read_search(conn)
                 if not worked:
                     self._settled = (asked, time.monotonic())  # nothing for search for now
@@ -746,10 +740,17 @@ class Search:
                 # A page waiting for its caption has it first: the faces wait a turn.
                 return stop() or (captions is not None and captions.pressing(conn))
 
-            for each in self.also:
+            for place, each in enumerate(self.also):
                 if stop_or_pressed():
                     return True
-                worked = each.read_some(conn, stop_or_pressed) or worked
+                if _still_nothing(self._also_settled.get(place), asked):
+                    continue  # it found nothing to read, and nothing new came since
+                read = each.read_some(conn, stop_or_pressed)
+                if read:
+                    self._also_settled.pop(place, None)
+                else:
+                    self._also_settled[place] = (asked, time.monotonic())
+                worked = read or worked
             if worked:
                 return True
             return captions is not None and captions.read_some(conn, stop, self._stopping.wait)
@@ -1020,6 +1021,16 @@ def chosen(conn: sqlite3.Connection) -> Choice:
     return "auto"
 
 
+def _still_nothing(found_nothing: tuple[int, float] | None, asked: int) -> bool:
+    """Whether reading that found nothing to read (after which wake, and when) is still taken to
+    have nothing: no wake since, and not SETTLED seconds on."""
+    return (
+        found_nothing is not None
+        and found_nothing[0] == asked
+        and time.monotonic() - found_nothing[1] <= SETTLED
+    )
+
+
 def away_folders(conn: sqlite3.Connection) -> set[int]:
     """The library folders whose drive isn't connected (or that aren't there now)."""
     return {
@@ -1027,6 +1038,23 @@ def away_folders(conn: sqlite3.Connection) -> set[int]:
         for row in conn.execute("SELECT id, path FROM folders")
         if not Path(row["path"]).is_dir()
     }
+
+
+def still_failing(
+    conn: sqlite3.Connection, skipped: Iterable[Sequence[int]], away: Collection[int]
+) -> int:
+    """How many pictures that couldn't be read now (each by its number, and its file's size and
+    time then) are as they were and still to read, but on a drive away: looked up by their
+    numbers, rather than the whole library looked through for them."""
+    found: int = conn.execute(
+        f"""SELECT COUNT(*) FROM json_each(?) AS s
+            CROSS JOIN pictures AS p ON p.id = s.value ->> 0
+            WHERE p.size = s.value ->> 1 AND p.modified = s.value ->> 2 AND {LISTED}
+              AND p.folder_id NOT IN (SELECT value FROM json_each(?))""",  # noqa: S608 - fixed
+        # CROSS JOIN: the few pictures skipped first, each found by its number.
+        (json.dumps([list(each) for each in skipped]), json.dumps(sorted(away))),
+    ).fetchone()[0]
+    return found
 
 
 def _in_a_quarantine(path: str) -> bool:

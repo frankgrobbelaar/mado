@@ -16932,7 +16932,8 @@
               "unread",
               "damaged",
               "queued",
-              "away"
+              "away",
+              "taken"
             ],
             "title": "Why"
           },

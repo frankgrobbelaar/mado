@@ -60,9 +60,25 @@ come with it, kept beside it.
 - **What it doesn't read**: a JPEG XL made from pixels (no JPEG inside) won't open, saying Mado
   reads the JPEG XL files it makes from JPEGs. While the library isn't there, a JPEG XL waits for
   it (the scan reads it once it comes), and reading one asks for it.
-- **Save**: a JPEG XL picture saves as JPEG (Mado writes no JPEG XL from pixels), at the quality
-  its JPEG was saved at when saved as it is; its JPEG blocks are known by their tables, as a
-  JPEG's are, for the Fix tab and a batch's fixes.
+- **Save**: a JPEG XL picture saves as JPEG (Mado writes no JPEG XL from pixels), and Save starts
+  at JPEG whatever the picture shows, as it's a JPEG inside. Saved as it is in JPEG, it's the very
+  JPEG it keeps, rebuilt and written byte for byte (and checked so): the JPEG as it was before it
+  shrank, with everything that was in it (its XMP, comments, the little thumbnail in its EXIF, a
+  second picture such as a depth map), as long as nothing Save would leave out is in it. So it's
+  made again as any picture is made, at the quality chosen, whenever the save leaves out something
+  it holds: its date and camera's details or its colours unticked, its HDR not kept while it has a
+  gain map (one Mado can't read included, as the save dialog then says it's saved as an ordinary
+  picture), where it was taken unticked while it says so (GPS in its EXIF or XMP, a place's name
+  in its XMP or IPTC, or in what follows its picture: a second picture read the same way, and a
+  motion photo's video taken to say), or anyone named in it (a face tag's name another app wrote
+  into its XMP, or IPTC's persons shown, which Save never writes into a copy, as people.md says;
+  a face tag with no name, as phones write them, names no one, and a name kept only as a keyword
+  can't be told from any other keyword); or when it's asked for at less
+  than the quality it was saved at, as a JPEG can't come back better than it was saved. A batch
+  that's just Save asks every picture for its one quality, so those saved at it or below come back
+  as they were (`core/quality.py`'s `gives_back_its_jpeg`, `core/jpegs.py`'s `names_a_place` and
+  `names_someone`). Its JPEG blocks are known by their tables, as a JPEG's are, for the Fix tab and
+  a batch's fixes.
 
 ## Gotchas
 

@@ -72,10 +72,13 @@ they answer: on, or off since.
 
 Search's background reader (`mado/search.py`) gives people a turn after each of its own, a few
 pictures at a time, on its thread: it pauses with search's Pause, rests with nothing to read, and
-wakes when a scan ends or a model arrives. Each library picture that opens is read once the scan has
-read it, newest file first, and again once its file changes; never a picture from outside the
-library, in a quarantine, that won't open or is marked as damaged, nor one on a drive that isn't
-connected.
+wakes when a scan ends or a model arrives. Once people finds nothing to read, it isn't asked again
+till the next wake (a scan ended, people turned on, a model come, Try again) or 30 seconds on
+(pictures a long scan reads meanwhile), as search's own reading isn't, so captions' turns don't
+look through the library for faces every four pictures. Each library picture that opens is read
+once the scan has read it, newest file first, and again once its file changes; never a picture
+from outside the library, in a quarantine, that won't open or is marked as damaged, nor one on a
+drive that isn't connected.
 
 1. The picture decoded upright at 2048 px at most on its longer side, made smaller with a box
    filter, a third of Lanczos's time and as smooth as halving needs (a HEIC by ffmpeg, a RAW by
@@ -124,7 +127,8 @@ folder); Mado reads them again from the pictures anyway.
 names into the saved copy (XMP's face regions), not even as a choice: a saved copy is the one that
 gets shared and uploaded, photo services read those regions and would tag the people in it, so
 names would leave the PC by a road the owner may not think of; the original never changes either
-way.
+way. For the same reason a JPEG XL saved as it is, which otherwise gives back the very JPEG it
+keeps, is made again when another app's face tags are in it ([jpegxl.md](jpegxl.md)).
 
 ## Grouping
 

@@ -3225,7 +3225,8 @@ export const usePauseChange = () => useEngineAction<Change>(["/changes"]);
  * becomes a lossless WebP either way. */
 export type ShrinkWayName = "exact" | "smaller";
 
-/** Why a picture stays as it is in a review of shrinking. */
+/** Why a picture stays as it is in a review of shrinking ("taken": another picture, beside it or
+ * deleted and waiting in quarantine, has its new name, or another takes it first). */
 export type ShrinkStaysWhy =
   | "raw"
   | "heif"
@@ -3237,7 +3238,8 @@ export type ShrinkStaysWhy =
   | "unread"
   | "damaged"
   | "queued"
-  | "away";
+  | "away"
+  | "taken";
 
 /** A folder of a review: what it'd shrink, what they hold, and about what they'd free (null
  * till their kinds are sampled). */

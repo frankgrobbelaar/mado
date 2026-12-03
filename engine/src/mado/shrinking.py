@@ -29,7 +29,7 @@ import sys
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Collection, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -44,9 +44,9 @@ from mado.changes import Changes, Left, Outcome, Run
 from mado.config import DataPaths
 from mado.core.renaming import SIDECARS
 from mado.core.shrinking import (
-    EXTENSIONS,
     LOOKS_THE_SAME,
     SMALLER_QUALITY,
+    WAYS,
     Facts,
     Into,
     Sample,
@@ -57,6 +57,7 @@ from mado.core.shrinking import (
     choose_samples,
     close_enough,
     facts_lost,
+    fates,
     freed,
     grey_profile,
     image_problem,
@@ -69,6 +70,7 @@ from mado.core.shrinking import (
     png_chunks,
     png_problem,
     rates,
+    shrinks,
     smaller_problem,
     worth,
 )
@@ -141,27 +143,27 @@ class Estimate:
 class Review:
     id: str
     pick: Pick
-    candidates: tuple[Candidate, ...]
+    candidates: tuple[Candidate, ...]  # in the order they'd shrink: by their paths
     left: tuple[tuple[str, str], ...]  # pictures picked that aren't the library's: (why, name)
+    # What each candidate becomes each way, or why it stays, its new name another's included
+    fated: Mapping[Way, tuple[Into | Why, ...]]
 
     def chosen(self, way: Way, leave_out: Collection[str] = ()) -> list[tuple[Candidate, Into]]:
         """The pictures this way shrinks, with what each becomes, but those in folders left
         out (by their paths, in one case)."""
         out = {each.casefold() for each in leave_out}
-        found: list[tuple[Candidate, Into]] = []
-        for each in self.candidates:
-            made = into(each.seen, way)
-            if made in EXTENSIONS and str(each.path.parent).casefold() not in out:
-                found.append((each, made))  # pyright: ignore[reportArgumentType] - an Into
-        return found
+        return [
+            (each, fate)
+            for each, fate in zip(self.candidates, self.fated[way], strict=True)
+            if shrinks(fate) and str(each.path.parent).casefold() not in out
+        ]
 
     def staying(self, way: Way) -> list[tuple[Why, Candidate]]:
-        found: list[tuple[Why, Candidate]] = []
-        for each in self.candidates:
-            made = into(each.seen, way)
-            if made not in EXTENSIONS:
-                found.append((made, each))  # pyright: ignore[reportArgumentType] - a Why
-        return found
+        return [
+            (fate, each)
+            for each, fate in zip(self.candidates, self.fated[way], strict=True)
+            if not shrinks(fate)
+        ]
 
 
 class Shrinks:
@@ -892,7 +894,31 @@ def gather(conn: sqlite3.Connection, pick: Pick) -> Review:
             away=not drives[drive],
         )
         candidates.append(Candidate(seen, path, row["modified"]))
-    return Review(secrets.token_hex(8), pick, tuple(candidates), tuple(left))
+    named = [(str(each.path), each.seen) for each in candidates]
+    taken = _names_taken(conn, candidates)
+    fated: dict[Way, tuple[Into | Why, ...]] = {
+        way: tuple(fates(named, way, taken)) for way in WAYS
+    }
+    return Review(secrets.token_hex(8), pick, tuple(candidates), tuple(left), fated)
+
+
+def _names_taken(conn: sqlite3.Connection, candidates: Sequence[Candidate]) -> set[str]:
+    """The new names (as paths, folded) the pictures couldn't be given because a record keeps
+    them, as shrinking's own check finds as each picture shrinks: another picture's, picked or
+    not, or one deleted and waiting in quarantine to come back. Read from the records alone, no
+    folder listed, so a big library's review stays quick; a file that isn't a picture (a sidecar
+    left behind) is found as the picture shrinks, and said then."""
+    wanted: set[str] = set()
+    for each in candidates:
+        whole = str(each.path).casefold()
+        cut = max(whole.rfind("\\"), whole.rfind("/")) + 1  # as core/shrinking.py's fates
+        for way in WAYS:
+            fate = into(each.seen, way)
+            if shrinks(fate):
+                wanted.add(whole[:cut] + new_name(whole[cut:], fate))
+    if not wanted:
+        return set()
+    return wanted & {str(row[0]).casefold() for row in conn.execute("SELECT path FROM pictures")}
 
 
 def _picked(

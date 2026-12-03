@@ -118,6 +118,16 @@ def about_bytes(format_: Format, quality: int | None, kind: Kind, pixels: int) -
     return round(pixels * per_pixel)
 
 
+def gives_back_its_jpeg(asked: int | None, saved_at: int | None, *, leaves_out: bool) -> bool:
+    """Whether saving a picture as it is in JPEG gives back the very JPEG it keeps (a JPEG XL's,
+    rebuilt byte for byte) rather than making one: when it leaves nothing it holds out
+    (`leaves_out`) and is asked for the quality it was saved at, or more, as a JPEG can't come
+    back better than it was saved. Less asks for a smaller one, made."""
+    if leaves_out or saved_at is None:
+        return False
+    return asked is None or asked >= saved_at
+
+
 def colour_words(profile: str | None, keep: bool) -> str:
     """The colours a picture is saved in: its own profile's, when it has one and it's kept
     ("Display P3"), else sRGB, which every screen takes."""

@@ -66,7 +66,11 @@ Once search has read the library, the same thread writes each picture's caption
 Reading can be paused (kept across restarts) and says how far it has got: pictures read, by every
 reader there is now, of the library's pictures that open (those the scan hasn't read yet among them,
 as they're to come; those on a drive away once read). The window asks again every few seconds till
-it's done, so the count moves between turns and while the scan reads. It takes turns at the card's
+it's done, so the count moves between turns and while the scan reads. The count reads the pictures
+table through (`NOT INDEXED`: the folders' index made SQLite look up every picture it counted, as
+people's progress found) and looks up the pictures that couldn't be read by their numbers
+(`still_failing`), rather than looking through the library for them: see "Its progress on a big
+library" below. It takes turns at the card's
 one lock (`mado/directml.py`) with the queue and edits, a model's run at a time; while the queue
 makes a picture, it rests nine times as long as each turn on the card took, so the queue keeps
 nearly all of it.
@@ -220,6 +224,25 @@ So the cut stays at 0.01: below it, other kinds come in fast; above it, right on
 A search's own words take SigLIP's text model 18 ms more; through the API, a whole search of the
 made-up library (words, described and name, each picture's tile) took 53 ms, 338 ms the first time
 (its text model made).
+
+**Its progress on a big library** (2026-12-03, under the shared measuring lock with the processor
+under 20%; a made-up library of 20,000 picture records in 20 folders, 98% read by the scan,
+SigLIP's vectors for 90% of those, the words read for 85% and captions for 60%; through Mado's own
+`Search.progress` and `Captions.progress`, medians of 15 after three to warm SQLite's pages):
+
+| Asked | Before | After |
+| --- | --- | --- |
+| Search's progress | 287 ms (664 ms with 40 pictures that couldn't be read) | 64 ms |
+| Captions' progress | 159 ms (536 ms) | 19 ms |
+| Both, as `/search/state` asks them every few seconds | 446 ms (1,200 ms) | 83 ms |
+
+Before, both counted a folder at a time through the folders' index (`pictures_by_folder`), which
+looked up every picture it counted in the table, and checked each picture of the library against
+the list of those that couldn't be read; captions' looked up each picture's caption in a
+subquery of its own too. Now they read the table through, join the captions, and look up only the
+pictures that couldn't be read, the counts the same. Of search's 64 ms, 35 are finding each
+picture's vector in search.db, whose rows carry their 1.5 KB of numbers, two to a page: a covering
+index there would halve it, a change to search.db left for now.
 
 **The queue while the library is read** (12 made-up photos, 2400 × 1800, made for a 4K monitor
 at Fast on the card one after another, through Mado's own engine): 3.64 s a picture with reading

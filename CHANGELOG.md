@@ -8,6 +8,20 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+### Fixed
+- Saving a shrunk JPEG XL picture as it is, as a JPEG, gives back the very JPEG it keeps, byte for
+  byte, just as it was before it shrank, rather than making it again: as long as you keep its date
+  and camera, its colours, its HDR and where it was taken (when it says), don't pick a lower
+  quality, and no one is named in it (another app's face tags with names, which Save never puts
+  in a copy). A JPEG XL that isn't a photo starts as a JPEG in Save too, rather than a PNG.
+- Shrinking's review counts exactly what Shrink shrinks: a picture whose new name is another
+  picture's (one beside it, ticked or not, or one deleted and waiting in quarantine), or that
+  another takes first (IMG_1.JPG beside IMG_1.JPEG, both IMG_1.jxl), is listed among those that
+  stay as they are, saying why, rather than counted and then left.
+- Search's progress, which the Library, Home and Settings ask for every few seconds while your
+  library is read, comes much more quickly from a big library: at 20,000 pictures in 83 ms, where
+  it took 0.45 s, or 1.2 s once some pictures couldn't be read.
+
 ## 0.21.0 - 2026-12-02
 
 ### Added

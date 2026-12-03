@@ -25,7 +25,7 @@ from fastapi.responses import Response
 from PIL import Image
 from pydantic import Field
 
-from mado import own_looks, own_styles
+from mado import jpegxl, own_looks, own_styles
 from mado.ai import BIREFNET, COLOURER, DETECTOR, Ai
 from mado.api.common import (
     ApiModel,
@@ -380,8 +380,10 @@ def plan_for(
     depth_on = ai.depth_place()
     purpose = recipe.sizing.size.purpose if recipe.sizing else "screen"
     clear = seen.alpha or made.see_through
-    # A cut-out with nothing behind it keeps its nothing: PNG, or WebP when it was WebP.
-    kept_as = picture.format if not made.see_through or picture.format == "WebP" else None
+    # A JPEG XL is a JPEG inside (Mado writes no JPEG XL), so it stays a JPEG. A cut-out with
+    # nothing behind it keeps its nothing: PNG, or WebP when it was WebP.
+    was = "JPEG" if picture.format == jpegxl.FORMAT else picture.format
+    kept_as = was if not made.see_through or was == "WebP" else None
     suits = suited(purpose, made.kind, kept_as, alpha=clear)
     if as_is and suits.format == "JPEG" and seen.jpeg is not None:
         suits = replace(suits, quality=min(max(seen.jpeg, 50), 100))  # as it was saved

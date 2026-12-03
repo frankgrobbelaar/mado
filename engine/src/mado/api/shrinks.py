@@ -54,7 +54,7 @@ class ShrinkStays(ApiModel):
 
     why: Literal[
         "raw", "heif", "compact", "gif", "hdr", "huge", "other", "unread", "damaged", "queued",
-        "away",
+        "away", "taken",
     ]  # fmt: skip
     label: str  # in words: "Camera RAW: the camera's own data, kept as it is"
     count: int

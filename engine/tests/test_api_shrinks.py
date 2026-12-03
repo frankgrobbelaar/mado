@@ -18,25 +18,33 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from mado import db, history
+from mado import hdr as hdr_module
 from mado import shrinking as shrinking_module
 from mado.changes import Changes
 from mado.config import DataPaths
+from mado.core.jpegs import names_someone, segment, with_segments
 from mado.jpegxl import Tools
 from mado.moves import MovesError
 from mado.quarantine import Quarantine
 from tests import hdr_files
-from tests.conftest import TOKEN, add, made_app
+from tests.conftest import TOKEN, add, made, made_app
 from tests.drawn import exif, photo_like, scene
 
 TAKEN = "2026:11:14 18:42:07"
 
 
 def _jpeg(
-    path: Path, *, quality: int = 95, size: tuple[int, int] = (800, 600), **more: Any
+    path: Path,
+    *,
+    quality: int = 95,
+    size: tuple[int, int] = (800, 600),
+    where: bool = True,
+    **more: Any,
 ) -> Path:
-    """A made-up photo as a camera saves it: grain, EXIF with the date, the camera and a place."""
+    """A made-up photo as a camera saves it: grain, EXIF with the date, the camera and a place
+    (unless `where` is False: a camera without GPS)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    described = exif(taken=TAKEN, make="Lumen", model="X100", where=True, **more)
+    described = exif(taken=TAKEN, make="Lumen", model="X100", where=where, **more)
     scene(len(path.name), size, grain=1.5).save(path, "JPEG", quality=quality, exif=described)
     return path
 
@@ -238,6 +246,211 @@ def test_an_hdr_photo_is_kept_bit_for_bit_exactly_and_left_as_it_is_smaller(
     assert tuple(row) == ("JPEG XL", 1)  # a gain map Mado reads, kept bit for bit
 
 
+def _saved_as_it_is(client: TestClient, picture: int, **saving: Any) -> Path:
+    """A picture saved with nothing made, as Save's dialog starts (the plan's format and quality,
+    the choices of what to keep as the engine takes them unsaid) unless the test says otherwise."""
+    plan = client.post(f"/pictures/{picture}/plan", json={}).json()
+    assert plan["asIs"]
+    asked = {"format": plan["format"], "quality": plan["formatQuality"], **saving}
+    job = client.post(f"/pictures/{picture}/make", json={"recipe": {}, "saving": asked})
+    assert job.status_code == 202, job.text
+    done = made(client, job.json())
+    assert done["state"] == "done", done["problem"]
+    return Path(done["result"])
+
+
+def test_a_jpeg_xl_saved_as_it_is_in_jpeg_is_the_very_jpeg_it_keeps(
+    jxl_client: TestClient, tmp_path: Path
+) -> None:
+    holiday = tmp_path / "Holiday"
+    jpeg = _jpeg(holiday / "IMG_4821.JPG", orientation=6, where=False).read_bytes()
+    shot = _jpeg(holiday / "Screenshot 1.JPG", quality=90, size=(1600, 1200), where=False)
+    shot_bytes = shot.read_bytes()
+    add(jxl_client, holiday)
+    assert _shrink(jxl_client, _review(jxl_client))["done"] == 2
+    shown = _shown(jxl_client)
+    picture, screenshot = shown["IMG_4821.jxl"]["id"], shown["Screenshot 1.jxl"]["id"]
+
+    plan = jxl_client.post(f"/pictures/{picture}/plan", json={}).json()
+    saved = _saved_as_it_is(jxl_client, picture)
+
+    assert (plan["format"], plan["formatQuality"]) == ("JPEG", 95)  # its JPEG's own quality
+    assert saved == holiday / "IMG_4821.jpg"
+    assert saved.read_bytes() == jpeg  # the very JPEG, byte for byte: not made again
+    # Asked for more than it was saved at, it can't come back better: the very JPEG again.
+    assert _saved_as_it_is(jxl_client, picture, quality=100).read_bytes() == jpeg
+    # Asked for less, it's made smaller, at that quality; and another format is made, as before.
+    smaller = _saved_as_it_is(jxl_client, picture, quality=70)
+    assert smaller.read_bytes() != jpeg
+    assert smaller.stat().st_size < len(jpeg)
+    png = _saved_as_it_is(jxl_client, picture, format="PNG", quality=None)
+    with Image.open(png) as kept, Image.open(holiday / "IMG_4821.jpg") as very:
+        assert kept.format == "PNG"
+        assert kept.size == (600, 800)  # turned upright, as everything made is
+        assert very.size == (800, 600)  # the very JPEG, its turn in its EXIF as it was
+    # A JPEG XL is a JPEG inside, whatever it shows: Save starts at JPEG, the very JPEG again.
+    shot_plan = jxl_client.post(f"/pictures/{screenshot}/plan", json={}).json()
+    assert (shot_plan["format"], shot_plan["formatQuality"]) == ("JPEG", 90)
+    assert _saved_as_it_is(jxl_client, screenshot).read_bytes() == shot_bytes
+
+
+def test_an_hdr_photos_jpeg_xl_saved_as_it_is_is_its_very_jpeg_gain_map_and_all(
+    jxl_client: TestClient, tmp_path: Path
+) -> None:
+    holiday = tmp_path / "Holiday"
+    holiday.mkdir()
+    lamp = holiday / "Lamp.jpg"
+    lamp.write_bytes(hdr_files.hdr_jpeg_of(photo_like((800, 600)), quality=95))
+    jpeg = lamp.read_bytes()
+    add(jxl_client, holiday)
+    _shrink(jxl_client, _review(jxl_client))
+    picture = _shown(jxl_client)["Lamp.jxl"]["id"]
+
+    whole = _saved_as_it_is(jxl_client, picture)
+    flat = _saved_as_it_is(jxl_client, picture, keepHdr=False)
+
+    assert whole.read_bytes() == jpeg  # its gain map in it, bit for bit
+    assert flat.read_bytes() != jpeg  # its HDR left out: made again, as before, without it
+    assert hdr_module.facts(flat).state == "none"
+
+
+def test_a_gain_map_mado_cant_read_goes_only_where_its_hdr_is_kept(
+    jxl_client: TestClient, tmp_path: Path
+) -> None:
+    # Save can't keep a gain map it can't read, and its dialog says it's saved as an ordinary
+    # picture (keeping no HDR): so it's made again; a batch keeping HDR gives back the very JPEG.
+    holiday = tmp_path / "Holiday"
+    holiday.mkdir()
+    lamp = holiday / "PXL_1204.jpg"
+    lamp.write_bytes(hdr_files.ultra_hdr_jpeg((1600, 1200), version="2.0", pieces=("xmp",)))
+    jpeg = lamp.read_bytes()
+    add(jxl_client, holiday)
+    assert _shrink(jxl_client, _review(jxl_client))["done"] == 1
+    picture = _shown(jxl_client)["PXL_1204.jxl"]["id"]
+
+    as_the_dialog_asks = _saved_as_it_is(jxl_client, picture, keepHdr=False)
+    kept = _saved_as_it_is(jxl_client, picture, keepHdr=True)
+
+    assert as_the_dialog_asks.read_bytes() != jpeg
+    assert hdr_module.facts(as_the_dialog_asks).state == "none"
+    assert kept.read_bytes() == jpeg
+
+
+def test_a_jpeg_xl_naming_the_people_in_it_is_made_again(
+    jxl_client: TestClient, tmp_path: Path
+) -> None:
+    # Face tags another app wrote into its XMP, with names: Save never writes who's in a picture
+    # into the copy it makes, which is what gets shared, so it isn't the very JPEG.
+    holiday = tmp_path / "Holiday"
+    plain = _jpeg(holiday / "IMG_4823.JPG", where=False)
+    tagged = with_segments(
+        plain.read_bytes(),
+        segment(0xE1, b"http://ns.adobe.com/xap/1.0/\x00" + _FACES),
+    )
+    plain.write_bytes(tagged)
+    add(jxl_client, holiday)
+    _shrink(jxl_client, _review(jxl_client))
+    picture = _shown(jxl_client)["IMG_4823.jxl"]["id"]
+
+    saved = _saved_as_it_is(jxl_client, picture)
+
+    assert saved.read_bytes() != tagged
+    assert not names_someone(saved.read_bytes())
+
+
+_FACES = (
+    b'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description'
+    b' xmlns:mwg-rs="http://www.metadataworkinggroup.com/schemas/regions/"'
+    b' xmlns:stArea="http://ns.adobe.com/xmp/sType/Area#"><mwg-rs:Regions'
+    b' rdf:parseType="Resource"><mwg-rs:RegionList><rdf:Bag><rdf:li><rdf:Description'
+    b' mwg-rs:Name="Ana" mwg-rs:Type="Face"/></rdf:li></rdf:Bag></mwg-rs:RegionList>'
+    b"</mwg-rs:Regions></rdf:Description></rdf:RDF></x:xmpmeta>"
+)
+
+
+def test_a_jpeg_xls_location_goes_with_its_jpeg_only_when_kept(
+    jxl_client: TestClient, tmp_path: Path
+) -> None:
+    holiday = tmp_path / "Holiday"
+    jpeg = _jpeg(holiday / "IMG_4822.JPG").read_bytes()  # where it was taken, in its EXIF
+    add(jxl_client, holiday)
+    _shrink(jxl_client, _review(jxl_client))
+    picture = _shown(jxl_client)["IMG_4822.jxl"]["id"]
+
+    unkept = _saved_as_it_is(jxl_client, picture)  # where it was taken isn't kept unless asked
+    kept = _saved_as_it_is(jxl_client, picture, keepLocation=True)
+    unticked = _saved_as_it_is(jxl_client, picture, keepLocation=True, keepCamera=False)
+
+    assert unkept.read_bytes() != jpeg  # made again, as before, so its location stays behind
+    with Image.open(unkept) as made_again:
+        described = made_again.getexif()
+        assert described[0x010F] == "Lumen"  # the camera kept, as Save keeps it
+        assert not described.get_ifd(0x8825)  # but no GPS
+    assert kept.read_bytes() == jpeg  # kept, it's the very JPEG
+    with Image.open(unticked) as bare:
+        assert not bare.getexif()  # the camera's details left out: made again without them
+
+
+def test_two_pictures_heading_for_one_new_name_are_counted_once(
+    jxl_client: TestClient, tmp_path: Path
+) -> None:
+    holiday = tmp_path / "Holiday"
+    _jpeg(holiday / "IMG_1.JPEG")
+    _jpeg(holiday / "IMG_1.JPG")  # both would be IMG_1.jxl, and IMG_1.avif
+    add(jxl_client, holiday)
+
+    review = _review(jxl_client)
+
+    for way in ("exact", "smaller"):
+        found = review[way]
+        assert found["pictures"] == 1, way  # what Shrink says it shrinks, exactly
+        assert found["folders"][0]["pictures"] == 1
+        [taken] = found["stays"]
+        assert (taken["why"], taken["count"], taken["names"]) == ("taken", 1, ["IMG_1.JPG"])
+        assert taken["label"].startswith("Another picture has the same new name")
+
+    done = _shrink(jxl_client, review)
+
+    assert (done["done"], done["left"]) == (1, [])  # nothing left over that the review didn't say
+    assert sorted(each.name for each in holiday.iterdir()) == ["IMG_1.JPG", "IMG_1.jxl"]
+    # Ticked alone next, its new name is another picture's still, though that one isn't picked.
+    alone = _review(jxl_client, how="ticked", ids=[_shown(jxl_client)["IMG_1.JPG"]["id"]])
+    assert alone["exact"]["pictures"] == 0
+    assert [each["why"] for each in alone["exact"]["stays"]] == ["taken"]
+
+
+def test_a_new_name_a_record_keeps_is_seen_by_the_review_and_a_files_as_it_shrinks(
+    jxl_client: TestClient, tmp_path: Path, conn_: sqlite3.Connection
+) -> None:
+    holiday = tmp_path / "Holiday"
+    for number in range(1, 4):
+        _jpeg(holiday / f"IMG_{number}.JPG")
+    (holiday / "IMG_3.JPG.xmp").write_text("<x:xmpmeta/>", encoding="utf-8")
+    lone = holiday / "IMG_2.jxl"  # a JPEG XL deleted, its record kept while it waits to come back
+    lone.write_bytes(b"made before")
+    add(jxl_client, holiday)
+    with conn_:
+        conn_.execute(
+            "UPDATE pictures SET gone_at = '2026-12-02T09:00:00' WHERE path = ?", (str(lone),)
+        )
+    lone.unlink()
+    # A sidecar left behind with the name IMG_3's own sidecar would take: no picture's record.
+    (holiday / "IMG_3.jxl.xmp").write_text("<x:xmpmeta/>", encoding="utf-8")
+
+    review = _review(jxl_client)
+
+    assert review["exact"]["pictures"] == 2  # IMG_1.JPG and IMG_3.JPG
+    [taken] = [each for each in review["exact"]["stays"] if each["why"] == "taken"]
+    assert taken["names"] == ["IMG_2.JPG"]
+
+    done = _shrink(jxl_client, review)
+
+    assert done["done"] == 1
+    [left] = done["left"]
+    assert left["name"] == "IMG_3.JPG"
+    assert "A file named IMG_3.jxl.xmp is there already" in left["why"]
+
+
 def test_a_raw_and_its_jpeg_keep_sharing_a_name(jxl_client: TestClient, tmp_path: Path) -> None:
     holiday = tmp_path / "Holiday"
     _jpeg(holiday / "IMG_4821.JPG")
@@ -259,12 +472,13 @@ def test_the_small_things_each_leave_the_original_as_it_is_saying_why(
     changed = _jpeg(holiday / "IMG_1.JPG")
     held = _jpeg(holiday / "IMG_2.JPG")
     taken = _jpeg(holiday / "IMG_3.JPG")
-    (holiday / "IMG_3.jxl").write_bytes(b"another file with the name")
     small = holiday / "IMG_4.JPG"
     photo_like((64, 48)).save(small, "JPEG", quality=60)
     failing = _png(holiday / "Drawing.png")
     add(jxl_client, holiday)
     review = _review(jxl_client)
+    assert review["exact"]["pictures"] == 5
+    (holiday / "IMG_3.jxl").write_bytes(b"another file with the name, since the review")
     review_smaller = review
     os.utime(changed, ns=(changed.stat().st_atime_ns, changed.stat().st_mtime_ns + 10**9))
     real_check = shrinking_module.check

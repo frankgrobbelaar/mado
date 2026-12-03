@@ -997,31 +997,31 @@ class People:
                 self.join(conn, other[0], whose)
                 return other[0]
             if other is not None:  # a face on its own who's them
+                person = other[0]
                 with conn:
                     conn.execute(
-                        "UPDATE faces SET person_id = ?, placed = 1 WHERE id = ?", (other[0], face)
+                        "UPDATE faces SET person_id = ?, placed = 1 WHERE id = ?", (person, face)
                     )
                     conn.execute(
-                        "DELETE FROM refused WHERE face_id = ? AND person_id = ?", (face, other[0])
+                        "DELETE FROM refused WHERE face_id = ? AND person_id = ?", (face, person)
                     )
-                self._changed(other[0])
-                return other[0]
-            if whose is not None:
+            elif whose is not None:
                 with conn:
                     conn.execute("UPDATE people SET name = ? WHERE id = ?", (cleaned, whose))
                 return whose
-            with conn:
-                person = _made(
-                    conn.execute(
-                        "INSERT INTO people (name, made_at) VALUES (?, ?)",
-                        (cleaned, self._now().isoformat(timespec="seconds")),
+            else:
+                with conn:
+                    person = _made(
+                        conn.execute(
+                            "INSERT INTO people (name, made_at) VALUES (?, ?)",
+                            (cleaned, self._now().isoformat(timespec="seconds")),
+                        )
                     )
-                )
-                conn.execute(
-                    "UPDATE faces SET person_id = ?, placed = 1 WHERE id = ?", (person, face)
-                )
+                    conn.execute(
+                        "UPDATE faces SET person_id = ?, placed = 1 WHERE id = ?", (person, face)
+                    )
             self._changed(person)
-        self.group(conn)
+        self.group(conn)  # the faces waiting compared with them now, as the owner said it
         return person
 
     def _there(self, conn: sqlite3.Connection, person: int) -> sqlite3.Row:

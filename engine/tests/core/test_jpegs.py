@@ -20,6 +20,8 @@ from mado.core.gainmap import (
 from mado.core.jpegs import (
     JpegError,
     head,
+    names_a_place,
+    names_someone,
     segment,
     segments,
     ultra_hdr,
@@ -141,3 +143,109 @@ def test_segments_go_after_the_apps() -> None:
 def test_a_segment_too_big() -> None:
     with pytest.raises(JpegError, match="too big"):
         segment(0xE1, bytes(70000))
+
+
+XMP = b"http://ns.adobe.com/xap/1.0/\x00"
+
+
+def _with_xmp(data: bytes, packet: bytes) -> bytes:
+    return with_segments(data, segment(0xE1, XMP + packet))
+
+
+class TestWhereItWasTaken:
+    """What a picture made by Save leaves out unless the owner keeps where it was taken: GPS, in
+    its EXIF or its XMP, and a place's name in its XMP or its IPTC; and whatever follows its
+    picture, as a picture made writes none of it."""
+
+    def test_a_jpeg_saying_nothing_of_where_names_no_place(self) -> None:
+        camera = Image.Exif()
+        camera[0x010F], camera[0x0110] = "Lumen", "X100"
+        assert not names_a_place(jpeg(picture((32, 24))))
+        assert not names_a_place(jpeg(picture((32, 24)), exif=camera.tobytes()))
+
+    def test_gps_in_its_exif_names_one(self) -> None:
+        described = Image.Exif()
+        described.get_ifd(0x8825).update(
+            {1: "S", 2: (33.0, 55.0, 0.0), 3: "E", 4: (18.0, 25.0, 0.0)}
+        )
+        assert names_a_place(jpeg(picture((32, 24)), exif=described.tobytes()))
+
+    def test_gps_saying_only_its_own_version_names_none(self) -> None:
+        # A camera with its GPS off writes the version alone: nothing of where.
+        described = Image.Exif()
+        described.get_ifd(0x8825)[0] = b"\x02\x03\x00\x00"
+        assert not names_a_place(jpeg(picture((32, 24)), exif=described.tobytes()))
+
+    def test_gps_or_a_places_name_in_its_xmp_names_one(self) -> None:
+        plain = jpeg(picture((32, 24)))
+        for said in (
+            b'<rdf:Description exif:GPSLatitude="33,55.0S" exif:GPSLongitude="18,25.0E"/>',
+            b'<rdf:Description photoshop:City="Harbourtown"/>',
+            b"<Iptc4xmpCore:Location>Old pier</Iptc4xmpCore:Location>",
+            b'<rdf:Description photoshop:Country="Nowhereland"/>',
+            b'<rdf:Description drone:GpsLatitude="-33.91"/>',  # a drone maker's own spelling
+        ):
+            assert names_a_place(_with_xmp(plain, said)), said
+
+    def test_an_hdr_photos_own_xmp_names_none(self) -> None:
+        # Its gain map, the second picture after its own, is read as it is: it says nothing.
+        data = ultra_hdr(jpeg(picture((160, 120))), gain_map((40, 30)), INFO)
+        assert not names_a_place(data)
+        assert not names_a_place(jpeg(picture((32, 24))) + bytes(64))  # padding after it
+
+    def test_a_second_picture_after_it_is_read_too(self) -> None:
+        described = Image.Exif()
+        described.get_ifd(0x8825).update({2: (33.0, 55.0, 0.0), 4: (18.0, 25.0, 0.0)})
+        other_eye = jpeg(picture((32, 24)), exif=described.tobytes())
+        assert names_a_place(jpeg(picture((32, 24))) + other_eye)
+
+    def test_a_motion_photos_video_after_it_may_name_one(self) -> None:
+        # A phone's video after its picture keeps where it was shot, as Mado can't read.
+        video = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + bytes(32)
+        assert names_a_place(jpeg(picture((32, 24))) + video)
+
+    def test_iptcs_fields_name_places(self) -> None:
+        city = b"\x1c\x02\x5a\x00\x0bHarbourtown"
+        resource = b"8BIM\x04\x04\x00\x00" + len(city).to_bytes(4, "big") + city
+        data = with_segments(
+            jpeg(picture((32, 24))), segment(0xED, b"Photoshop 3.0\x00" + resource)
+        )
+        assert names_a_place(data)
+
+    def test_a_damaged_exif_may_name_one(self) -> None:
+        # What can't be read can't be said to name no place: Save makes the picture again.
+        data = with_segments(jpeg(picture((32, 24))), segment(0xE1, b"Exif\x00\x00not a TIFF"))
+        assert names_a_place(data)
+
+
+class TestWhoIsInIt:
+    """Who's in a picture, by name, as Save never writes into one: a face region's name another
+    app wrote into its XMP, and IPTC's persons shown, in it or a second picture after it."""
+
+    def test_a_jpeg_without_face_tags_names_no_one(self) -> None:
+        assert not names_someone(jpeg(picture((32, 24))))
+        assert not names_someone(ultra_hdr(jpeg(picture((160, 120))), gain_map((40, 30)), INFO))
+        video = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + bytes(32)
+        assert not names_someone(jpeg(picture((32, 24))) + video)  # a video says no name
+
+    def test_a_face_region_without_a_name_names_no_one(self) -> None:
+        # As a phone writes the faces it found: where they are, never who.
+        unnamed = (
+            b'<mwg-rs:Regions rdf:parseType="Resource"><mwg-rs:RegionList><rdf:Bag><rdf:li'
+            b' mwg-rs:Type="Face"/></rdf:Bag></mwg-rs:RegionList></mwg-rs:Regions>'
+        )
+        assert not names_someone(_with_xmp(jpeg(picture((32, 24))), unnamed))
+
+    def test_a_face_regions_name_and_persons_shown_name_someone(self) -> None:
+        plain = jpeg(picture((32, 24)))
+        for said in (
+            b'<mwg-rs:RegionList><rdf:Bag><rdf:li mwg-rs:Name="Ana" mwg-rs:Type="Face"/>'
+            b"</rdf:Bag></mwg-rs:RegionList>",
+            b'<MP:RegionInfo><MPRI:Regions><rdf:Bag><rdf:li MPReg:PersonDisplayName="Ana"/>'
+            b"</rdf:Bag></MPRI:Regions></MP:RegionInfo>",
+            b"<Iptc4xmpExt:PersonInImage><rdf:Bag><rdf:li>Ana</rdf:li></rdf:Bag>"
+            b"</Iptc4xmpExt:PersonInImage>",
+        ):
+            assert names_someone(_with_xmp(plain, said)), said
+        tagged = _with_xmp(plain, b'<Iptc4xmpExt:PersonInImage rdf:resource="Ana"/>')
+        assert names_someone(plain + tagged)  # in a second picture after it

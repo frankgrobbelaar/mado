@@ -27,7 +27,9 @@ from mado.people import People
 from mado.quarantine import Quarantine
 from mado.search import Search
 from tests.conftest import TOKEN, add, made_app
+from tests.fake_captions import FakeFlorence
 from tests.fake_faces import FakeFaces, drawn
+from tests.fake_search import FakeSiglip, FakeWords
 
 Box = tuple[int, int, int, int]
 LEFT: Box = (60, 80, 120, 150)
@@ -255,6 +257,35 @@ def test_a_face_named_as_someone_known_joins_them(client: TestClient, tmp_path: 
     assert second["name"] == "Dev"
 
 
+def test_a_face_on_its_own_named_as_someone_known_is_grouped_at_once(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    # As everything else the owner says: the faces waiting are compared with that person at
+    # once, not at the background reader's next turn, which waits for a wake once it's all read.
+    pictures = {**FAMILY, "dunes.png": {"dev": LEFT}, "hill.png": {"dev": RIGHT}}
+    turned_on(client, tmp_path / "Family", pictures)
+    ids = ids_by_name(client)
+    first = client.get(f"/pictures/{ids['dunes.png']}/faces").json()["faces"][0]
+    dev = client.put(f"/faces/{first['id']}/name", json={"name": "Dev"}).json()
+    second = client.get(f"/pictures/{ids['hill.png']}/faces").json()["faces"][0]
+    assert client.post(f"/faces/{second['id']}/not").status_code == 200  # on its own now
+    people = people_of(client)
+    grouping = people.group
+    grouped: list[bool] = []
+
+    def group(conn: sqlite3.Connection) -> bool:
+        grouped.append(True)
+        return grouping(conn)
+
+    monkeypatch.setattr(people, "group", group)
+
+    again = client.put(f"/faces/{second['id']}/name", json={"name": "Dev"})
+
+    assert again.status_code == 200, again.text
+    assert again.json()["id"] == dev["id"]
+    assert grouped
+
+
 def test_hidden_people_are_left_out_of_the_page_and_search(client: TestClient, tmp_path: Path):
     turned_on(client, tmp_path / "Family")
     first = client.get("/people").json()["people"][0]
@@ -474,6 +505,61 @@ def test_reading_for_faces_pauses_with_the_background_reader(
     client.post("/search/resume")
     read_all(client)
     assert faces.found == 6
+
+
+def test_reading_for_faces_once_done_isnt_looked_for_again_at_each_captions_turn(
+    paths: DataPaths,
+    quarantine: Quarantine,
+    faces: FakeFaces,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    # Every picture read for faces, captions written four a turn after it: people looks for
+    # pictures to read once it's done, not again at each of captions' turns, till something wakes
+    # the reader (a scan ended, people turned on) or a while has gone by.
+    captioner = FakeFlorence()
+    app = made_app(
+        paths,
+        quarantine,
+        faces=faces,
+        describer=FakeSiglip(),
+        words=FakeWords({}),
+        captioner=captioner,
+    )
+    headers = {"Authorization": f"Bearer {TOKEN}"}
+    with TestClient(app, base_url="http://127.0.0.1", headers=headers) as client:
+        people = people_of(client)
+        looked = people._waiting  # pyright: ignore[reportPrivateUsage]
+        found_none: list[int] = []
+
+        def waiting(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+            rows = looked(conn)
+            if not rows:
+                found_none.append(len(captioner.written))
+            return rows
+
+        monkeypatch.setattr(people, "_waiting", waiting)
+        assert client.put("/people/state", json={"on": True}).status_code == 200
+        pictures = {f"picnic {number}.png": {"ana": LEFT} for number in range(16)}
+        add(client, library(tmp_path / "Family", pictures))
+        read_all(client)
+
+        assert len(captioner.written) == 16  # four turns of captions
+        # It looked and found nothing before captions began, as each wake asked it to, and never
+        # again between their turns (which looked once a turn, after 4, 8, 12 and 16).
+        assert found_none
+        assert [after for after in found_none if after > 0] == [], found_none
+
+
+def test_a_new_picture_is_read_for_faces_after_the_others_were(client: TestClient, tmp_path: Path):
+    root = tmp_path / "Family"
+    turned_on(client, root)
+    drawn({"cai": LEFT}).save(root / "picnic 2.png")  # a picture new since
+
+    rescan(client)
+
+    new = ids_by_name(client)["picnic 2.png"]
+    assert len(client.get(f"/pictures/{new}/faces").json()["faces"]) == 1
 
 
 def test_the_export_has_names_and_groupings_never_a_faces_numbers(

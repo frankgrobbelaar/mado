@@ -74,7 +74,8 @@ owner is looking at comes before either, and a page opened while four are writte
 one being written, not the four. Search's own work, once it has none, isn't asked for again till
 the next wake (a scan ended, a model came, the owner's choice) or 30 seconds on (pictures a long
 scan reads meanwhile), so writing captions doesn't look through the whole library for it every
-four pictures; a page waiting for its caption only nudges the thread (`Search.nudge`), as nothing
+four pictures, nor for people's faces once they're all read ([people.md](people.md)); a page
+waiting for its caption only nudges the thread (`Search.nudge`), as nothing
 new came for search to read. Whatever goes wrong with one picture never stops the thread: one
 asked about that hits a problem nobody foresaw is let go (its page offers Describe it again), and
 one whose record goes while its caption is written (its folder taken out) is let go too.
@@ -249,6 +250,11 @@ Best on the card and Florence-2's parts on the card; scanned in 44 s):
 
 Search's readers and Florence-2 held 1,683 MB of the card together (Florence-2's parts 812 MB of
 it). No picture failed.
+
+**How far they've got**, which the window asks with search's every few seconds: 19 ms on a made-up
+library of 20,000 pictures, where counting a folder at a time through the folders' index and
+looking up each picture's caption apart took 159 ms, and 536 ms with 40 pictures that couldn't be
+read (search.md, "Its progress on a big library").
 
 **Search with captions against without** (the 300 round-three scenes among the 1,000, each kind
 searched for by a description, a few words and a paraphrase, 900 searches; past SigLIP's cut, and

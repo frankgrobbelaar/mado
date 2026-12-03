@@ -474,18 +474,27 @@ mod tests {
 
     #[test]
     fn waits_on_while_the_engine_says_it_is_still_working() {
-        let pause = Duration::from_millis(60);
-        let stdout = Slowly::new(&[WORKING, WORKING, WORKING, WORKING, READY], pause);
-        let patience = Duration::from_millis(150); // less than it takes in all, more than a pause
+        // Each silence is a tenth of the patience, so a busy PC keeping the reader waiting for its
+        // turn (a quarter of a second at worst, measured with every core busy) still leaves it far
+        // inside; all of them together are more than the patience, so only the engine saying it's
+        // working keeps the shell waiting.
+        let patience = Duration::from_secs(1);
+        let mut lines = vec![WORKING; 11];
+        lines.push(READY);
+        let stdout = Slowly::new(&lines, patience / 10);
+        let started = Instant::now();
         assert!(matches!(
             wait_for_port(stdout, patience, |_, _, _| {}),
             Ok((51234, _))
         ));
+        assert!(started.elapsed() > patience, "it waited past its patience");
     }
 
     #[test]
     fn gives_up_on_an_engine_that_is_silent_too_long() {
-        let stdout = Slowly::new(&[READY], Duration::from_millis(400));
+        // Its ready line comes long after the patience runs out, so a busy PC waking the shell a
+        // while late still finds nothing said; the test is over at the patience, its reader left.
+        let stdout = Slowly::new(&[READY], Duration::from_secs(5));
         assert!(matches!(
             wait_for_port(stdout, Duration::from_millis(100), |_, _, _| {}),
             Err(NotReady::TimedOut)

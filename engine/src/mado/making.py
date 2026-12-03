@@ -42,7 +42,7 @@ import numpy as np
 import numpy.typing as npt
 from PIL import Image
 
-from mado import encode, hardware, hdr, history, own_looks, own_styles
+from mado import encode, hardware, hdr, history, jpegxl, own_looks, own_styles
 from mado.ai import (
     BIREFNET,
     COLOURER,
@@ -85,13 +85,14 @@ from mado.core.gains import painted as gains_painted
 from mado.core.gains import restored as gains_restored
 from mado.core.gains import sized as gains_sized
 from mado.core.hardware import Place, overlap_for, tile_for
+from mado.core.jpegs import JpegError, names_a_place, names_someone
 from mado.core.kind import Kind, guess
 from mado.core.looks import Look
 from mado.core.masks import Mask
 from mado.core.models import Quality
 from mado.core.naming import EXTENSIONS, aside_name, new_name, replacement_name
 from mado.core.painting import Painting, Style, classic, mixed
-from mado.core.quality import HDR_FORMATS, Format
+from mado.core.quality import HDR_FORMATS, Format, gives_back_its_jpeg
 from mado.core.recipe import Plan, Recipe, Sizing, Styling, plan
 from mado.core.restore import Colours, RestoreError, Restoring, colours_of, restoring_from
 from mado.core.restore import Kind as ColourKind
@@ -973,6 +974,38 @@ def write(
     return path.stat().st_size
 
 
+def its_jpeg(picture: Picture, saving: Saving, seen: Seen) -> bytes | None:
+    """The very JPEG a JPEG XL keeps, when saving it as it is in JPEG gives that back, byte for
+    byte: asked for at the quality it was saved at or more, its date and camera's details and
+    its colours kept, its HDR kept (or no gain map in it, read or not), where it was taken kept
+    (or not said), and no one in it named (face tags another app wrote, which Save never writes
+    into a copy). None when it's made as before, so nothing left unticked goes with it."""
+    if picture.format != jpegxl.FORMAT or saving.format != "JPEG":
+        return None
+    try:
+        jpeg = jpegxl.jpeg_of(picture.path)
+        placed, named = names_a_place(jpeg), names_someone(jpeg)
+    except OSError, JpegError:
+        return None  # made as before, which says what's wrong with it
+    leaves_out = (
+        not saving.keep_camera
+        or not saving.keep_colours
+        or (seen.hdr != "none" and not saving.keep_hdr)
+        or (placed and not saving.keep_location)
+        or named
+    )
+    return jpeg if gives_back_its_jpeg(saving.quality, seen.jpeg, leaves_out=leaves_out) else None
+
+
+def write_its_jpeg(jpeg: bytes, path: Path) -> int:
+    """Writes the very JPEG a picture keeps to `path`, checks it came out byte for byte, and says
+    how many bytes it came to. Raises encode.SaveError, or OSError as writing it does."""
+    path.write_bytes(jpeg)
+    if path.read_bytes() != jpeg:
+        raise encode.SaveError("The picture didn't come out whole, so Mado didn't keep it.")
+    return len(jpeg)
+
+
 def into(saving: Saving, original: Path) -> Path:
     """The folder a picture made is saved in: beside its original (or in its place), a folder by
     name beside it ("Edited"), or a folder of its own."""
@@ -1657,6 +1690,19 @@ class Maker:
         as_is = bool(order.get("as_is"))  # saved as it is: something to save, with nothing made
         if made.empty and not as_is:
             raise JobError(nothing_to_make(recipe))
+        kept_jpeg = its_jpeg(picture, saving, seen) if as_is and made.empty else None
+        if kept_jpeg is not None:  # a JPEG XL saved as it is: the JPEG it keeps, not made again
+            report("saving", 0.0)
+            saved = self._keep(
+                lambda partial: write_its_jpeg(kept_jpeg, partial),
+                picture,
+                Naming.of(made),
+                saving,
+                conn=conn,
+                job_id=job_id,
+            )
+            report("saving", 1.0)
+            return saved.path
         if waiting_for(made, self._ai):
             raise JobError(
                 "It needs a model Mado downloads the first time it's asked for. Download it on "

@@ -1430,8 +1430,11 @@ Everything decided so far. Don't ask again; change only with the owner.
   from the app that made it or a chunk a WebP can't keep (its own gamma or primaries, a provenance
   claim), a TIFF with a tag a WebP can't keep (Photoshop's layers, IPTC), a grey colour profile,
   under Smaller a JPEG holding more than its picture, EXIF, XMP and profile (a comment, IPTC,
-  extended XMP, a second picture, a motion photo's video after its end), and any picture the new
-  file wouldn't make at least a tenth and 16 KB smaller, each said. The new file keeps the name
+  extended XMP, a second picture, a motion photo's video after its end), a picture whose new name
+  is another's (a picture beside it, or one deleted and waiting in quarantine) or another takes
+  first (IMG_1.JPG beside IMG_1.JPEG, both IMG_1.jxl; the review lists it, so Shrink's count is
+  exact), and any picture the new file wouldn't make at least a tenth and 16 KB smaller, each said.
+  The new file keeps the name
   before the extension (`IMG_4821.jxl`, so a RAW and its JPEG still pair; a sidecar named after the
   whole name is renamed with it), the EXIF (an AVIF's turn as `irot`), XMP, colour profile and the
   file's own three times (created through `SetFileTime`), so the Library's order stays. libjxl is
@@ -1443,8 +1446,12 @@ Everything decided so far. Don't ask again; change only with the owner.
   the JPEG rebuilt from it (the scan, thumbnails, every tool, Save, duplicates, search, an HDR
   photo's gain map), the window showing its rebuilt JPEG at full size as WebView2 can't show JPEG
   XL; one made from pixels doesn't open, saying so, and one read before libjxl is here waits for it.
-  Save makes a JPEG XL picture a JPEG (Mado writes no JPEG XL from pixels), at its JPEG's quality
-  when saved as it is. Asked for from the Library's menus, as renaming is (a folder's ⋮ "Shrink
+  Save makes a JPEG XL picture a JPEG (Mado writes no JPEG XL from pixels), starting at JPEG
+  whatever it shows; saved as it is, it's the very JPEG it keeps, byte for byte, while what it holds
+  is kept (its date and camera, colours, HDR, and where it was taken when it says), it names no one
+  (another app's face tags with names) and its quality or more is asked, else it's made again at
+  the quality chosen, so nothing unticked goes with it.
+  Asked for from the Library's menus, as renaming is (a folder's ⋮ "Shrink
   pictures…", All pictures' ⋮ "Shrink the library…", the ticked bar's "Shrink…"); the review is
   `/shrink` in renaming's patterns: both ways at once, what opens the new files said plainly beside
   the choice (Photos needs Microsoft's free JPEG XL Image Extension; Edge, Chrome and most phones
@@ -1629,7 +1636,8 @@ Everything decided so far. Don't ask again; change only with the owner.
   a second a picture of background work, while a DirectML session keeps its share of the card for
   good (0.27 GB, one a shape, as YuNet takes every picture's shape) and its one lock would make the
   queue and edits wait. Reading is search's background reader's (`mado/search.py`'s `also`): a few
-  pictures a turn after each of search's, pausing with search's Pause, never a picture from outside
+  pictures a turn after each of search's, pausing with search's Pause; once it finds nothing, it
+  isn't asked again till the next wake or 30 s on (as search's isn't); never a picture from outside
   the library, in a quarantine, that won't open or marked as damaged, nor one on a drive away; again
   once a file changes. Each picture is decoded at 2048 at most, YuNet looks at it with its longer
   side at 1280 and at 320 (sides padded to 32), finds of 0.9 and more kept and joined; a face cut

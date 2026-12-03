@@ -9,7 +9,7 @@ import sqlite3
 import threading
 import time
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
@@ -243,6 +243,42 @@ def test_a_picture_that_cant_be_read_is_left_and_the_others_are_read(
         state = client.get("/search/state").json()
         assert (state["read"], state["of"], state["failed"]) == (2, 3, 1)
         assert kinds(found(client, "green")) == {"described": ["Green wall.png"]}
+
+
+def test_the_pictures_that_couldnt_be_read_are_counted_as_their_files_are_now(
+    conn: sqlite3.Connection,
+):
+    # Each skipped by its number and its file then (search's and captions' alike): one still so
+    # is counted; one changed since, one the scan hasn't read and one gone aren't; one on a drive
+    # away is counted once it's back; a picture skipped again at another version, once.
+    pictures = [(1, 1, True, False), (2, 1, True, False), (3, 2, True, False)]
+    pictures += [(4, 1, False, False), (5, 1, True, True)]
+    with conn:
+        conn.executemany(
+            "INSERT INTO folders (id, path, added_at) VALUES (?, ?, '2026-12-01T09:00:00')",
+            [(1, r"D:\Phone"), (2, r"F:\Trip")],
+        )
+        for number, folder, read, gone in pictures:
+            conn.execute(
+                """INSERT INTO pictures (id, folder_id, path, dir, name, size, modified, found_at,
+                       seen_at, gone_at, read_at, taken_at, taken_from)
+                   VALUES (?, ?, ?, '', ?, 100, 1000, '2026-12-01T09:00:00',
+                           '2026-12-01T09:00:00', ?, ?, '2026-11-14T18:42:07', 'file')""",
+                (
+                    number,
+                    folder,
+                    rf"D:\Phone\IMG_{number}.JPG",
+                    f"IMG_{number}.JPG",
+                    "2026-12-02T09:00:00" if gone else None,
+                    "2026-12-01T09:05:00" if read else None,
+                ),
+            )
+    skipped = [(1, 100, 1000), (1, 90, 900), (2, 100, 999), (3, 100, 1000)]
+    skipped += [(4, 100, 1000), (5, 100, 1000)]
+
+    assert search.still_failing(conn, skipped, {2}) == 1
+    assert search.still_failing(conn, skipped, set()) == 2
+    assert search.still_failing(conn, [], set()) == 0
 
 
 def test_a_picture_that_couldnt_be_read_is_tried_again_after_the_next_scan(
@@ -760,6 +796,53 @@ def test_reading_on_the_card_rests_while_the_queue_makes_a_picture(tmp_path: Pat
 
     assert rested >= 0.15  # nine times its turn
     assert time.perf_counter() - began < 0.05
+
+
+class _InTurn:
+    """Reading done in turn with search's (people's faces): reads for `turns` turns, then has
+    nothing to read."""
+
+    def __init__(self, turns: int = 0) -> None:
+        self.turns = turns
+        self.asked = 0
+
+    def read_some(self, conn: sqlite3.Connection, stop: Callable[[], bool]) -> bool:
+        self.asked += 1
+        if self.turns:
+            self.turns -= 1
+            return True
+        return False
+
+
+def test_reading_in_turn_that_found_nothing_isnt_looked_for_again_till_woken(
+    paths: DataPaths, conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+):
+    # As search's own: once it finds nothing, captions' turns don't look through the library for
+    # it again, till a wake (a scan ended: a picture new or changed) or 30 seconds on.
+    faces = _InTurn(turns=2)
+    finder = Search(
+        paths,
+        Previews(paths, lambda: None),
+        FakeSiglip(),
+        FakeWords({}),
+        FakeWords({}),
+        ffmpeg=lambda: None,
+        reader=lambda _conn: "fast",
+        now=datetime.now,
+        also=[faces],
+    )
+
+    for _ in range(6):  # turns one after another, nothing new
+        finder._read_some()  # pyright: ignore[reportPrivateUsage]
+    assert faces.asked == 3  # two that read, one that found nothing
+
+    finder.wake()  # a scan ended
+    finder._read_some()  # pyright: ignore[reportPrivateUsage]
+    assert faces.asked == 4
+
+    monkeypatch.setattr(search, "SETTLED", -1.0)  # 30 seconds on
+    finder._read_some()  # pyright: ignore[reportPrivateUsage]
+    assert faces.asked == 5
 
 
 def test_the_card_is_said_busy_only_when_reading_shares_it(

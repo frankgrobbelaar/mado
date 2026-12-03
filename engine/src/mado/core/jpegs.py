@@ -1,6 +1,7 @@
 """A JPEG's pieces, as an HDR photo needs them: its segments up to its picture, the XMP, ISO
 21496-1 and MPF (Multi-Picture Format) segments an Ultra HDR JPEG keeps, where its gain map is,
-and an Ultra HDR JPEG put together from a picture and its gain map. Pure.
+and an Ultra HDR JPEG put together from a picture and its gain map; and whether a JPEG says where
+it was taken, which Save keeps only when asked. Pure.
 
 An Ultra HDR JPEG is two JPEGs one after the other: the picture, then its gain map. The picture
 says there's a second in three ways: its MPF segment lists both (where each starts, counted from
@@ -11,17 +12,33 @@ Mado writes all of it, as Android does, so phones, browsers and Windows read it 
 they look; an app that knows none of it shows the picture.
 """
 
-from collections.abc import Iterator
+import re
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+
+from PIL import Image
 
 from mado.core.gainmap import ISO_URN, ISO_VERSIONS, Info, gain_map_xmp, iso_numbers, primary_xmp
 
 SOI = b"\xff\xd8"
 _XMP = b"http://ns.adobe.com/xap/1.0/\x00"
 _MPF = b"MPF\x00"
+_EXIF = b"Exif\x00\x00"
+_PHOTOSHOP = b"Photoshop 3.0\x00"
+_IPTC = b"8BIM\x04\x04"  # Photoshop's resource that holds IPTC's fields
 _SOS, _EOI = 0xDA, 0xD9
-_APP1, _APP2 = 0xE1, 0xE2
+_APP1, _APP2, _APP13 = 0xE1, 0xE2, 0xED
+_GPS_IFD, _GPS_VERSION = 0x8825, 0x0000
+# Where a picture was taken, in XMP: GPS's numbers (exif:GPSLatitude…, a drone maker's own
+# GpsLatitude) or a place's name (photoshop:City, State and Country; Iptc4xmpCore:Location and
+# CountryCode; Iptc4xmpExt's LocationCreated and LocationShown), whatever its namespace's prefix.
+_XMP_PLACE = re.compile(rb":(?:(?i:gps)\w+|City|State|Country\w*|Location\w*|Sublocation)\b")
+# Who's in a picture, by name, in XMP: a face region's name (the Metadata Working Group's
+# mwg-rs:Name, Microsoft's MPReg:PersonDisplayName) and IPTC's Iptc4xmpExt:PersonInImage. A face
+# region without a name (as phones write them) says no one.
+_XMP_PEOPLE = re.compile(rb"(?:mwg-rs:Name|:PersonDisplayName|:PersonInImage\w*)\b")
 _STANDALONE = {0x01, *range(0xD0, 0xD8)}  # markers with no length: TEM and the restarts
+_RESTARTS = range(0xD0, 0xD8)
 _MOST_PAYLOAD = 65533  # a segment's payload at most
 _MPF_VERSION, _MPF_COUNT, _MPF_ENTRIES = 0xB000, 0xB001, 0xB002
 _PRIMARY = 0x030000  # MPF's attribute for the baseline primary picture
@@ -149,6 +166,86 @@ def mpf_parts(data: bytes, at: int) -> tuple[Part, ...]:
     except JpegError:
         return ()
     return tuple(found)
+
+
+def names_a_place(data: bytes) -> bool:
+    """Whether a JPEG says where it was taken, as a picture Save makes leaves out unless asked:
+    GPS in its EXIF (anything but GPS's version, which a camera with its GPS off writes alone),
+    GPS or a place's name in its XMP, or IPTC's fields, among which are its city, state and
+    country; or what follows its picture, of which a picture made writes nothing: a second
+    picture (an HDR photo's gain map, a 3D camera's other eye) read the same way, and anything
+    else there (a motion photo's video, which keeps where it was shot) taken to name one. An EXIF
+    that can't be read may name one too. Raises JpegError when it isn't a JPEG."""
+    return _said(data, _says_where, after=True)
+
+
+def names_someone(data: bytes) -> bool:
+    """Whether a JPEG names who's in it, as Save never writes into a picture it makes: a face
+    region's name another app wrote into its XMP (Microsoft's, or the Metadata Working Group's) or
+    IPTC's persons shown, in it or a second picture after it. A face region with no name, as
+    phones write them, names no one; nor do keywords, which can't be told from a person's name.
+    Raises JpegError when it isn't a JPEG."""
+    return _said(data, _says_who, after=False)
+
+
+def _said(data: bytes, said: Callable[[int, bytes], bool], *, after: bool) -> bool:
+    """Whether any segment of a JPEG, or of a second picture after it, `said` so; anything else
+    after its picture is taken to say so when `after`."""
+    while True:
+        scan_at = 0
+        for found in segments(data):
+            if found.marker == _SOS:
+                scan_at = found.end
+            elif said(found.marker, data[found.payload]):
+                return True
+        end = end_of(data, scan_at) if scan_at else None
+        rest = data[end:] if end is not None else b""
+        if not rest.strip(b"\0"):
+            return False
+        if not rest.startswith(SOI):
+            return after
+        data = rest
+
+
+def end_of(data: bytes, at: int) -> int | None:
+    """Just past a JPEG's end marker, its scans walked from `at` (the first scan's data); None
+    when it has none."""
+    while (at := data.find(b"\xff", at)) != -1 and at + 1 < len(data):
+        marker = data[at + 1]
+        if marker == 0 or marker == 0xFF or marker in _RESTARTS:
+            at += 1  # a byte stuffed in, fill, or a restart: the scan goes on
+            continue
+        if marker == _EOI:
+            return at + 2
+        if at + 4 > len(data):
+            return None
+        at += 2 + int.from_bytes(data[at + 2 : at + 4], "big")  # a table between scans
+    return None
+
+
+def _says_who(marker: int, payload: bytes) -> bool:
+    """Whether one of a JPEG's segments (its XMP, or XMP's extension) says who's in it."""
+    xmp = marker == _APP1 and not payload.startswith(_EXIF)
+    return xmp and _XMP_PEOPLE.search(payload) is not None
+
+
+def _says_where(marker: int, payload: bytes) -> bool:
+    """Whether one of a JPEG's segments says where it was taken."""
+    if marker == _APP1 and payload.startswith(_EXIF):
+        return _gps_says_where(payload)
+    xmp = marker == _APP1 and _XMP_PLACE.search(payload) is not None  # XMP, or its extension
+    iptc = marker == _APP13 and payload.startswith(_PHOTOSHOP) and _IPTC in payload
+    return xmp or iptc
+
+
+def _gps_says_where(exif: bytes) -> bool:
+    try:
+        read = Image.Exif()
+        read.load(exif)
+        gps = read.get_ifd(_GPS_IFD)
+    except Exception:  # damaged: it can't be said to name no place
+        return True
+    return any(tag != _GPS_VERSION for tag in gps)
 
 
 def size_of(data: bytes) -> tuple[int, int] | None:

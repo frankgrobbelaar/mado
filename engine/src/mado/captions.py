@@ -39,7 +39,7 @@ from mado.directml import ModelError
 from mado.florence import Written
 from mado.pictures import NeedsFfmpegError, NeedsReaderError, PictureGoneError, UnreadableError
 from mado.previews import Previews, Source
-from mado.search import COUNTED, LISTED, away_folders
+from mado.search import COUNTED, LISTED, away_folders, still_failing
 
 log = logging.getLogger(__name__)
 
@@ -407,29 +407,21 @@ class Captions:
         written = of = 0
         for row in conn.execute(
             f"""SELECT p.folder_id, COUNT(*) AS pictures,
-                       SUM(listed AND EXISTS (
-                           SELECT 1 FROM captions AS c
-                           WHERE c.picture_id = p.id AND {WRITTEN})) AS written
-                FROM (SELECT p.*, p.read_at IS NOT NULL AS listed FROM pictures AS p
-                      WHERE {COUNTED}) AS p
-                GROUP BY p.folder_id"""  # noqa: S608 - fixed fragments
+                       SUM(p.read_at IS NOT NULL AND c.picture_id IS NOT NULL) AS written
+                FROM pictures AS p NOT INDEXED
+                LEFT JOIN captions AS c ON c.picture_id = p.id AND {WRITTEN}
+                WHERE {COUNTED} GROUP BY p.folder_id"""  # noqa: S608 - fixed fragments
+            # NOT INDEXED: the folders' index makes SQLite look up every row it counts, as
+            # search's progress and people's found; reading the table through is quicker.
         ):
             done = row["written"] or 0
             written += done
             of += done if row["folder_id"] in gone else row["pictures"]
         with self._lock:
-            skipped = [list(each) for each in self._skipped]
+            skipped = list(self._skipped)
             reading, problem = self._reading, self._problem
             each = sum(self._times) / len(self._times) if self._times else None
-        failed: int = conn.execute(
-            f"""SELECT COUNT(*) FROM pictures AS p
-                WHERE {LISTED} AND p.folder_id NOT IN (SELECT value FROM json_each(?))
-                  AND EXISTS (
-                      SELECT 1 FROM json_each(?) AS s
-                      WHERE s.value ->> 0 = p.id AND s.value ->> 1 = p.size
-                        AND s.value ->> 2 = p.modified)""",  # noqa: S608 - fixed
-            (json.dumps(sorted(gone)), json.dumps(skipped)),
-        ).fetchone()[0]
+        failed = still_failing(conn, skipped, gone)
         busy = self.writer.ready() and self.writer.place() == "card" and self._busy()
         return Progress(self.on(conn), written, of, reading, failed, problem, each, busy)
 

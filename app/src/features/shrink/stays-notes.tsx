@@ -5,8 +5,8 @@ import { count } from "@/lib/format";
 /**
  * What the review leaves as it is, and why, a line each, the names shown when asked: camera RAW,
  * HEIC, a format small already, GIF, an HDR photo Smaller would make again, a picture past what
- * its new format holds, not read yet, won't open, waiting in the queue, on a drive away; and the
- * ticked pictures from outside the library.
+ * its new format holds, not read yet, won't open, waiting in the queue, on a drive away, a new
+ * name another picture has; and the ticked pictures from outside the library.
  */
 export function StaysNotes(props: { stays: ShrinkStays[]; outside: number }) {
   if (props.stays.length === 0 && props.outside === 0) return null;

@@ -114,6 +114,12 @@ const STAYS = [
     count: 14,
     names: ["Harbour at dusk (TV 8K).webp"],
   },
+  {
+    why: "taken" as const,
+    label: "Another picture has the same new name, beside it or deleted and waiting in quarantine",
+    count: 1,
+    names: ["IMG_4821.JPG"],
+  },
 ];
 
 const EXACT = shrinkWay({
@@ -241,7 +247,7 @@ describe.runIf(SHOTS)("Shrinking the library's screens", () => {
     draw("/shrink", "/shrink", <ShrinkPage />);
     fireEvent.click(await screen.findByRole("radio", { name: "Smaller" }));
     await screen.findByText(/JPEGs become AVIF files that look the same/);
-    fireEvent.click(screen.getAllByRole("button", { name: "Show which" })[3] as HTMLElement);
+    fireEvent.click(screen.getAllByRole("button", { name: "Show which" })[4] as HTMLElement);
     await settle();
     await dump("shrink-smaller");
   });

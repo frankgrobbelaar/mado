@@ -10,6 +10,7 @@ from mado.core.shrinking import (
     choose_samples,
     close_enough,
     facts_lost,
+    fates,
     freed,
     grey_profile,
     image_problem,
@@ -74,6 +75,45 @@ def test_a_huge_picture_stays_where_its_new_format_cant_take_it() -> None:
     assert into(_seen(width=12000, height=9000), "smaller") == "huge"
     assert into(_seen(width=12000, height=9000), "exact") == "JPEG XL"
     assert into(_seen(format="PNG", width=20000, height=1000), "exact") == "huge"
+
+
+def test_a_new_name_another_picture_has_or_takes_first_keeps_a_picture_as_it_is() -> None:
+    # In the order they'd shrink: IMG_1.JPEG and IMG_1.JPG would both be IMG_1.jxl, so the
+    # second stays, as would img_2.jpg beside a JPEG XL called IMG_2.jxl already (Windows tells
+    # names apart whatever their case); a picture of the same name in another folder, or one
+    # becoming another format, takes its own.
+    pictures = [
+        (r"D:\Holiday\IMG_1.JPEG", _seen(name="IMG_1.JPEG")),
+        (r"D:\Holiday\IMG_1.JPG", _seen(name="IMG_1.JPG")),
+        (r"D:\Holiday\IMG_1.png", _seen(name="IMG_1.png", format="PNG")),
+        (r"D:\Holiday\img_2.jpg", _seen(name="img_2.jpg")),
+        (r"D:\Holiday\IMG_2.jxl", _seen(name="IMG_2.jxl", format="JPEG XL")),
+        (r"D:\Other\IMG_1.JPG", _seen(name="IMG_1.JPG")),
+    ]
+
+    assert fates(pictures, "exact") == ["JPEG XL", "taken", "WebP", "taken", "compact", "JPEG XL"]
+    assert fates(pictures, "smaller") == ["AVIF", "taken", "WebP", "AVIF", "compact", "AVIF"]
+
+
+def test_a_new_name_taken_outside_the_pictures_listed_keeps_a_picture_as_it_is() -> None:
+    # As shrinking's own check would find it: a file there with that name, or a record of a
+    # picture not picked (or gone, waiting in quarantine), whatever their case.
+    pictures = [
+        (r"D:\Holiday\IMG_1.JPG", _seen(name="IMG_1.JPG")),
+        (r"D:\Holiday\IMG_2.JPG", _seen(name="IMG_2.JPG")),
+    ]
+
+    assert fates(pictures, "exact", {r"D:\HOLIDAY\img_1.JXL"}) == ["taken", "JPEG XL"]
+    assert fates(pictures, "smaller", {r"D:\Holiday\IMG_1.jxl"}) == ["AVIF", "AVIF"]
+
+
+def test_a_picture_staying_for_its_own_reasons_takes_no_name() -> None:
+    pictures = [
+        (r"D:\Holiday\IMG_1.JPEG", _seen(name="IMG_1.JPEG", queued=True)),
+        (r"D:\Holiday\IMG_1.JPG", _seen(name="IMG_1.JPG")),
+    ]
+
+    assert fates(pictures, "exact") == ["queued", "JPEG XL"]
 
 
 def test_the_new_name_keeps_the_name_before_the_extension() -> None:

@@ -9,25 +9,27 @@ and the files, writes the new files and moves the originals into quarantine.
 - A PNG, a TIFF or a BMP becomes a lossless WebP, either way: exactly its pixels.
 - Left as they are: a camera RAW (the camera's own data), a HEIC, a picture already AVIF, WebP or
   JPEG XL, a GIF, an animated picture, an HDR photo when Smaller is chosen (Exact keeps its gain
-  map, bit for bit), a picture past what its new format holds, and any picture the new file
-  wouldn't make at least a tenth (and 16 KB) smaller.
+  map, bit for bit), a picture past what its new format holds, one whose new name another picture
+  there has or takes first, and any picture the new file wouldn't make at least a tenth (and
+  16 KB) smaller.
 """
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import PureWindowsPath
-from typing import Literal
+from typing import Literal, TypeIs
 
 import numpy as np
 import numpy.typing as npt
 
-from mado.core.jpegs import JpegError, segments
+from mado.core.jpegs import JpegError, end_of, segments
 
 type Way = Literal["exact", "smaller"]
 type Into = Literal["JPEG XL", "AVIF", "WebP"]
 # Why a picture stays as it is, as the review says it: by what it is, then by how it is now.
 type Why = Literal[
-    "raw", "heif", "compact", "gif", "hdr", "huge", "other", "unread", "damaged", "queued", "away"
+    "raw", "heif", "compact", "gif", "hdr", "huge", "other", "unread", "damaged", "queued", "away",
+    "taken",
 ]  # fmt: skip
 
 WAYS: tuple[Way, ...] = ("exact", "smaller")
@@ -95,6 +97,34 @@ def into(picture: Seen, way: Way) -> Into | Why:
 
 def _pixels(picture: Seen) -> int:
     return (picture.width or 0) * (picture.height or 0)
+
+
+def shrinks(fate: Into | Why) -> TypeIs[Into]:
+    """Whether a picture's fate is a new format, rather than why it stays as it is."""
+    return fate in EXTENSIONS
+
+
+def fates(
+    pictures: Sequence[tuple[str, Seen]], way: Way, taken: Collection[str] = ()
+) -> list[Into | Why]:
+    """What each picture becomes this way, or why it stays (`into`), the pictures by their paths,
+    in the order they'd shrink. One whose new name another picture there has (a JPEG XL called
+    IMG_1.jxl already), is `taken` otherwise (paths a new file can't have: a file there, a record
+    of a picture not picked), or another takes first (IMG_1.JPEG before IMG_1.JPG, both
+    IMG_1.jxl), stays, as shrinking would leave it: names are told apart as Windows tells them,
+    whatever their case."""
+    claimed = {path.casefold() for path, _picture in pictures} | {each.casefold() for each in taken}
+    found: list[Into | Why] = []
+    for path, picture in pictures:
+        fate = into(picture, way)
+        if shrinks(fate):
+            cut = max(path.rfind("\\"), path.rfind("/")) + 1  # its folder, as written
+            new = (path[:cut] + new_name(path[cut:], fate)).casefold()
+            if new in claimed:
+                fate = "taken"
+            claimed.add(new)
+        found.append(fate)
+    return found
 
 
 def new_name(name: str, made: Into) -> str:
@@ -275,8 +305,7 @@ _CLOSE = 600  # gAMA's and cHRM's own steps a value may be off by and still be s
 _EXIF, _XMP = b"Exif\0", b"http://ns.adobe.com/xap/1.0/\0"
 _EXTENDED_XMP = b"http://ns.adobe.com/xmp/extension/\0"
 _ICC, _MPF, _ADOBE = b"ICC_PROFILE\0", b"MPF\0", b"Adobe"
-_SOS, _EOI, _COM, _APP13 = 0xDA, 0xD9, 0xFE, 0xED
-_RESTARTS = range(0xD0, 0xD8)
+_SOS, _COM, _APP13 = 0xDA, 0xFE, 0xED
 
 
 def grey_profile(profile: bytes | None) -> bool:
@@ -407,26 +436,10 @@ def jpeg_extras(data: bytes) -> list[str]:
                 found.append(f"an APP{marker - 0xE0} segment another app keeps")
     except JpegError:
         return found
-    end = _end_of(data, scan_at) if scan_at else None
+    end = end_of(data, scan_at) if scan_at else None
     if end is not None and data[end:].strip(b"\0"):
         found.append("data after its picture ends (a motion photo's video, say)")
     return found
-
-
-def _end_of(data: bytes, at: int) -> int | None:
-    """Just past a JPEG's end marker, its scans walked from `at` (the first scan's data); None
-    when it has none."""
-    while (at := data.find(b"\xff", at)) != -1 and at + 1 < len(data):
-        marker = data[at + 1]
-        if marker == 0 or marker == 0xFF or marker in _RESTARTS:
-            at += 1  # a byte stuffed in, fill, or a restart: the scan goes on
-            continue
-        if marker == _EOI:
-            return at + 2
-        if at + 4 > len(data):
-            return None
-        at += 2 + int.from_bytes(data[at + 2 : at + 4], "big")  # a table between scans
-    return None
 
 
 # The words.
@@ -443,6 +456,9 @@ WHY: Mapping[Why, str] = {
     "damaged": "Won't open",
     "queued": "Waiting in the queue",
     "away": "On a drive that isn't connected",
+    "taken": (
+        "Another picture has the same new name, beside it or deleted and waiting in quarantine"
+    ),
 }
 
 
