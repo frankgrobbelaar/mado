@@ -112,8 +112,11 @@ JPEG, HEIC, PNG, WebP, AVIF, camera RAW and more, and keeps the wide colours of 
 photos and of a camera's RAW, which it develops with the camera's own white balance and never
 writes over. A phone's HDR photo stays HDR: Mado shows it in HDR on a screen where Windows has HDR
 on, keeps its HDR through every tool, and saves it in JPEG or AVIF. Any picture can be saved just
-as it is, too: a RAW as a full-size JPEG, a HEIC as a JPEG, always as a new picture. It shows them by the day they were taken, watches the folders for new ones, and finds
-duplicates and bursts: you keep the sharpest, and the rest wait in quarantine. It can rename
+as it is, too: a RAW as a full-size JPEG, a HEIC as a JPEG, always as a new picture. It shows
+them by the day they were taken and keeps up with your folders: what you add, delete, rename or
+move in File Explorer shows within a second or two, and a picture you move or rename keeps its
+heart, captions and people. It finds duplicates and bursts: you keep the sharpest, and the rest
+wait in quarantine. It can rename
 them by the moment each was taken, `2026-11-14 18.42.07.jpg` in place of `IMG_4821.JPG`, once you
 have looked the names over, a RAW and its JPEG keeping one name; History puts every name back.
 Deleting a picture asks first, then keeps it in quarantine for 30 days with the files beside it,

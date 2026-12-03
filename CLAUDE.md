@@ -8,7 +8,7 @@ own tool: one user, one PC, never commercial, no sign-in. The code is shared und
 licence: anyone may fork it, but the repo takes no contributions. It's the sibling of Kura (an
 anime library) and Maku (TV series and films), and stands on their foundations.
 
-**Where it stands (2026-12-02):** scoped with the owner and the repo set up on Kura's
+**Where it stands (2026-12-03):** scoped with the owner and the repo set up on Kura's
 foundations: CI, the installer, the updater and the downloads page; the window with its engine and
 token, Setup fetching ffmpeg, Settings (light or dark, Start with Windows, updates, nightly backups
 and restoring one, the export), and records damaged past use. The look is Graphite, the owner's
@@ -102,9 +102,11 @@ yes, the faces in the library's pictures found by YuNet and read by SFace on the
 person's grouped, named by the owner in the Library's People place or on a picture's page, which
 says who's in it, and found by name in a search; nothing leaves the PC, off is one switch, and
 Forget the faces removes every face, number and name, from the backups too).
-Everything in [What's next](#whats-next) is built, released by 0.21.0 (2026-12-03), and since then
-Home is simpler, at the owner's word (2026-12-03: the way in, what needs the owner only while
-something does, and their own pictures, the newest and what was made today).
+Everything in [What's next](#whats-next) is built, released by 0.21.0 (2026-12-03). Then 0.22.0
+(2026-12-03), at the owner's word: Home made simpler (the way in, what needs the owner only while
+something does, and their own pictures, the newest and what was made today), and Mado keeping up
+with File Explorer (a change in a library folder shown within a second or two, a picture moved or
+renamed there keeping its record, and a picture from outside the library following its file).
 
 ## Ground rules
 
