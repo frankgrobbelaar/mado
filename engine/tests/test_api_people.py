@@ -21,6 +21,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from mado import search as search_module
 from mado.config import DataPaths
 from mado.library import follow_shrunk
 from mado.people import People
@@ -515,8 +516,11 @@ def test_reading_for_faces_once_done_isnt_looked_for_again_at_each_captions_turn
     monkeypatch: pytest.MonkeyPatch,
 ):
     # Every picture read for faces, captions written four a turn after it: people looks for
-    # pictures to read once it's done, not again at each of captions' turns, till something wakes
-    # the reader (a scan ended, people turned on) or a while has gone by.
+    # pictures to read once each wake gives it reason to (people turned on, a scan ended), not
+    # again at each of captions' turns. A wake can come while captions go, where a slow PC's
+    # reader caught up with its scan before the scan ended, so the looks are counted against the
+    # wakes: a look a turn would look at least eight times, one for each of captions' turns.
+    monkeypatch.setattr(search_module, "SETTLED", 3600.0)  # no looks for time gone by, however slow
     captioner = FakeFlorence()
     app = made_app(
         paths,
@@ -529,6 +533,8 @@ def test_reading_for_faces_once_done_isnt_looked_for_again_at_each_captions_turn
     headers = {"Authorization": f"Bearer {TOKEN}"}
     with TestClient(app, base_url="http://127.0.0.1", headers=headers) as client:
         people = people_of(client)
+        engine: Any = client.app
+        reader: Search = engine.state.search
         looked = people._waiting  # pyright: ignore[reportPrivateUsage]
         found_none: list[int] = []
 
@@ -539,16 +545,18 @@ def test_reading_for_faces_once_done_isnt_looked_for_again_at_each_captions_turn
             return rows
 
         monkeypatch.setattr(people, "_waiting", waiting)
+        before = reader._asked  # pyright: ignore[reportPrivateUsage]
         assert client.put("/people/state", json={"on": True}).status_code == 200
-        pictures = {f"picnic {number}.png": {"ana": LEFT} for number in range(16)}
+        pictures = {f"picnic {number}.png": {"ana": LEFT} for number in range(32)}
         add(client, library(tmp_path / "Family", pictures))
         read_all(client)
+        woken = reader._asked - before  # pyright: ignore[reportPrivateUsage]
 
-        assert len(captioner.written) == 16  # four turns of captions
-        # It looked and found nothing before captions began, as each wake asked it to, and never
-        # again between their turns (which looked once a turn, after 4, 8, 12 and 16).
+        assert len(captioner.written) == 32  # eight turns of captions
+        # A look finding nothing for each wake at most, and one more for people turned on
+        # between the reader's taking its wake count and looking.
         assert found_none
-        assert [after for after in found_none if after > 0] == [], found_none
+        assert len(found_none) <= woken + 1, (found_none, woken)
 
 
 def test_a_new_picture_is_read_for_faces_after_the_others_were(client: TestClient, tmp_path: Path):
