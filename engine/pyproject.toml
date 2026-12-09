@@ -5,16 +5,16 @@ description = "Mado's engine: keeps one library of pictures and makes them look 
 requires-python = ">=3.14"
 license = "MIT"
 dependencies = [
-    "fastapi>=0.165.0",
+    "fastapi>=0.166.0",
     "numpy>=2.5.5",
     "onnxruntime-directml>=1.24.4",
     "pillow>=13.0.0",
     "pyclipper>=1.4.0",
     "tokenizers>=0.23.3",
-    "typer>=0.29.2",
-    "uvicorn>=0.54.0",
+    "typer>=0.29.3",
+    "uvicorn>=0.56.0",
     "watchdog>=7.1.1",
-    "winrt-runtime>=4.2.0",
+    "winrt-runtime>=4.2.1",
     "winrt-windows-foundation>=4!10.0.28000.2957",
     "winrt-windows-foundation-collections>=4!10.0.28000.2957",
     "winrt-windows-globalization>=4!10.0.28000.2957",
@@ -28,7 +28,7 @@ mado = "mado.cli:app"
 
 [dependency-groups]
 dev = [
-    "httpx2>=2.16.2",
+    "httpx2>=2.18.1",
     "pyinstaller>=6.22.3",
     "pyright>=1.1.414",
     "pytest>=9.2.0",

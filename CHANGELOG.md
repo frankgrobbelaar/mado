@@ -8,6 +8,11 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+### Changed
+- Mado is built with the newest versions of the libraries it uses: FastAPI 0.166 and Uvicorn
+  0.56, which answer the window, and Vite 8.4, Lucide's icons 1.89, TanStack Query 5.108 and
+  React Router 8.5.3.
+
 ## 0.22.0 - 2026-12-03
 
 ### Changed

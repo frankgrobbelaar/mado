@@ -16,7 +16,7 @@ Coding agents start at [AGENTS.md](../AGENTS.md); each area (`engine/`, `app/`, 
 
 ## The stack
 
-Every tool Mado uses, its version on 2026-11-22, and the page that explains how Mado uses it.
+Every tool Mado uses, its version on 2026-12-09, and the page that explains how Mado uses it.
 
 | Tool | Version | Job | Page |
 | --- | --- | --- | --- |
@@ -25,18 +25,18 @@ Every tool Mado uses, its version on 2026-11-22, and the page that explains how 
 | windows-registry, windows-sys | 0.100, 0.61 | File Explorer's "Open in Mado" and Open with under HKCU; the files copied in File Explorer; a second start finding the first | [tauri.md](stack/tauri.md) |
 | React | 19.3 | UI components | [react.md](stack/react.md) |
 | TypeScript | 7.0 | Typed UI code (the native compiler) | [react.md](stack/react.md) |
-| Vite | 8.3 | Dev server and bundler for the UI | [react.md](stack/react.md) |
+| Vite | 8.4 | Dev server and bundler for the UI | [react.md](stack/react.md) |
 | React Router | 8.5 | Navigation between sections | [react.md](stack/react.md) |
 | TanStack Query | 5.108 | Fetching and caching engine data | [react.md](stack/react.md) |
 | Biome | 2.6 | Lint and format for the UI | [react.md](stack/react.md) |
 | Tailwind CSS | 4.3 | Styling, fed by the design tokens | [tailwind.md](stack/tailwind.md) |
 | shadcn/ui, Radix | shadcn 4.21, radix-ui 1.8 | Accessible component starting points | [tailwind.md](stack/tailwind.md) |
-| Lucide | 1.77 | Icons | [tailwind.md](stack/tailwind.md) |
+| Lucide | 1.89 | Icons | [tailwind.md](stack/tailwind.md) |
 | Fontsource | 5.3 | IBM Plex Sans and IBM Plex Mono, bundled for offline use | [tailwind.md](stack/tailwind.md) |
 | Python | 3.14 | The engine's language | [python.md](stack/python.md) |
 | uv | 0.13 | Python, packages, lockfile, running tools | [python.md](stack/python.md) |
 | Ruff, Pyright | 0.17, 1.1.414 | Python lint, format and strict types | [python.md](stack/python.md) |
-| FastAPI, Uvicorn, Pydantic | 0.165, 0.54, 2.14 | The engine's local API | [fastapi.md](stack/fastapi.md) |
+| FastAPI, Uvicorn, Pydantic | 0.166, 0.56, 2.14 | The engine's local API | [fastapi.md](stack/fastapi.md) |
 | Typer | 0.29 | The engine's command line | [fastapi.md](stack/fastapi.md) |
 | SQLite | bundled with Python | Mado's one database file | [sqlite.md](stack/sqlite.md) |
 | Pillow | 13.0 | Reading pictures: their facts and EXIF, and the copies the window shows | [pillow.md](stack/pillow.md) |
