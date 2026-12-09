@@ -31,7 +31,7 @@
     "/tools": {
       "get": {
         "summary": "Tools",
-        "description": "What Mado downloads to work with, and whether each is ready.",
+        "description": "Every AI model and tool Mado uses: those that come with it, those it downloads (each\nwith whether it's here) and what Windows keeps.",
         "operationId": "tools_tools_get",
         "responses": {
           "200": {
@@ -79,6 +79,51 @@
         ],
         "responses": {
           "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tool"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tools/{tool_id}": {
+      "delete": {
+        "summary": "Remove",
+        "description": "Takes a model or tool Mado fetched when asked off the PC, to come down again the next\ntime what needs it is asked for. 409, saying why, for one Mado keeps: ffmpeg, what comes\nwith Mado or Windows, one on its way or being read, one a picture in the queue may use, and\none People or captions use while they're on.",
+        "operationId": "remove_tools__tool_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tool_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tool Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
@@ -10906,6 +10951,17 @@
         "title": "GainMapOut",
         "description": "An HDR photo's gain map, as its page says it."
       },
+      "Group": {
+        "type": "string",
+        "enum": [
+          "bigger",
+          "editing",
+          "fixing",
+          "styles",
+          "search",
+          "tools"
+        ]
+      },
       "GroupOut": {
         "properties": {
           "key": {
@@ -18181,9 +18237,20 @@
             "type": "string",
             "title": "Purpose"
           },
+          "comes": {
+            "type": "string",
+            "title": "Comes"
+          },
           "licence": {
             "type": "string",
             "title": "Licence"
+          },
+          "home": {
+            "type": "string",
+            "title": "Home"
+          },
+          "group": {
+            "$ref": "#/components/schemas/Group"
           },
           "size": {
             "type": "integer",
@@ -18193,7 +18260,9 @@
             "type": "string",
             "enum": [
               "setup",
-              "asked"
+              "asked",
+              "shipped",
+              "windows"
             ],
             "title": "When"
           },
@@ -18222,7 +18291,10 @@
           "name",
           "version",
           "purpose",
+          "comes",
           "licence",
+          "home",
+          "group",
           "size",
           "when",
           "state",

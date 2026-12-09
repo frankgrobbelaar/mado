@@ -66,8 +66,11 @@ making it; an HDR photo's "HDR" tag on its tile and in its page's facts, as "RAW
 (a week at a time, a batch, a review or a renaming as one line (a renaming's pictures 30 at a
 time, a RAW and its JPEG one line, what it left and why) with
 Take them away or Put them back, take away and put back, replace again), Settings (General with
-Saving and Search, captions' switch and progress among it, Your data with Set aside and emptying it asked twice, Updates, About with This
-PC and the downloads), Undo and Redo before anything's applied (a picture's page on every tab,
+Saving and Search, captions' switch and progress among it; AI and tools, `ai-and-tools.tsx`: every
+AI model and tool Mado uses in its group, what each does and when it comes, where it stands by
+shape, its size, Download, Remove from this PC and its official page, with what's on this PC and
+what isn't and All, On this PC and Not downloaded; Your data with Set aside and emptying it asked
+twice, Updates, About with This PC), Undo and Redo before anything's applied (a picture's page on every tab,
 Many at once, a recipe's card, the duplicates review, the renaming review and the shrinking
 review: `lib/history.ts`,
 `components/undo.tsx`), the
@@ -120,8 +123,9 @@ its design canvas.
   (`components/shell/app-shell.tsx`): the engine answers nothing else.
 - Until setup is done, Home leads to it (`features/setup/`); its Tools step fetches what the
   engine's downloads list marks `setup`, then saves `setUp`.
-- The window can't open addresses itself: the shell opens the downloads page for it
-  (`lib/links.ts`), and folders and files in Explorer (`lib/explorer.ts`).
+- The window can't open addresses itself: the shell opens the downloads page and any other web
+  page for it (`lib/links.ts`: `openDownloadsPage`, and `openLink`, http and https only), and
+  folders and files in Explorer (`lib/explorer.ts`).
 
 ## Where things go
 

@@ -16,7 +16,7 @@ Anything else belongs in the engine. Start with [../../AGENTS.md](../../AGENTS.m
 | The tray icon, starting with Windows, notifications | `src/tray.rs` |
 | Making the window, light or dark | `src/look.rs` |
 | The shell's own choices (`window.json`) | `src/choices.rs` |
-| Pages opened in the browser (the downloads page) | `src/links.rs` |
+| Pages opened in the browser (the downloads page; a model's official page, http or https only) | `src/links.rs` |
 | Windows' dialogs (the folder picker, pictures to make, an export to import) | `src/dialogs.rs` |
 | Showing a folder or file in Explorer | `src/explorer.rs` |
 | This PC's screens, for the Size tab (the engine remembers them; the wallpaper studio's monitors and Windows' wallpaper are the engine's own, `mado/desktop.py`) | `src/screens.rs` |

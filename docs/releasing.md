@@ -173,8 +173,8 @@ job runs the same check on every push, so a release doesn't meet it first.
 
 Its first page, before anything is installed, is `BEFORE-YOU-INSTALL.txt`: everything Mado
 downloads to the PC (each entry of
-[engine/src/mado/downloads.json](../engine/src/mado/downloads.json) with what it's for, its size,
-licence, address and SHA-256), then Mado's licence. `pnpm build:installer-notes`
+[engine/src/mado/downloads.json](../engine/src/mado/downloads.json) with what it's for and when it
+comes, its size, licence, address and SHA-256), then Mado's licence. `pnpm build:installer-notes`
 ([scripts/installer-notes.mjs](../scripts/installer-notes.mjs)) writes it during
 `build:installer`, and NSIS shows it as its licence page (`bundle.licenseFile` in
 `tauri.bundle.conf.json`). It's plain ASCII with Windows line endings, which the script checks.

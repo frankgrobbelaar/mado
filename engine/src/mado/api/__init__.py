@@ -251,6 +251,7 @@ def create_app(
         running.state.depths.tidy()  # and the depth of pictures not used for a month
         running.state.motions.tidy()  # 3D photos an earlier run made and nobody saved
         running.state.previews.tidy()  # a HEIC's gain map a stop left on its way to ffmpeg
+        running.state.tools.tidy()  # a tool taken off the PC while Windows held some of it
         making_.start()  # a job Mado's closing cut short starts again, and batches carry on
         folders = WatchFolders(paths, take, now=_now, reader=reader_) if watch else None
         running.state.watch_folders = folders

@@ -605,7 +605,7 @@ flowchart LR
 | Between | How | Kept honest by |
 | --- | --- | --- |
 | Shell and engine | `serve` arguments, `MADO_TOKEN`, the ready line, stdin | Tests on both sides |
-| Shell and UI | Commands `engine_status`, `restart_engine`, `prepare_update`, `install_update`, `screens`, the dialogs (`pick_folder`, `pick_pictures`, …), `take_opened`, `clipboard_files`, `open_in_explorer`, `set_open_in_explorer`; events `engine-status`, `opened` and Tauri's drag and drop | Types mirrored in `app/src/lib/engine.tsx`, `updates.ts`, `screens.ts`, `dialogs.ts`, `drop.ts`, `opened.ts` and `startup.ts` |
+| Shell and UI | Commands `engine_status`, `restart_engine`, `prepare_update`, `install_update`, `screens`, the dialogs (`pick_folder`, `pick_pictures`, …), `take_opened`, `clipboard_files`, `open_in_explorer`, `set_open_in_explorer`, `open_downloads_page`, `open_link`; events `engine-status`, `opened` and Tauri's drag and drop | Types mirrored in `app/src/lib/engine.tsx`, `updates.ts`, `screens.ts`, `dialogs.ts`, `drop.ts`, `opened.ts`, `startup.ts` and `links.ts` |
 | UI and engine | JSON over HTTP, camelCase | `engine/openapi.json` snapshot + test; types in `app/src/lib/engine.tsx` |
 
 Change a contract on both sides in the same commit.
@@ -616,7 +616,7 @@ Change a contract on both sides in the same commit.
 | --- | --- |
 | `GET /health` | Is the engine up, its version, the data folder, the schema version (0 while the records are damaged) |
 | `GET /settings`, `PUT /settings` | The owner's choices: whether Setup is done, Saving, whether a watch folder's big batch waits for the night, search's reader of words, and whether captions are written (turned on, Florence-2 is fetched) |
-| `GET /tools`, `POST /tools/{id}/download` | What Mado downloads (ffmpeg, LibRaw, the AI models fetched when asked), each one's state, and fetching it |
+| `GET /tools`, `POST /tools/{id}/download`, `DELETE /tools/{id}` | Every AI model and tool Mado uses, for Settings › AI and tools: those that come with it, those it downloads (ffmpeg, LibRaw, libjxl, the AI models fetched when asked) and WebView2, each with what it does, when it comes, its group, official page and state; fetching one, and taking one fetched when asked off the PC again (409, saying why, for one Mado keeps: ffmpeg, what comes with Mado or Windows, one on its way or held open, one a picture in the queue may use, People's while People is on, Florence-2 while captions are on) |
 | `GET /backups`, `POST /backups`, `POST /backups/import`, `POST /backups/{name}/restore` | The backups, one made by hand, importing an export, restoring one as the engine starts again |
 | `GET /data`, `POST /export` | What the data folder holds, by part (pictures pasted and Mado's wallpapers too), and the export zip |
 | `GET /folders`, `POST /folders`, `DELETE /folders/{id}` | The library's folders, each with its counts and the folders inside it as a tree; adding one (which a scan then reads, and the watcher watches); taking one out (its pictures stay where they are) |

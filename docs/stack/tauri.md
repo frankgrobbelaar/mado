@@ -50,6 +50,7 @@ The UI calls the shell through these commands and listens to two events:
 | `prepare_update` | command | Check for an update and download it; returns its version or nothing |
 | `install_update` | command | Stop the engine, run the installer, let it reopen Mado |
 | `open_downloads_page` | command | Open the downloads page in the browser |
+| `open_link` | command | Open a web page in the browser (a model's official page, Settings › AI and tools); anything but an http or https address is refused |
 | `pick_folder`, `pick_export` | command | Windows' folder picker, or its file picker for an export; nothing when cancelled |
 | `open_folder`, `show_in_folder` | command | Open a folder in Explorer, or show a file there, selected |
 | `start_with_windows`, `set_start_with_windows` | command | Whether Mado starts with Windows, in the tray |
@@ -99,8 +100,10 @@ owner comes back from File Explorer beside Mado: the window stays visible.
 - **dialog**: Windows' folder picker, for "Add a folder". Mado opens it from Rust too
   (`dialogs.rs`, `pick_folder`), so the window needs no dialog permission.
 - **opener**: opens web pages in the default browser. Mado drives it from Rust too (`links.rs`):
-  the window asks for a page by name (`open_downloads_page`), so it needs no opener permission and
-  can't be steered to any other address.
+  the window asks for the downloads page by name (`open_downloads_page`), and for any other page
+  with `open_link`, which opens only an http or https address with a host and refuses the rest (a
+  file, a program, `javascript:`, another app's scheme), so the window needs no opener permission
+  and can't open anything but a web page.
 - **The tray** (Tauri's `tray-icon` feature, `tray.rs`): an icon in the notification area while
   Mado runs, with Open Mado and Quit Mado; a click opens the window.
 - **autostart**: "Start with Windows" in Settings > General, which Windows keeps in its own list

@@ -656,7 +656,7 @@ Everything decided so far. Don't ask again; change only with the owner.
   time a RAW is read or opened (a scan reading one, its page, a file dropped, a watch folder), again
   a minute after a try that failed (never by itself after one that didn't match the list), Try
   again at once; a scan finding RAWs that wait, as 0.7.0 listed them, asks too, as does opening
-  one; Settings › About says whether it's there. Of the zip it keeps only `libraw.dll` and the
+  one; Settings › AI and tools says if it's there. Of the zip it keeps only `libraw.dll` and the
   licence files, and the installed engine never takes a development copy (`MADO_LIBRAW_DIR`).
   Its DLL through ctypes, not its programs, measured: facts in 0.5 ms against `raw-identify`'s 26
   ms a process; the programs take paths in the old code page (a folder named in Japanese wouldn't
@@ -1827,6 +1827,27 @@ Everything decided so far. Don't ask again; change only with the owner.
   scan of where it happened 0.10 to 0.29 s; a renamed folder's 105 pictures kept their records (new
   ones before); a picture from outside the library renamed, edited or deleted, told in 0.33 s, its
   page having it at 0.35 s.
+- **Settings › AI and tools** (the owner, 2026-12-09: "in settings, please add all the AI models
+  in a new section, so we can see all that has been downloaded and not downloaded", "all AI models
+  and tools that must be downloaded for each app must be in there", "explaining nicely what they
+  are used for", "if we can add the official links as well that would be great"; built to Mado's
+  board on the [AI and tools in Settings](https://claude.ai/artifact/Tr6m7Cir1J6Nk9aTfiuNrj)
+  canvas, which the owner approved: "the settings look good, build them"): a section of its own
+  between General and Your data
+  (`/settings/ai`, `features/settings/ai-and-tools.tsx`), in place of About's list of downloads.
+  "What Mado uses" says in a sentence what they are, counts what's on this PC and what isn't yet
+  with the room each takes, names the tools folder, and shows All, On this PC or Not downloaded.
+  Then a panel per group (Making pictures bigger; Editing by clicking; Fixing and restoring; Depth
+  and painting styles; Search and People; Tools): every entry of `downloads.json` (its `group`
+  and `comes`, which the installer's first page prints too), the four models Mado ships ("Comes
+  with Mado", `SHIPPED` in `api/tools.py`) and WebView2 ("Part of Windows"), each with what it
+  does and when it comes, its status by shape, its size, Download, "Remove from this PC" for one
+  fetched when asked, and "Official page", which the shell opens in the browser (`open_link`,
+  http and https only). Removing (`DELETE /tools/{id}`) moves its folder aside and deletes it
+  (what Windows still holds goes at the next start), and is refused, saying why, for ffmpeg, what
+  ships or Windows keeps, a download on its way or held open, one a job in the queue may use
+  (`making.may_use`, read from its recipe: more than it will, never less), People's models while
+  People is on and Florence-2 while captions are on, as each would only come straight back.
 - The name (the owner, 2026-11-22: "Go with Mado"), the pick of six (Mado, Akari, Kagami, Iro,
   Sumi, Gaku): Kura the storehouse, Maku the curtain, Tansu the chest of drawers, Mado the window
   you see your pictures through. The only namesake found was an obscure "MadoPhoto" listing.
@@ -1854,7 +1875,9 @@ Everything decided so far. Don't ask again; change only with the owner.
   Aluminium, and a Tokens board with every colour role in both (Aluminium: window #D3D4D7, panels
   #E4E5E8, text #1A1B1E, the accent #4C7500 with white on it). Settings sits at the rail's foot.
   Home has outgrown its board: it follows "Home, simple and beautiful" (Decisions, 2026-12-03),
-  and its board isn't redrawn.
+  and its board isn't redrawn. Settings › AI and tools is drawn on a canvas shared with Kura and
+  Maku, [AI and tools in Settings](https://claude.ai/artifact/Tr6m7Cir1J6Nk9aTfiuNrj)
+  (2026-12-09), Mado's board among theirs.
 - Graphite is in the app (2026-11-22, the owner: "build Graphite into the app"): its tokens and
   Aluminium's in `tokens.css`, IBM Plex Sans and Mono bundled, the rail down the side with the
   mark, a slim title bar, the status bar, and Setup, Home and Settings restyled; the downloads

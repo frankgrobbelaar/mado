@@ -27,9 +27,9 @@ export function beforeYouInstall(downloads, licence) {
     const size = item.size ? `, ${megabytes(item.size)} MB` : "";
     const version = item.version === "current" ? "" : ` ${item.version}`;
     lines.push(`${index + 1}. ${item.name}${version}${size}`);
-    lines.push(item.purpose);
+    lines.push(item.comes ? `${item.purpose} ${item.comes}` : item.purpose);
     lines.push(`Licence: ${item.licence}`);
-    if (item.when === "asked") lines.push("Only when you first ask for what needs it.");
+    if (item.when === "asked" && !item.comes) lines.push("Only when you first ask for what needs it.");
     for (const file of item.files?.length ? item.files : [item]) {
       lines.push(`From: ${file.url}`);
       if (file.sha256) lines.push(`SHA-256: ${file.sha256}`);

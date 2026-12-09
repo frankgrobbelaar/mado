@@ -319,16 +319,32 @@ export const useRecordsAction = () => useEngineAction<void>([]);
 
 export type ToolState = "missing" | "downloading" | "unpacking" | "ready" | "failed";
 
-/** Something Mado downloads to work with, such as ffmpeg (engine/src/mado/downloads.json). */
+/** Where Settings › AI and tools lists a model or tool: making pictures bigger, editing by
+ * clicking, fixing and restoring, depth and painting styles, search and People, or tools. */
+export type ToolGroup = "bigger" | "editing" | "fixing" | "styles" | "search" | "tools";
+
+/**
+ * An AI model or tool Mado uses, such as ffmpeg: one it downloads
+ * (engine/src/mado/downloads.json), one that comes with it, or one Windows keeps (WebView2).
+ */
 export interface Tool {
   id: string;
   name: string;
+  /** "" for one Windows keeps current itself (WebView2). */
   version: string;
+  /** What it does in Mado. */
   purpose: string;
+  /** When it comes to the PC, in a sentence: "Comes down when Mado first starts." */
+  comes: string;
   licence: string;
+  /** Its official page, opened in the browser by the shell (`openLink`). */
+  home: string;
+  group: ToolGroup;
+  /** In bytes; 0 for one Windows keeps. */
   size: number;
-  /** Fetched on the setup's Tools step, or the first time the owner asks for what needs it. */
-  when: "setup" | "asked";
+  /** Fetched on the setup's Tools step, or the first time the owner asks for what needs it; or
+   * never fetched: inside Mado ("shipped"), or part of Windows ("windows"). */
+  when: "setup" | "asked" | "shipped" | "windows";
   state: ToolState;
   done: number;
   problem: string | null;
@@ -344,6 +360,12 @@ export const useTools = () =>
 
 /** Starts downloading a tool: `download.mutate({ path: "/tools/ffmpeg/download" })`. */
 export const useDownloadTool = () => useEngineAction<Tool>(["/tools"]);
+/**
+ * Takes a model or tool Mado fetched when asked off the PC, to come down again the next time
+ * what needs it is asked for: `remove.mutate({ path: "/tools/lama" })`. The engine refuses,
+ * saying why, while it's kept: a picture in the queue uses it, or People or captions are on.
+ */
+export const useRemoveTool = () => useEngineAction<Tool>(["/tools", "/data"], "DELETE");
 
 /** Mado's preferences, chosen during setup and changed later in Settings. */
 export interface Settings {

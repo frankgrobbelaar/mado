@@ -18,6 +18,7 @@ import {
 import { updateStatus, useInstallUpdate, useReadyUpdate } from "@/lib/updates";
 import { cn } from "@/lib/utils";
 import { AboutPanel } from "./about-panel";
+import { AiAndTools } from "./ai-and-tools";
 import { BackupsPanel } from "./backups-panel";
 import { ExportPanel } from "./export-panel";
 import { LookChoice } from "./look-choice";
@@ -26,11 +27,12 @@ import { PeoplePanel } from "./people-panel";
 import { ManyAtOncePanel, SavingPanel } from "./saving-panel";
 import { SearchPanel } from "./search-panel";
 import { SetAsidePanel } from "./set-aside-panel";
-import { ThisPcPanel, ToolsPanel } from "./this-pc-panel";
+import { ThisPcPanel } from "./this-pc-panel";
 import { WhereItLives } from "./where-it-lives";
 
 const SECTIONS = [
   { key: "general", label: "General" },
+  { key: "ai", label: "AI and tools" },
   { key: "data", label: "Your data" },
   { key: "updates", label: "Updates" },
   { key: "about", label: "About" },
@@ -38,7 +40,8 @@ const SECTIONS = [
 
 type Section = (typeof SECTIONS)[number]["key"];
 
-/** Settings: how Mado looks and starts, Mado's data, updates and what Mado is made of. */
+/** Settings: how Mado looks and starts, the AI models and tools it uses, Mado's data, updates and
+ * what Mado is made of. */
 export function SettingsPage() {
   const { section } = useParams();
   const known = SECTIONS.find((each) => each.key === section);
@@ -80,6 +83,8 @@ function Content({ section }: { section: Section }) {
   switch (section) {
     case "general":
       return <General />;
+    case "ai":
+      return <AiAndTools />;
     case "data":
       return <YourData />;
     case "updates":
@@ -89,7 +94,6 @@ function Content({ section }: { section: Section }) {
         <>
           <AboutPanel />
           <ThisPcPanel />
-          <ToolsPanel />
         </>
       );
   }

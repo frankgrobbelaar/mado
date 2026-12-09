@@ -8,6 +8,19 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+### Added
+- Settings › AI and tools: every AI model and tool Mado uses in one place, in groups by what
+  they're for (making pictures bigger, editing by clicking, fixing and restoring, depth and
+  painting styles, search and People, and tools), each saying what it does and when it comes,
+  whether it's on this PC, its size, and its official page, opened in your browser. It counts
+  what's on this PC and what isn't yet, with the room each takes and the folder they're kept in,
+  and shows all of them, only those on this PC or only those not downloaded. Download fetches one
+  now; Remove from this PC takes one you downloaded off again, to come back the next time you ask
+  for what it does, and says why when Mado keeps it for now: a picture in the queue uses it, or
+  People or captions are on. ffmpeg, the models that come with Mado and WebView2 always stay. It
+  takes the place of the downloads in Settings › About.
+- The installer's first page says when each download comes, as Settings › AI and tools does.
+
 ### Changed
 - Mado is built with the newest versions of the libraries it uses: FastAPI 0.166 and Uvicorn
   0.56, which answer the window, and Vite 8.4, Lucide's icons 1.89, TanStack Query 5.108 and

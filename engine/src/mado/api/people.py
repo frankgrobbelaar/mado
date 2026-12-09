@@ -3,13 +3,13 @@ joining, taking a face out and hiding; a picture's faces; and forgetting them al
 (docs/stack/people.md)."""
 
 import sqlite3
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import FileResponse
 from pydantic import Field
 
-from mado.api.common import ApiModel, Database, Searching, Toolbox
+from mado.api.common import ApiModel, Database, Faces, Searching, Toolbox
 from mado.api.tools import Tool, tool_of
 from mado.faces import MODELS
 from mado.people import NameTakenError, People, PeopleError, Person, PictureFaces
@@ -23,14 +23,6 @@ router = APIRouter()
 _GONE = "That person isn't there any more."
 _KEEP = {"Cache-Control": "private, max-age=31536000, immutable"}
 _SQUARE: dict[int | str, dict[str, Any]] = {200: {"content": {"image/webp": {}}}}
-
-
-def _people(request: Request) -> People:
-    found: People = request.app.state.people
-    return found
-
-
-Faces = Annotated[People, Depends(_people)]
 _OFF = "People is off: turn it on in Settings › General to see the people Mado found."
 
 

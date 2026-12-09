@@ -1,7 +1,6 @@
-import { READER } from "@/components/raw-reader";
 import { Button } from "@/components/ui/button";
-import { type Pc, type Tool, useDownloadTool, usePc, useTestPc, useTools } from "@/lib/engine";
-import { about, dayAndTime, size } from "@/lib/format";
+import { type Pc, usePc, useTestPc } from "@/lib/engine";
+import { about, dayAndTime } from "@/lib/format";
 import { Panel } from "./panel";
 
 const GIB = 1024 ** 3;
@@ -125,88 +124,6 @@ export function ThisPcPanel() {
       )}
     </Panel>
   );
-}
-
-/**
- * What Mado downloads, in Settings › About: each with where it stands, and fetching it (again)
- * when it's gone missing, ffmpeg and the AI models alike.
- */
-export function ToolsPanel() {
-  const tools = useTools();
-  const download = useDownloadTool();
-  return (
-    <Panel
-      title="What Mado downloads"
-      note="Each is checked against the list Mado ships with before it's used."
-    >
-      <ul className="flex flex-col">
-        {tools.data?.map((tool) => (
-          <li
-            key={tool.id}
-            className="flex flex-wrap items-center gap-3 border-rule border-t py-2.5 first:border-t-0"
-          >
-            <span className="flex min-w-0 flex-[1_1_260px] flex-col gap-0.5">
-              <span className="font-semibold text-14">
-                {tool.name}{" "}
-                <span className="font-mono font-normal text-12 text-fg-muted">{tool.version}</span>
-              </span>
-              <span className="text-12 text-fg-muted">
-                {size(tool.size)} · {tool.licence} · {standing(tool)}
-              </span>
-              {tool.state === "failed" && tool.problem && (
-                <span role="alert" className="text-12 text-broken-fg">
-                  {tool.problem}
-                </span>
-              )}
-            </span>
-            {(tool.state === "missing" || tool.state === "failed") && (
-              <Button
-                size="sm"
-                disabled={download.isPending}
-                onClick={() => download.mutate({ path: `/tools/${tool.id}/download` })}
-              >
-                {tool.state === "failed"
-                  ? "Try again"
-                  : tool.when === "setup"
-                    ? "Download it again"
-                    : "Download"}
-              </Button>
-            )}
-            {(tool.state === "downloading" || tool.state === "unpacking") && (
-              <span className="font-mono text-12 text-fg-muted">
-                {tool.state === "unpacking"
-                  ? "Checking…"
-                  : `${Math.round((tool.done / (tool.size || 1)) * 100)}%`}
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
-      {download.isError && (
-        <p role="alert" className="text-13 text-broken-fg">
-          {download.error.message}
-        </p>
-      )}
-    </Panel>
-  );
-}
-
-function standing(tool: Tool): string {
-  switch (tool.state) {
-    case "ready":
-      return "ready";
-    case "downloading":
-      return "downloading";
-    case "unpacking":
-      return "checking";
-    case "failed":
-      return "didn't come";
-    case "missing":
-      if (tool.when === "setup") return "missing: Mado needs it again";
-      return tool.id === READER
-        ? "fetched the first time Mado reads a camera RAW"
-        : "fetched the first time it's asked for";
-  }
 }
 
 function summary(pc: Pc): string {

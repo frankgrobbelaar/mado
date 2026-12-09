@@ -51,6 +51,7 @@ fn main() {
             updater::prepare_update,
             updater::install_update,
             links::open_downloads_page,
+            links::open_link,
             dialogs::pick_folder,
             dialogs::pick_pictures,
             dialogs::pick_export,

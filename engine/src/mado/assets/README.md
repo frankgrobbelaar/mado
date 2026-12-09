@@ -9,6 +9,10 @@ photos, 67 MB) and LaMa (extending edges and erasing at Best, 209 MB) from Mado'
 `models-1`; SAM 2.1 (picking a part, 156 MB), MI-GAN (erasing at Fast, 28 MB) and BiRefNet lite
 (cutting out at Best, 224 MB) from `models-2`.
 
+Settings › AI and tools lists each file below as `SHIPPED` in
+[api/tools.py](../api/tools.py) names it, with its version, licence and official page, beside the
+downloads ("Comes with Mado", never taken off the PC): change the two together.
+
 | File | What it is | Licence | SHA-256 |
 | --- | --- | --- | --- |
 | `realesr-general-x4v3.onnx` | Real-ESRGAN's general model (v0.2.5.0), four times bigger: Fast, for photos and drawings; it takes noise and JPEG blocks out | BSD-3-Clause, Xintao Wang (`LICENSE-Real-ESRGAN.txt`) | `22955412e704d0c7da459ba118a0aad0ce9e545b8004cec0588cce822cc61c8e` |

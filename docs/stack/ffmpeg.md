@@ -59,6 +59,14 @@ ffmpeg "missing" again, and Setup offers the download.
 [mado/tools.py](../../engine/src/mado/tools.py) does the downloading, checking and unpacking, and
 finds the programs.
 
+Settings › AI and tools lists every download (each entry's `group` and `comes` say where and how)
+beside the models that come with Mado and WebView2. One fetched when asked can be taken off the
+PC there (`DELETE /tools/{id}`, `Tools.remove`): its folder is moved aside within `tools\` and
+deleted, and what Windows still holds of it (a DLL Mado loaded) goes as the engine next starts
+(`Tools.tidy`). ffmpeg, which Mado needs from the moment it starts, stays; so does a download on
+its way, one Mado is reading, one a picture in the queue may use (`making.may_use`), People's
+models while People is on, and Florence-2 while captions are on, each refusal saying why.
+
 In development, set `MADO_FFMPEG_DIR` to a folder holding `ffprobe.exe` and `ffmpeg.exe` to skip
 the download.
 

@@ -14,6 +14,10 @@ truth (they are the owner's, and private; these snapshots are the shared copy).
   with its tools and many pictures at once ([looks.html](looks.html) and the pages in
   [looks/](looks/)). Every picture on it is drawn by code (the Pic board).
 
+- [AI and tools in Settings](https://claude.ai/artifact/Tr6m7Cir1J6Nk9aTfiuNrj): Settings › AI
+  and tools as Mado, Kura and Maku have it (2026-12-09), Mado's board among theirs, kept on the
+  canvas only.
+
 To refresh a canvas's pages, read it with Claude's Artifact tool (which saves it as a folder
 holding `project/canvas.json`), then run `node scripts/design-snapshot.mjs --<canvas> <folder>`.
 Never edit the pages by hand.

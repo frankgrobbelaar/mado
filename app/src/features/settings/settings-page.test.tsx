@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type Backup, type DataSizes, EngineProvider, type Health } from "@/lib/engine";
+import { type Backup, type DataSizes, EngineProvider, type Health, type Tool } from "@/lib/engine";
 import type { ReadyUpdate } from "@/lib/updates";
 import {
   captionModel,
@@ -57,6 +57,72 @@ function backup(made: string): Backup {
   const name = `mado ${date} ${time?.replace(":", "")}.db`;
   return { name, made, size: 47_000_000, beforeRestoring: false, fromExport: false, byHand: false };
 }
+
+/** An AI model or tool as /tools lists it: one Mado downloads when asked, not here yet. */
+function tool(id: string, name: string, overrides: Partial<Tool> = {}): Tool {
+  return {
+    id,
+    name,
+    version: "models-2",
+    purpose: `What ${name} does.`,
+    comes: "Comes down the first time it's asked for.",
+    licence: "Apache-2.0",
+    home: `https://example.com/${id}`,
+    group: "editing",
+    size: 100_000_000,
+    when: "asked",
+    state: "missing",
+    done: 0,
+    problem: null,
+    ...overrides,
+  };
+}
+
+/** One of each: come with Mado, downloaded, not downloaded, fetched at setup, and Windows'. */
+const TOOLS: Tool[] = [
+  tool("realesr-general-x4v3", "Real-ESRGAN general", {
+    version: "0.2.5.0",
+    purpose: "The Fast model for photos and drawings.",
+    comes: "Comes with Mado.",
+    group: "bigger",
+    size: 4_868_045,
+    when: "shipped",
+    state: "ready",
+    done: 4_868_045,
+  }),
+  tool("lama", "LaMa", {
+    version: "models-1",
+    purpose: "Draws more of a picture at its edges, to extend it to a screen's shape.",
+    home: "https://github.com/advimman/lama",
+    size: 209_176_178,
+    state: "ready",
+    done: 209_176_178,
+  }),
+  tool("mi-gan", "MI-GAN", {
+    purpose: "Erases a part of a picture at Fast.",
+    comes: "Comes down the first time Erase is asked for.",
+    size: 28_081_346,
+  }),
+  tool("ffmpeg", "ffmpeg", {
+    version: "9.0.2",
+    purpose: "Reads and writes the picture formats Windows can't show by itself.",
+    comes: "Comes down when Mado first starts.",
+    group: "tools",
+    size: 76_972_461,
+    when: "setup",
+    state: "ready",
+    done: 76_972_461,
+  }),
+  tool("webview2", "Microsoft Edge WebView2", {
+    version: "",
+    purpose: "Draws Mado's window.",
+    comes: "Part of Windows 11.",
+    group: "tools",
+    size: 0,
+    when: "windows",
+    state: "ready",
+  }),
+];
 
 const TONIGHT = backup(stamp(0, "03:00"));
 const LAST_NIGHT = backup(stamp(1, "03:00"));
@@ -631,36 +697,172 @@ describe("Settings: saving, this PC, downloads and what's set aside", () => {
     );
   });
 
-  it("fetches a tool again when it's gone missing", async () => {
+  it("lists every AI model and tool by what it's for: what's on this PC and what isn't", async () => {
+    fakeEngine({ "/health": HEALTH, "/data": DATA, "/tools": TOOLS });
+    renderSettings("ai");
+
+    const uses = await screen.findByRole("region", { name: "What Mado uses" });
+    expect(await within(uses).findByText("3 models and tools")).toBeInTheDocument();
+    expect(within(uses).getByText("291 MB in all")).toBeInTheDocument();
+    expect(within(uses).getByText("28.1 MB, each when first needed")).toBeInTheDocument();
+    expect(
+      await within(uses).findByText("C:\\Users\\Someone\\AppData\\Local\\Mado\\tools"),
+    ).toBeInTheDocument();
+    const shown = within(uses).getByRole("radiogroup", { name: "Show" });
+    expect(
+      within(shown)
+        .getAllByRole("radio")
+        .map((each) => each.textContent),
+    ).toEqual(["All 5", "On this PC 3", "Not downloaded 1"]);
+
+    const bigger = screen.getByRole("region", { name: "Making pictures bigger" });
+    const fast = within(bigger).getByRole("listitem", { name: "Real-ESRGAN general" });
+    expect(within(fast).getByText("Comes with Mado")).toBeInTheDocument();
+    expect(within(fast).getByText("Comes with Mado.")).toBeInTheDocument();
+    expect(within(fast).queryByRole("button", { name: "Remove from this PC" })).toBeNull();
+    const editing = screen.getByRole("region", { name: "Editing by clicking" });
+    const lama = within(editing).getByRole("listitem", { name: "LaMa" });
+    expect(within(lama).getByText("On this PC")).toBeInTheDocument();
+    expect(within(lama).getByText(/Draws more of a picture at its edges/)).toBeInTheDocument();
+    expect(within(lama).getByText("209 MB")).toBeInTheDocument();
+    expect(within(lama).getByRole("button", { name: "Remove from this PC" })).toBeInTheDocument();
+    const migan = within(editing).getByRole("listitem", { name: "MI-GAN" });
+    expect(within(migan).getByText("Not downloaded yet")).toBeInTheDocument();
+    expect(within(migan).getByText("Comes down the first time Erase is asked for.")).toBeVisible();
+    const tools = screen.getByRole("region", { name: "Tools" });
+    const ffmpeg = within(tools).getByRole("listitem", { name: "ffmpeg" });
+    expect(within(ffmpeg).getByText("On this PC")).toBeInTheDocument();
+    expect(within(ffmpeg).queryByRole("button", { name: "Remove from this PC" })).toBeNull();
+    const webview = within(tools).getByRole("listitem", { name: "Microsoft Edge WebView2" });
+    expect(within(webview).getByText("Part of Windows")).toBeInTheDocument();
+    expect(within(webview).queryByRole("button", { name: /Download|Remove/ })).toBeNull();
+
+    fireEvent.click(within(shown).getByRole("radio", { name: "Not downloaded 1" }));
+    expect(screen.getByRole("listitem", { name: "MI-GAN" })).toBeInTheDocument();
+    expect(screen.queryByRole("listitem", { name: "LaMa" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Making pictures bigger" })).toBeNull();
+    fireEvent.click(within(shown).getByRole("radio", { name: "On this PC 3" }));
+    expect(screen.getByRole("listitem", { name: "LaMa" })).toBeInTheDocument();
+    expect(screen.queryByRole("listitem", { name: "MI-GAN" })).toBeNull();
+    expect(screen.queryByRole("listitem", { name: "Microsoft Edge WebView2" })).toBeNull();
+  });
+
+  it("takes a downloaded model off this PC, and says why when Mado keeps one", async () => {
+    let listed = [...TOOLS, tool("sam2.1-hiera-tiny", "SAM 2.1", { state: "ready" })];
     const fetch = fakeEngine({
       "/health": HEALTH,
-      "/pc": PC,
-      "/tools": [
-        {
-          id: "ffmpeg",
-          name: "ffmpeg",
-          version: "9.0.2",
-          purpose: "Reads HEIC.",
-          licence: "LGPL-2.1-or-later",
-          size: 76_972_461,
-          when: "setup",
-          state: "missing",
-          done: 0,
-          problem: null,
-        },
-      ],
+      "/data": DATA,
+      "/tools": () => listed,
+      "DELETE /tools/lama": () => {
+        listed = listed.map((each) =>
+          each.id === "lama" ? { ...each, state: "missing" as const, done: 0 } : each,
+        );
+        return listed.find((each) => each.id === "lama");
+      },
+      "DELETE /tools/sam2.1-hiera-tiny": Response.json(
+        { detail: "A picture in the queue uses SAM 2.1: remove it once it's made." },
+        { status: 409 },
+      ),
+    });
+    renderSettings("ai");
+
+    const lama = await screen.findByRole("listitem", { name: "LaMa" });
+    fireEvent.click(within(lama).getByRole("button", { name: "Remove from this PC" }));
+    expect(await within(lama).findByRole("status")).toHaveTextContent("Taken off this PC.");
+    expect(within(lama).getByText("Not downloaded yet")).toBeInTheDocument();
+    expect(within(lama).getByRole("button", { name: "Download" })).toBeInTheDocument();
+    expect(sent(fetch, "DELETE", "/tools/lama")).toHaveLength(1);
+
+    const sam = screen.getByRole("listitem", { name: "SAM 2.1" });
+    fireEvent.click(within(sam).getByRole("button", { name: "Remove from this PC" }));
+    expect(await within(sam).findByRole("alert")).toHaveTextContent(
+      "A picture in the queue uses SAM 2.1: remove it once it's made.",
+    );
+    expect(within(sam).getByText("On this PC")).toBeInTheDocument();
+  });
+
+  it("downloads a model, and fetches a tool again when it's gone missing", async () => {
+    const fetch = fakeEngine({
+      "/health": HEALTH,
+      "/data": DATA,
+      "/tools": TOOLS.map((each) =>
+        each.id === "ffmpeg" ? { ...each, state: "missing" as const, done: 0 } : each,
+      ),
+      "POST /tools/mi-gan/download": {},
       "POST /tools/ffmpeg/download": {},
     });
-    renderSettings("about");
+    renderSettings("ai");
 
-    const tools = await screen.findByRole("region", { name: "What Mado downloads" });
-    expect(await within(tools).findByText(/missing: Mado needs it again/)).toBeInTheDocument();
-    fireEvent.click(within(tools).getByRole("button", { name: "Download it again" }));
+    const migan = await screen.findByRole("listitem", { name: "MI-GAN" });
+    fireEvent.click(within(migan).getByRole("button", { name: "Download" }));
+    await waitFor(() => expect(sent(fetch, "POST", "/tools/mi-gan/download")).toHaveLength(1));
+    const ffmpeg = screen.getByRole("listitem", { name: "ffmpeg" });
+    expect(within(ffmpeg).getByText("Missing: Mado needs it")).toBeInTheDocument();
+    fireEvent.click(within(ffmpeg).getByRole("button", { name: "Download it again" }));
+    await waitFor(() => expect(sent(fetch, "POST", "/tools/ffmpeg/download")).toHaveLength(1));
+  });
+
+  it("shows a model downloading, and one that didn't come with why and Try again", async () => {
+    fakeEngine({
+      "/health": HEALTH,
+      "/data": DATA,
+      "/tools": TOOLS.map((each) =>
+        each.id === "mi-gan"
+          ? { ...each, state: "failed" as const, problem: "The download was cut off." }
+          : each.id === "lama"
+            ? { ...each, state: "downloading" as const, done: 104_588_089 }
+            : each,
+      ),
+    });
+    renderSettings("ai");
+
+    const lama = await screen.findByRole("listitem", { name: "LaMa" });
+    expect(within(lama).getByText("Downloading · 50%")).toBeInTheDocument();
+    expect(within(lama).queryByRole("button", { name: "Remove from this PC" })).toBeNull();
+    const migan = screen.getByRole("listitem", { name: "MI-GAN" });
+    expect(within(migan).getByText("Didn't come")).toBeInTheDocument();
+    expect(within(migan).getByRole("alert")).toHaveTextContent("The download was cut off.");
+    expect(within(migan).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("opens a model's official page in the browser", async () => {
+    fakeEngine({ "/health": HEALTH, "/data": DATA, "/tools": TOOLS });
+    renderSettings("ai");
+
+    const lama = await screen.findByRole("listitem", { name: "LaMa" });
+    fireEvent.click(within(lama).getByRole("button", { name: "Official page" }));
+
     await waitFor(() =>
-      expect(
-        fetch.mock.calls.some(([input]) => String(input).endsWith("/tools/ffmpeg/download")),
-      ).toBe(true),
+      expect(shell.invoke).toHaveBeenCalledWith("open_link", {
+        url: "https://github.com/advimman/lama",
+      }),
     );
+  });
+
+  it("says when everything is on this PC, and when the list didn't come", async () => {
+    const here = TOOLS.map((each) => ({ ...each, state: "ready" as const, done: each.size }));
+    fakeEngine({ "/health": HEALTH, "/data": DATA, "/tools": here });
+    renderSettings("ai");
+
+    const uses = await screen.findByRole("region", { name: "What Mado uses" });
+    expect(await within(uses).findByText("Everything is here")).toBeInTheDocument();
+    fireEvent.click(within(uses).getByRole("radio", { name: "Not downloaded 0" }));
+    expect(screen.getByRole("heading", { name: "Everything is here" })).toBeInTheDocument();
+    expect(screen.queryByRole("listitem")).toBeNull();
+  });
+
+  it("says why the AI models and tools didn't load, with Try again", async () => {
+    fakeEngine({
+      "/health": HEALTH,
+      "/data": DATA,
+      "/tools": Response.json({ detail: "The engine is busy." }, { status: 500 }),
+    });
+    renderSettings("ai");
+
+    const problem = await screen.findByRole("alert");
+    expect(problem).toHaveTextContent("Mado couldn't load this screen.");
+    expect(within(problem).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "What Mado uses" })).toBeNull();
   });
 
   it("empties a drive's quarantine only after asking twice, saying plainly what goes", async () => {

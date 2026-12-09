@@ -1,19 +1,22 @@
 """The tools Mado downloads: ffmpeg on first run, checked, unpacked and found again, and an AI
-model, file by file, the first time it's wanted."""
+model, file by file, the first time it's wanted, and taken off the PC again when the owner asks."""
 
 import hashlib
 import io
 import re
+import shutil
 import sys
+import threading
 import zipfile
 from dataclasses import replace
 from pathlib import Path
+from typing import get_args
 from urllib.error import URLError
 
 import pytest
 
 from mado.config import DataPaths
-from mado.tools import Download, File, Tools, manifest
+from mado.tools import Download, File, Group, RemoveError, Tools, manifest
 
 PROGRAM = "ffprobe.exe"
 
@@ -91,7 +94,10 @@ def test_the_list_says_what_each_download_is_and_where_it_comes_from():
     for item in items:
         addresses = [each.url for each in item.files] if item.files else [item.url]
         assert all((address or "").startswith("https://") for address in addresses)
-        assert all((item.name, item.purpose, item.licence, item.home))
+        assert all((item.name, item.purpose, item.comes, item.licence, item.home))
+        assert item.home.startswith("https://")  # its official page, opened from Settings
+        assert item.group in get_args(Group.__value__)
+        assert "fetches it" not in item.purpose  # when it comes is said on its own, in `comes`
     for item in (item for item in items if item.by == "mado" and not item.files):
         assert (item.size or 0) > 0
         assert re.fullmatch(r"[0-9a-f]{64}", item.sha256 or "")
@@ -100,6 +106,42 @@ def test_the_list_says_what_each_download_is_and_where_it_comes_from():
         assert item.size == sum(each.size for each in item.files)
         assert all(re.fullmatch(r"[0-9a-f]{64}", each.sha256) for each in item.files)
         assert all(each.size > 0 for each in item.files)
+
+
+def test_each_download_is_listed_with_what_uses_it_saying_when_it_comes():
+    items = {item.id: item for item in manifest()}
+
+    # Settings › AI and tools lists each in its part of Mado (the owner's board, 2026-12-09).
+    groups: dict[str, list[str]] = {}
+    for item in items.values():
+        groups.setdefault(item.group, []).append(item.id)
+    assert groups == {
+        "tools": ["webview2", "ffmpeg", "libraw", "libjxl"],
+        "bigger": ["realesrgan-x4plus"],
+        "editing": ["lama", "sam2.1-hiera-tiny", "mi-gan", "birefnet-lite"],
+        "styles": [
+            "depth-anything-v2-small",
+            "style-van-gogh-starry-night",
+            "style-hokusai-great-wave",
+            "style-monet-water-lilies-1915",
+            "style-seurat-gravelines",
+            "microast",
+        ],
+        "search": [
+            "siglip-base-patch16-224",
+            "pp-ocrv6-small",
+            "florence-2-base-ft",
+            "yunet",
+            "sface",
+        ],
+        "fixing": ["scunet", "fbcnn", "nafnet", "oldphoto-scratch-detector", "ddcolor-tiny"],
+    }
+    assert items["ffmpeg"].comes == "Comes down when Mado first starts."
+    assert items["libraw"].comes == "Comes down the first time Mado reads a camera RAW."
+    assert items["webview2"].comes.startswith("Part of Windows 11")
+    for item in items.values():
+        if item.when == "asked":
+            assert item.comes.startswith(("Comes down the first time", "Comes down when"))
 
 
 def test_ffmpeg_is_pinned_to_one_build_that_stays_online():
@@ -719,3 +761,122 @@ def test_a_development_copy_of_a_model_can_stand_in(
     [(_, progress)] = tools.status()
     assert progress.state == "ready"
     assert tools.folder("model-test") == own
+
+
+def test_a_model_fetched_when_asked_is_taken_off_the_pc_and_comes_again_when_asked(
+    paths: DataPaths,
+):
+    tools = Tools(paths, items=(model_listing(),), fetch=Serving(MODEL_FILES))
+    downloaded(tools, "model-test")
+
+    tools.remove("model-test")
+
+    [(_, progress)] = tools.status()
+    assert progress.state == "missing"
+    assert tools.folder("model-test") is None
+    assert list(paths.tools.iterdir()) == []
+    downloaded(tools, "model-test")
+    assert tools.folder("model-test") == paths.tools / "model-test"
+
+
+def test_taking_off_a_model_that_isnt_here_changes_nothing(paths: DataPaths):
+    tools = Tools(paths, items=(model_listing(),), fetch=offline)
+
+    tools.remove("model-test")
+
+    [(_, progress)] = tools.status()
+    assert progress.state == "missing"
+
+
+def test_ffmpeg_stays_as_mado_needs_it_from_the_moment_it_starts(paths: DataPaths):
+    tools = Tools(paths, items=(listing(BUILD),), fetch=serving(BUILD))
+    downloaded(tools)
+
+    with pytest.raises(RemoveError) as refused:
+        tools.remove("ffmpeg")
+
+    assert str(refused.value) == "Mado needs ffmpeg from the moment it starts, so it stays."
+    assert tools.path("ffprobe") == paths.tools / "ffmpeg" / PROGRAM
+
+
+def test_only_mados_own_downloads_can_be_taken_off(paths: DataPaths):
+    tools = Tools(paths, fetch=offline)
+
+    with pytest.raises(KeyError):
+        tools.remove("webview2")  # the installer's, which Windows keeps
+    assert [item.id for item in tools.others()] == ["webview2"]
+
+
+def test_a_model_on_its_way_isnt_taken_off(paths: DataPaths):
+    arrive = threading.Event()
+
+    def slow(url: str) -> io.BytesIO:
+        arrive.wait(10)
+        return io.BytesIO(MODEL_FILES[url.rsplit("/", 1)[1]])
+
+    tools = Tools(paths, items=(model_listing(),), fetch=slow)
+    tools.start("model-test")
+
+    with pytest.raises(RemoveError) as refused:
+        tools.remove("model-test")
+
+    assert str(refused.value) == "Test model is downloading. Remove it once it's here."
+    arrive.set()
+    tools.wait("model-test", timeout=10)
+    assert tools.folder("model-test") == paths.tools / "model-test"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows won't move a folder with a file open")
+def test_a_model_whose_file_is_open_stays_and_says_so(paths: DataPaths):
+    tools = Tools(paths, items=(model_listing(),), fetch=Serving(MODEL_FILES))
+    downloaded(tools, "model-test")
+
+    with (
+        (paths.tools / "model-test" / "vocab.json").open("rb"),
+        pytest.raises(RemoveError) as refused,
+    ):
+        tools.remove("model-test")
+
+    assert str(refused.value) == "Mado is using Test model right now. Try again in a moment."
+    assert tools.folder("model-test") == paths.tools / "model-test"
+    assert [each.name for each in paths.tools.iterdir()] == ["model-test"]  # nothing left halfway
+
+
+def test_what_windows_wont_let_go_of_goes_when_mado_next_starts(
+    paths: DataPaths, monkeypatch: pytest.MonkeyPatch
+):
+    tools = Tools(paths, items=(model_listing(),), fetch=Serving(MODEL_FILES))
+    downloaded(tools, "model-test")
+
+    def held(*_args: object, **_kwargs: object) -> None:  # a library Mado loaded, kept by Windows
+        pass
+
+    with monkeypatch.context() as patched:
+        patched.setattr(shutil, "rmtree", held)
+        tools.remove("model-test")
+
+    assert tools.folder("model-test") is None
+    [left] = paths.tools.iterdir()
+    assert left.name.startswith("model-test.removing")
+
+    Tools(paths, items=(model_listing(),), fetch=offline).tidy()
+
+    assert list(paths.tools.iterdir()) == []
+
+
+def test_a_development_copy_is_never_taken_off(
+    paths: DataPaths, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    own = tmp_path / "model"
+    own.mkdir()
+    (own / "vocab.json").write_bytes(b"[]")
+    monkeypatch.setenv("MADO_MODEL_TEST_DIR", str(own))
+    tools = Tools(paths, items=(model_listing(),), fetch=offline)
+
+    with pytest.raises(RemoveError) as refused:
+        tools.remove("model-test")
+
+    assert str(refused.value) == (
+        "Mado uses the copy of Test model that MADO_MODEL_TEST_DIR names, and leaves it alone."
+    )
+    assert (own / "vocab.json").exists()

@@ -32,6 +32,7 @@ import shutil
 import sqlite3
 import threading
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import datetime
 from math import ceil
@@ -89,9 +90,9 @@ from mado.core.jpegs import JpegError, names_a_place, names_someone
 from mado.core.kind import Kind, guess
 from mado.core.looks import Look
 from mado.core.masks import Mask
-from mado.core.models import Quality
+from mado.core.models import BEST_PHOTO, Quality
 from mado.core.naming import EXTENSIONS, aside_name, new_name, replacement_name
-from mado.core.painting import Painting, Style, classic, mixed
+from mado.core.painting import Painting, Style, classic, mado_style, mixed
 from mado.core.quality import HDR_FORMATS, Format, gives_back_its_jpeg
 from mado.core.recipe import Plan, Recipe, Sizing, Styling, plan
 from mado.core.restore import Colours, RestoreError, Restoring, colours_of, restoring_from
@@ -120,7 +121,7 @@ from mado.jobs import (
 )
 from mado.libraw import Reader
 from mado.looks import seed_of, styled
-from mado.painting import Painter
+from mado.painting import MICROAST, Painter
 from mado.pictures import (
     Command,
     InUseError,
@@ -1570,6 +1571,56 @@ def waiting_for(made: Plan, ai: Ai) -> list[str]:
         painter = ai.painter.needs(made.painting.style)
         if painter is not None:
             found.append(painter)
+    return found
+
+
+# What an edit step's needs (core/edits.py's `models_for`) take of the downloads: cutting out at
+# Fast takes u2netp, which comes with Mado.
+_EDITS_USE = {"select": SAM, "erase-fast": MIGAN, "erase-best": LAMA, "cut-best": BIREFNET}
+
+
+def may_use(recipe: dict[str, object]) -> set[str]:
+    """The downloads a job's recipe (as the jobs table keeps it: its order's `recipe`) may use,
+    whatever its picture turns out to be and whichever of Fast and Best this PC makes it at:
+    more than it will, never less, so a download taken off the PC never leaves a picture in the
+    queue without it. A step Mado can't read uses none: its job fails saying why anyway."""
+    found: set[str] = set()
+    size = recipe.get("size")
+    sizing = recipe if isinstance(size, str) else size  # Mado 0.1 kept the size step flat
+    if isinstance(sizing, dict):
+        asked = cast("dict[str, object]", sizing)
+        best = asked.get("quality") != "fast" and asked.get("kind") in (None, "photo")
+        if best and BEST_PHOTO.download is not None:
+            found.add(BEST_PHOTO.download)
+        if asked.get("shape") == "extend":
+            found.add(LAMA)
+    for step in ("look", "paint"):
+        kept = recipe.get(step)
+        if isinstance(kept, dict) and cast("dict[str, object]", kept).get("parts"):
+            found.add(SAM)  # on just a part, picked with a click
+    paint = recipe.get("paint")
+    if isinstance(paint, dict):
+        style_id = str(cast("dict[str, object]", paint).get("style", ""))
+        style = mado_style(style_id)
+        if style is not None and style.download is not None:
+            found.add(style.download)
+        elif style_id == "picture" or style_id.startswith(own_styles.YOURS):
+            found.add(MICROAST)
+    with suppress(EditError):
+        needs = models_for(editing_from(recipe.get("edit")), cut_quality="best")
+        found.update(_EDITS_USE[need] for need in needs if need in _EDITS_USE)
+    with suppress(FixError):
+        fixing = fixing_from(recipe.get("fix"))
+        found.update(each.id for jpeg in ("fast", "best") for each in fix_models(fixing, jpeg))
+    with suppress(RestoreError):
+        found.update(restore_models(restoring_from(recipe.get("restore"))))
+    with suppress(DepthError):
+        depthing = depthing_from(recipe.get("depth"))
+        portrait = depthing.portrait if depthing is not None else None
+        if portrait is not None or (depthing is not None and depthing.fog is not None):
+            found.add(DEPTH)
+        if portrait is not None and portrait.quality != "fast":
+            found.add(BIREFNET)  # the subject portrait blur keeps sharp, at Best
     return found
 
 

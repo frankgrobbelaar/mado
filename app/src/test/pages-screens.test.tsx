@@ -38,12 +38,15 @@ import { WallpaperPage } from "@/features/wallpaper/wallpaper-page";
 import { EngineProvider, type PictureItem, type Tool } from "@/lib/engine";
 import {
   batch,
+  captionModel,
   choice,
   DATA,
   duplicates,
   entry,
   FOLDERS,
+  faceModels,
   fakeEngine,
+  jpegXlLibrary,
   LIBRARY,
   LOOKS,
   monitor,
@@ -58,12 +61,15 @@ import {
   queue,
   READY,
   RECIPE,
+  rawReader,
   SAMPLES,
   SETTINGS,
   SIZES,
   STYLES,
   scanDone,
+  searchModel,
   studio,
+  styleTool,
   takes,
   WATCH_FOLDERS,
 } from "./engine";
@@ -113,13 +119,87 @@ const FFMPEG: Tool = {
   name: "ffmpeg",
   version: "9.0.2",
   purpose: "Reads and writes picture formats.",
+  comes: "Comes down when Mado first starts.",
   licence: "LGPL-2.1-or-later",
+  home: "https://ffmpeg.org",
+  group: "tools",
   size: 76_972_461,
   when: "setup",
   state: "ready",
   done: 76_972_461,
   problem: null,
 };
+
+/** Settings › AI and tools' list: one of each group, here, coming, not here yet and not come. */
+const AI_AND_TOOLS: Tool[] = [
+  {
+    ...FFMPEG,
+    id: "realesr-general-x4v3",
+    name: "Real-ESRGAN general",
+    version: "0.2.5.0",
+    purpose:
+      "The Fast model for photos and drawings: makes a picture four times bigger in moments.",
+    comes: "Comes with Mado.",
+    licence: "BSD-3-Clause",
+    home: "https://github.com/xinntao/Real-ESRGAN",
+    group: "bigger",
+    size: 4_868_045,
+    when: "shipped",
+    done: 4_868_045,
+  },
+  {
+    ...FFMPEG,
+    id: "lama",
+    name: "LaMa",
+    version: "models-1",
+    purpose: "Draws more of a picture at its edges, to extend it to a screen's shape.",
+    comes: "Comes down the first time any of these is asked for.",
+    licence: "Apache-2.0",
+    home: "https://github.com/advimman/lama",
+    group: "editing",
+    size: 209_176_178,
+    when: "asked",
+    state: "downloading",
+    done: 87_854_000,
+  },
+  {
+    ...FFMPEG,
+    id: "nafnet",
+    name: "NAFNet",
+    version: "models-3",
+    purpose: "Mends the blur of a shaking camera or a moving subject.",
+    comes: "Comes down the first time the blur fix is asked for.",
+    licence: "MIT",
+    home: "https://github.com/megvii-research/NAFNet",
+    group: "fixing",
+    size: 68_940_956,
+    when: "asked",
+    state: "failed",
+    done: 0,
+    problem: "The download was cut off. Mado tries again the next time it's needed.",
+  },
+  styleTool("style-van-gogh-starry-night", "After Van Gogh"),
+  styleTool("style-hokusai-great-wave", "After Hokusai", "missing"),
+  searchModel("siglip-base-patch16-224"),
+  captionModel({ state: "missing", done: 0 }),
+  ...faceModels("missing"),
+  FFMPEG,
+  rawReader("ready"),
+  jpegXlLibrary("missing"),
+  {
+    ...FFMPEG,
+    id: "webview2",
+    name: "Microsoft Edge WebView2",
+    version: "",
+    purpose: "Draws Mado's window.",
+    comes: "Part of Windows 11.",
+    licence: "Microsoft's WebView2 Runtime terms",
+    home: "https://developer.microsoft.com/microsoft-edge/webview2/",
+    size: 0,
+    when: "windows",
+    done: 0,
+  },
+];
 
 /** What every screen's engine answers: the made-up library, nothing in the queue. */
 const EVERYWHERE: Record<string, unknown> = {
@@ -837,6 +917,20 @@ describe.runIf(SHOTS)("Every page and its states", () => {
         draw("/settings/:section", `/settings/${section}`, <SettingsPage />),
       );
     });
+
+  it("settings-ai", async () => {
+    engine({ "/tools": AI_AND_TOOLS });
+    await shot("settings-ai", "What Mado uses", () =>
+      draw("/settings/:section", "/settings/ai", <SettingsPage />),
+    );
+  });
+
+  it("settings-ai-problem", async () => {
+    engine({ "/tools": () => Response.json({ detail: "database is locked" }, { status: 500 }) });
+    await shot("settings-ai-problem", /database is locked/, () =>
+      draw("/settings/:section", "/settings/ai", <SettingsPage />),
+    );
+  });
 
   it("setup-tools", async () => {
     engine({

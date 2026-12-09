@@ -7,7 +7,7 @@
  * reader comes; a RAW's page waiting for the reader, the reader not come, a RAW from a camera the
  * reader doesn't know, a huge RAW developed at full size; Save for a RAW; Many at once with RAWs
  * waiting, and with RAWs in it; Home's line and its newest pictures while the reader comes;
- * Settings › About's downloads. Skipped unless
+ * Settings › AI and tools' tools. Skipped unless
  * MADO_SHOTS names a folder. Every picture is a scene the shoot draws by code, every name made up.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -95,7 +95,10 @@ const DOWNLOADS: Tool[] = [
     name: "ffmpeg",
     version: "9.0.2",
     purpose: "Reads and writes picture formats.",
+    comes: "Comes down when Mado first starts.",
     licence: "LGPL-2.1-or-later",
+    home: "https://ffmpeg.org",
+    group: "tools",
     size: 76_972_461,
     when: "setup",
     state: "ready",
@@ -108,7 +111,10 @@ const DOWNLOADS: Tool[] = [
     name: "RealESRGAN x4plus",
     version: "0.1.0",
     purpose: "Best for photos.",
+    comes: "Comes down the first time Best is asked for on a photo.",
     licence: "BSD-3-Clause AND Apache-2.0",
+    home: "https://github.com/xinntao/Real-ESRGAN",
+    group: "bigger",
     size: 67_087_820,
     when: "asked",
     state: "missing",
@@ -399,16 +405,16 @@ describe.runIf(SHOTS)("Camera RAW's screens", () => {
     await dump("raw-home");
   });
 
-  it("raw-about", async () => {
+  it("raw-ai-and-tools", async () => {
     engine({
       "/tools": DOWNLOADS.map((each) => (each.id === "libraw" ? rawReader("missing") : each)),
     });
-    draw("/settings/:section", "/settings/about", <SettingsPage />);
-    await screen.findByText(/fetched the first time Mado reads a camera RAW/);
+    draw("/settings/:section", "/settings/ai", <SettingsPage />);
+    await screen.findByText("Comes down the first time Mado reads a camera RAW.");
     await settle();
-    // The downloads sit below About and This PC: shown as the page scrolled to them.
-    for (const above of ["About Mado", "This PC"])
+    // The tools sit below what Mado uses and the models: shown as the page scrolled to them.
+    for (const above of ["What Mado uses", "Making pictures bigger"])
       screen.getByRole("heading", { name: above }).closest("section")?.remove();
-    await dump("raw-about");
+    await dump("raw-ai-and-tools");
   });
 });

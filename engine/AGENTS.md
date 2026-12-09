@@ -39,7 +39,7 @@ pictures, running the AI models and saving what they make. Python 3.14, run with
 | The API the UI calls | `src/mado/api/<feature>.py`, one `APIRouter` per feature, included in `api/__init__.py` |
 | Shared API pieces | `src/mado/api/common.py` (`ApiModel`, `Paths`, `Database`, `Toolbox`) |
 | The schema | `src/mado/migrations.py`, append-only |
-| What Mado downloads (ffmpeg; LibRaw the first time a camera RAW is read; libjxl the first time pictures are shrunk exactly; AI models fetched on first use) | `src/mado/downloads.json`, the list the installer shows; `src/mado/tools.py` fetches and checks it (a zip's Deflate64 files by `core/inflate64.py`) |
+| What Mado downloads (ffmpeg; LibRaw the first time a camera RAW is read; libjxl the first time pictures are shrunk exactly; AI models fetched on first use) | `src/mado/downloads.json`, the list the installer shows (each entry's `group` and `comes` for Settings › AI and tools); `src/mado/tools.py` fetches and checks it (a zip's Deflate64 files by `core/inflate64.py`) and takes one fetched when asked off the PC again; `api/tools.py` lists it with the models Mado ships (`SHIPPED`) and WebView2, and keeps what a job in the queue may use (`making.may_use`) |
 | Background care (tonight's backup, the daily clear-out of the quarantine) | `src/mado/care.py` |
 | Commands | `src/mado/cli.py` |
 | Build tools that run on the engine's Python (the third-party notices) | `tools/`, tested in `tests/` |

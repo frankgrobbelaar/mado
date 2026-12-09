@@ -21,6 +21,7 @@ from mado.editing import Editor
 from mado.jobs import Jobs
 from mado.making import Sight
 from mado.pc_check import PcCheck
+from mado.people import People
 from mado.previews import Previews
 from mado.quarantine import Quarantine
 from mado.renaming import Renames
@@ -147,6 +148,11 @@ def _shrinks(request: Request) -> Shrinks:
     return found
 
 
+def _people(request: Request) -> People:
+    found: People = request.app.state.people
+    return found
+
+
 # Use these as parameter types in routes, e.g. `def route(conn: Database) -> ...`.
 Paths = Annotated[DataPaths, Depends(_paths)]
 Database = Annotated[sqlite3.Connection, Depends(_database)]
@@ -169,3 +175,4 @@ Changing = Annotated[Changes, Depends(_changes)]  # checked changes the owner ap
 Renaming = Annotated[Renames, Depends(_renames)]  # renaming by date taken: proposals, renaming
 Deleting = Annotated[Deletes, Depends(_deletes)]  # deleting pictures: what goes, then deleting
 Shrinking = Annotated[Shrinks, Depends(_shrinks)]  # shrinking the library: the review, shrinking
+Faces = Annotated[People, Depends(_people)]  # people: the faces found and grouped, once on

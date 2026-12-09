@@ -103,8 +103,9 @@ isn't the one listed): only Try again fetches it. Till it's there:
   Mado is reading now: it joins once it's read");
 - a watch folder waits with them, never giving up on them as pictures that won't open, its row
   saying they wait for the reader till none do;
-- Settings › About lists LibRaw with the other downloads: there, or "fetched the first time Mado
-  reads a camera RAW".
+- Settings › AI and tools lists LibRaw with the other tools: on this PC, or "Comes down the first
+  time Mado reads a camera RAW"; taken off the PC there, it comes again the next time one is read
+  (a DLL the engine loaded goes when it next starts).
 
 ## RAWs it can't read
 

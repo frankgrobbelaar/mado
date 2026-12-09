@@ -5,8 +5,10 @@ A download is used only when its size and SHA-256 match the list. An archive is 
 the data folder's tools folder, replacing an older build, keeping only the listed folder of the
 archive; a download that comes as several files (a model's) is saved there file by file, each
 checked, a file fetched whole already kept when a download starts again. Downloads run on a
-background thread and say how far they are. In development, MADO_FFMPEG_DIR (or
-MADO_<TOOL>_DIR for another download) can point at a copy that's already on the PC instead.
+background thread and say how far they are. One fetched when asked can be taken off the PC
+again (Settings › AI and tools), to come down the next time what needs it is asked for. In
+development, MADO_FFMPEG_DIR (or MADO_<TOOL>_DIR for another download) can point at a copy
+that's already on the PC instead.
 """
 
 import errno
@@ -18,10 +20,12 @@ import os
 import shutil
 import struct
 import sys
+import tempfile
 import threading
 import zipfile
 import zlib
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path, PurePosixPath
@@ -38,6 +42,10 @@ log = logging.getLogger(__name__)
 _CHUNK = 1 << 20
 _DEFLATE64 = 9  # zip's method for Deflate64
 _MARKER = "mado-download.json"  # which build is unpacked, to notice when the list moves on
+_REMOVING = ".removing-"  # a tool's folder on its way off the PC: `lama.removing-x1y2`
+
+# Where Settings › AI and tools lists a model or tool: by the part of Mado that uses it.
+type Group = Literal["bigger", "editing", "fixing", "styles", "search", "tools"]
 
 
 @dataclass(frozen=True)
@@ -71,6 +79,8 @@ class Download:
     files: tuple[File, ...] = ()
     notices: tuple[str, ...] = ()  # files at the archive's top kept beside it: its licence
     only: tuple[str, ...] = ()  # of the folder kept, only these files (all of it when empty)
+    group: Group = "tools"  # where Settings › AI and tools lists it
+    comes: str = ""  # when it comes to the PC, in a sentence: "Comes down when Mado first starts."
 
 
 def manifest() -> tuple[Download, ...]:
@@ -130,6 +140,10 @@ class DownloadError(Exception):
     """A download Mado won't use, with a sentence saying why."""
 
 
+class RemoveError(Exception):
+    """A tool Mado keeps on the PC for now, with a sentence saying why."""
+
+
 class _DroppedError(Exception):
     """The connection failed partway through a download."""
 
@@ -150,6 +164,7 @@ class Tools:
         listed = manifest() if items is None else items
         self._paths = paths
         self._items = {item.id: item for item in listed if item.by == "mado"}
+        self._others = tuple(item for item in listed if item.by != "mado")
         self._fetch = fetch
         self.arrived = arrived
         self._lock = threading.Lock()
@@ -160,6 +175,11 @@ class Tools:
     def status(self) -> list[tuple[Download, Progress]]:
         with self._lock:
             return [(item, self._now(item)) for item in self._items.values()]
+
+    def others(self) -> tuple[Download, ...]:
+        """What the installer fetches when Windows lacks it (WebView2): listed with Mado's own
+        downloads, never fetched or taken off by Mado."""
+        return self._others
 
     def start(self, tool: str, *, by_itself: bool = False) -> None:
         """Starts downloading a tool unless it's ready or already on its way. `by_itself`, as
@@ -215,6 +235,53 @@ class Tools:
         except OSError as error:
             log.warning("Couldn't mark %s to download again: %s", item.name, error)
 
+    def remove(self, tool: str) -> None:
+        """Takes a tool fetched when asked off the PC, to come down again the next time what
+        needs it is asked for. Its folder goes at once, or what Windows won't let go of (a
+        library Mado loaded) as Mado next starts (`tidy`). Raises KeyError for one that isn't
+        Mado's to fetch, and RemoveError for one it keeps: ffmpeg, needed from the start; a
+        development copy; one on its way; and one whose files Mado is using now."""
+        item = self._items[tool]  # KeyError: not one of Mado's downloads
+        if item.when != "asked":
+            raise RemoveError(f"Mado needs {item.name} from the moment it starts, so it stays.")
+        if self._override(item) is not None:
+            raise RemoveError(
+                f"Mado uses the copy of {item.name} that {_variable(item)} names, and leaves it "
+                "alone."
+            )
+        with self._lock:
+            running = self._threads.get(tool)
+            if running is not None and running.is_alive():
+                raise RemoveError(f"{item.name} is downloading. Remove it once it's here.")
+            self._progress.pop(tool, None)
+            self._refused.discard(tool)
+            folder = self._folder(item)
+            if not folder.exists():
+                return
+            # Moved aside first, in one step, so it's gone whole or not at all.
+            holder = Path(tempfile.mkdtemp(prefix=f"{item.id}{_REMOVING}", dir=self._paths.tools))
+            try:
+                folder.rename(holder / item.id)
+            except OSError as error:
+                with suppress(OSError):
+                    holder.rmdir()
+                if isinstance(error, PermissionError):  # a file of it open: a model being read
+                    raise RemoveError(
+                        f"Mado is using {item.name} right now. Try again in a moment."
+                    ) from None
+                raise RemoveError(
+                    f"Mado couldn't remove {item.name} ({error.strerror or error}). Try again."
+                ) from None
+        shutil.rmtree(holder, ignore_errors=True)
+        log.info("Took %s %s off this PC", item.name, item.version)
+
+    def tidy(self) -> None:
+        """Clears away what was taken off the PC while Windows held some of it (a library Mado
+        had loaded), as the engine starts."""
+        if self._paths.tools.is_dir():
+            for left in self._paths.tools.glob(f"*{_REMOVING}*"):
+                shutil.rmtree(left, ignore_errors=True)
+
     def _now(self, item: Download) -> Progress:
         progress = self._progress.get(item.id)
         if progress and progress.state in ("downloading", "unpacking", "failed"):
@@ -247,7 +314,7 @@ class Tools:
         and checked itself."""
         if getattr(sys, "frozen", False):
             return None
-        folder = os.environ.get(f"MADO_{item.id.upper().replace('-', '_')}_DIR")
+        folder = os.environ.get(_variable(item))
         return Path(folder) if folder and Path(folder).is_dir() else None
 
     def _set(self, item: Download, state: State, done: int = 0, problem: str | None = None) -> None:
@@ -428,6 +495,11 @@ def _identity(item: Download) -> str | None:
 
 def _names(item: Download) -> list[str]:
     return [each.name for each in item.files]
+
+
+def _variable(item: Download) -> str:
+    """The environment variable naming a development copy of a tool: MADO_FFMPEG_DIR."""
+    return f"MADO_{item.id.upper().replace('-', '_')}_DIR"
 
 
 def _whole(target: Path, each: File) -> bool:

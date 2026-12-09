@@ -176,7 +176,9 @@ media: every picture in these screens is drawn by code, and every name in them i
 ## The AI inside
 
 Every AI model Mado uses is named here, with its licence. Each arrives with the tool that uses
-it, and each runs on your PC.
+it, and each runs on your PC. Settings › AI and tools lists them all with Mado's tools (ffmpeg,
+LibRaw, libjxl): what each does, when it comes, whether it's on your PC yet, its size and its
+official page, and takes one you downloaded off your PC again when you'd like the room back.
 
 | Model | What it does in Mado | Licence |
 | --- | --- | --- |

@@ -12,7 +12,7 @@ const licence = read("LICENSE");
 describe("the installer's page before installing", () => {
   const page = beforeYouInstall(downloads, licence);
 
-  it("lists every download with what it's for, its licence and where it comes from", () => {
+  it("lists every download with what it's for, when it comes, its licence and where it comes from", () => {
     for (const item of downloads) {
       assert.ok(page.includes(item.name), item.name);
       assert.ok(page.includes(`Licence: ${item.licence}`), item.licence);
@@ -20,8 +20,9 @@ describe("the installer's page before installing", () => {
         assert.ok(page.includes(`From: ${file.url}`), file.url);
         if (file.sha256) assert.ok(page.includes(`SHA-256: ${file.sha256}`), file.sha256);
       }
-      assert.ok(page.replaceAll(/\s+/g, " ").includes(item.purpose), item.purpose);
+      assert.ok(page.replaceAll(/\s+/g, " ").includes(`${item.purpose} ${item.comes}`), item.purpose);
     }
+    assert.ok(page.includes("Comes down the first time Mado reads a camera RAW.\r\nLicence: "));
     assert.match(page, /2\. ffmpeg 9\.0\.2, 77 MB\r\n/);
     assert.match(page, /3\. LibRaw 0\.22\.3, 3\.5 MB\r\n/); // a small one to a tenth
     assert.match(page, /SHA-256: [0-9a-f]{64}/);
