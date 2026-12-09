@@ -8,6 +8,8 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+## 0.23.0 - 2026-12-09
+
 ### Added
 - Settings › AI and tools: every AI model and tool Mado uses in one place, in groups by what
   they're for (making pictures bigger, editing by clicking, fixing and restoring, depth and
