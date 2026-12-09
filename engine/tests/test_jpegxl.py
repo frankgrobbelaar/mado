@@ -22,6 +22,8 @@ CMS: Any = ImageCms
 
 
 def _srgb() -> bytes:
+    """An sRGB profile, made now: LittleCMS writes the second it's made into it, so two made a
+    second apart differ, and a test compares with the very one it put in."""
     profile: bytes = CMS.ImageCmsProfile(CMS.createProfile("sRGB")).tobytes()
     return profile
 
@@ -84,7 +86,8 @@ def test_a_jpeg_xl_reads_as_the_jpeg_inside_it_everywhere(jpegxl: Tools, tmp_pat
     exif = Image.Exif()
     exif[0x010F], exif[0x0110], exif[0x0112] = "Lumen", "X100", 6
     exif.get_ifd(0x8769)[0x9003] = "2026:11:14 18:42:07"
-    jpeg = _jpeg(90, exif=exif.tobytes(), icc_profile=_srgb())
+    profile = _srgb()
+    jpeg = _jpeg(90, exif=exif.tobytes(), icc_profile=profile)
     original = tmp_path / "IMG_4821.jpg"
     original.write_bytes(jpeg)
     made = tmp_path / "IMG_4821.jxl"
@@ -105,7 +108,7 @@ def test_a_jpeg_xl_reads_as_the_jpeg_inside_it_everywhere(jpegxl: Tools, tmp_pat
     )
     assert read_exif(made, "picture") is not None
     with Image.open(made) as opened:
-        assert opened.info.get("icc_profile") == _srgb()
+        assert opened.info.get("icc_profile") == profile
     hdr_jpeg = tmp_path / "Lamp.jpg"
     hdr_jpeg.write_bytes(hdr_files.hdr_jpeg_of(hdr_files.scene((320, 240))))
     hdr_jxl = tmp_path / "Lamp.jxl"
