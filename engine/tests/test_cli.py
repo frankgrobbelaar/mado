@@ -66,8 +66,11 @@ def test_serve_announces_its_port_and_stops_when_the_app_goes_away(tmp_path: Pat
             except subprocess.TimeoutExpired:
                 engine.kill()
                 ended = "still running"
-            log = home / "logs" / "engine.log"
-            said = log.read_text(encoding="utf-8") if log.is_file() else "(no log)"
+            said = "\n".join(
+                f"{log.name}:\n{log.read_text(encoding='utf-8')}"
+                for log in (home / "logs" / "engine.log", home / "logs" / "crash.log")
+                if log.is_file()
+            )
             pytest.fail(f"The engine didn't answer ({error!r}); it ended with {ended}.\n{said}")
         assert response.status_code == 200
 
@@ -75,6 +78,23 @@ def test_serve_announces_its_port_and_stops_when_the_app_goes_away(tmp_path: Pat
         assert engine.wait(timeout=30) == 0
 
     assert (home / "logs" / "engine.log").is_file()  # it logs in its data folder
+
+
+def test_a_crash_inside_a_library_leaves_where_each_thread_was(tmp_path: Path):
+    """A library crashing (an access violation, say) ends the engine before Python can log it:
+    crash.log, beside the engine's log, says where it was."""
+    crashing = (
+        "import faulthandler; from pathlib import Path; from mado.cli import _log_to_file; "
+        "from mado.config import DataPaths; "
+        f"_log_to_file(DataPaths(Path({str(tmp_path)!r}))); faulthandler._read_null()"
+    )
+
+    ended = subprocess.run([sys.executable, "-c", crashing], capture_output=True, timeout=60)
+
+    assert ended.returncode != 0
+    said = (tmp_path / "logs" / "crash.log").read_text(encoding="utf-8")
+    assert "Windows fatal exception: access violation" in said
+    assert "Current thread" in said  # and where it was
 
 
 def test_the_app_going_stops_the_engine(monkeypatch: pytest.MonkeyPatch):

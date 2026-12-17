@@ -31,7 +31,8 @@ How Mado's code is written. The aim is code a newcomer can read top to bottom an
   and API turn them into exit codes and status codes.
 - One `APIRouter` module per feature in `mado/api/`; share dependencies through `api/common.py`.
 - Log with the standard `logging` module (`logging.getLogger(__name__)`); the engine writes
-  `logs/engine.log`. Nothing but the events in `mado/events.py` (the ready line, "working"
+  `logs/engine.log`; a library crashing (an access violation) ends the engine before Python can
+  log it, so `faulthandler` writes where each thread was to `logs/crash.log`. Nothing but the events in `mado/events.py` (the ready line, "working"
   while a long job keeps it starting, notifications) goes to stdout while serving.
 
 ## TypeScript and React (the UI)

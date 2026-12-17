@@ -701,7 +701,8 @@ Change a contract on both sides in the same commit.
   (what SigLIP read each picture into, for search: read again when it's lost, never in a backup or
   the export), `faces.db` (each face's 128 numbers, for people: read again when lost, never in a
   backup or the export, deleted by Forget the faces), `logs/`
-  (`engine.log`, kept 30 days), `tools/` (ffmpeg, LibRaw once a camera RAW is read, and the AI
+  (`engine.log`, kept 30 days, and `crash.log`, where a library crashing leaves where each
+  thread was), `tools/` (ffmpeg, LibRaw once a camera RAW is read, and the AI
   models fetched when asked, each with its licence files), `pasted/` (pictures pasted from the
   clipboard, till a month after last opened), `wallpapers/` (the wallpapers Mado made, those
   showing and the last 3 days', and its copy of the owner's own), `cache/` (the pictures'

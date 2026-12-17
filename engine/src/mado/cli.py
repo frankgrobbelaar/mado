@@ -1,5 +1,6 @@
 """Mado's command line. The app runs `mado serve`; the uninstaller runs `mado export`."""
 
+import faulthandler
 import json
 import logging
 import os
@@ -125,10 +126,14 @@ def stop_when_stdin_closes(server: uvicorn.Server) -> None:
 
 
 def _log_to_file(paths: DataPaths) -> None:
-    """The engine's log, a file a day in the data folder's logs, the last 30 days kept."""
+    """The engine's log, a file a day in the data folder's logs, the last 30 days kept; and
+    crash.log beside it, where a library crashing (an access violation, say), which ends the
+    engine before Python can log anything, leaves where each thread was."""
     paths.logs.mkdir(parents=True, exist_ok=True)
     handler = TimedRotatingFileHandler(
         paths.logs / "engine.log", when="midnight", backupCount=30, encoding="utf-8"
     )
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     logging.basicConfig(level=logging.INFO, handlers=[handler])
+    crashes = (paths.logs / "crash.log").open("a", encoding="utf-8")  # kept open for good
+    faulthandler.enable(crashes, all_threads=True)
