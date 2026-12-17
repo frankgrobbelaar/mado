@@ -31,12 +31,12 @@ Every tool Mado uses, its version on 2026-12-09, and the page that explains how 
 | Biome | 2.6 | Lint and format for the UI | [react.md](stack/react.md) |
 | Tailwind CSS | 4.3 | Styling, fed by the design tokens | [tailwind.md](stack/tailwind.md) |
 | shadcn/ui, Radix | shadcn 4.21, radix-ui 1.8 | Accessible component starting points | [tailwind.md](stack/tailwind.md) |
-| Lucide | 1.89 | Icons | [tailwind.md](stack/tailwind.md) |
+| Lucide | 1.93 | Icons | [tailwind.md](stack/tailwind.md) |
 | Fontsource | 5.3 | IBM Plex Sans and IBM Plex Mono, bundled for offline use | [tailwind.md](stack/tailwind.md) |
 | Python | 3.14 | The engine's language | [python.md](stack/python.md) |
 | uv | 0.13 | Python, packages, lockfile, running tools | [python.md](stack/python.md) |
 | Ruff, Pyright | 0.17, 1.1.414 | Python lint, format and strict types | [python.md](stack/python.md) |
-| FastAPI, Uvicorn, Pydantic | 0.166, 0.56, 2.14 | The engine's local API | [fastapi.md](stack/fastapi.md) |
+| FastAPI, Uvicorn, Pydantic | 0.168, 0.58, 2.14 | The engine's local API | [fastapi.md](stack/fastapi.md) |
 | Typer | 0.29 | The engine's command line | [fastapi.md](stack/fastapi.md) |
 | SQLite | bundled with Python | Mado's one database file | [sqlite.md](stack/sqlite.md) |
 | Pillow | 13.0 | Reading pictures: their facts and EXIF, and the copies the window shows | [pillow.md](stack/pillow.md) |
@@ -64,7 +64,7 @@ Every tool Mado uses, its version on 2026-12-09, and the page that explains how 
 | Shrinking the library | libjxl, Pillow's AVIF and WebP; Mado's own code | Pictures made smaller files that look the same, or are exactly the same, reviewed first with an estimate, each new file checked before its original goes into quarantine | [shrinking.md](stack/shrinking.md) |
 | Search models | SigLIP base (int8), PP-OCRv6 small (downloaded); Windows.Media.Ocr | What a picture shows, the words in it, More like this | [search.md](stack/search.md) |
 | Captions | Florence-2 base ft (q4 vision, int8 rest; downloaded) | A sentence for every picture, shown on its page and found by search | [captions.md](stack/captions.md) |
-| tokenizers, pyclipper, pywinrt | 0.23, 1.4, 4.2 | SigLIP's and Florence-2's tokens; growing a line of text (DB's unclip); Windows' own reader of words | [search.md](stack/search.md) |
+| tokenizers, pyclipper, pywinrt | 1.0, 1.4, 4.2 | SigLIP's and Florence-2's tokens; growing a line of text (DB's unclip); Windows' own reader of words | [search.md](stack/search.md) |
 | Windows' desktop | IDesktopWallpaper, the display APIs and DisplayConfig, by ctypes | The wallpaper studio: the monitors, Windows' own wallpaper set, the owner's own put back, every day's change | [wallpaper.md](stack/wallpaper.md) |
 | PyInstaller | 6.22 | Bundles the engine with its own Python | [pyinstaller.md](stack/pyinstaller.md) |
 | Vitest, Testing Library, pytest | 5.1, 16.3, 9.2 | Tests | [testing.md](stack/testing.md) |

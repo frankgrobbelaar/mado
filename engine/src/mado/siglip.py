@@ -23,7 +23,7 @@ from mado.directml import ModelError, Sessions
 from mado.tools import Tools
 
 if TYPE_CHECKING:
-    from tokenizers import Tokenizer
+    from tokenizers import CompiledTokenizer
 
 SIGLIP = "siglip-base-patch16-224"  # the download (downloads.json)
 VISION = "vision-int8.onnx"
@@ -42,7 +42,7 @@ class Siglip:
     def __init__(self, sessions: Sessions, tools: Tools) -> None:
         self._sessions = sessions
         self._tools = tools
-        self._tokenizer: Tokenizer | None = None
+        self._tokenizer: CompiledTokenizer | None = None
         self._lock = threading.Lock()
 
     def folder(self) -> Path | None:
@@ -90,8 +90,8 @@ class Siglip:
             if self._tokenizer is None:
                 from tokenizers import Tokenizer  # loaded when first needed
 
-                try:
-                    self._tokenizer = Tokenizer.from_file(str(folder / TOKENIZER))
+                try:  # read, then made ready to use (compiled)
+                    self._tokenizer = Tokenizer.from_file(str(folder / TOKENIZER)).compile()
                 except Exception as error:  # the package raises its own kinds
                     raise ModelError(f"Mado couldn't read SigLIP's tokens ({error}).") from error
             tokenizer = self._tokenizer

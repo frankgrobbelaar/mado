@@ -47,7 +47,7 @@ from mado.directml import Array, ModelError, Session, Sessions
 from mado.tools import Tools
 
 if TYPE_CHECKING:
-    from tokenizers import Tokenizer
+    from tokenizers import CompiledTokenizer
 
 FLORENCE = "florence-2-base-ft"  # the download (downloads.json)
 VISION = "vision-encoder-q4.onnx"
@@ -96,7 +96,7 @@ class Florence:
         self._sessions = sessions
         self._tools = tools
         self._place = place
-        self._tokenizer: Tokenizer | None = None
+        self._tokenizer: CompiledTokenizer | None = None
         self._prompts: dict[str, list[int]] = {}
         self._lock = threading.Lock()
 
@@ -176,13 +176,13 @@ class Florence:
             raise ModelError("Florence-2, which writes captions, isn't downloaded yet.")
         return folder
 
-    def _tokens(self, folder: Path) -> Tokenizer:
+    def _tokens(self, folder: Path) -> CompiledTokenizer:
         with self._lock:
             if self._tokenizer is None:
                 from tokenizers import Tokenizer  # loaded when first needed
 
-                try:
-                    self._tokenizer = Tokenizer.from_file(str(folder / TOKENIZER))
+                try:  # read, then made ready to use (compiled)
+                    self._tokenizer = Tokenizer.from_file(str(folder / TOKENIZER)).compile()
                 except Exception as error:  # the package raises its own kinds
                     raise ModelError(
                         f"Mado couldn't read the caption writer's tokens ({error})."

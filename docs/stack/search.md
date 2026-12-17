@@ -31,7 +31,10 @@ where the words are read at Best). SigLIP replaces CLIP from the scoping's short
 round-three scenes it found every scene from a plain description and 98% from a paraphrase, where
 CLIP ViT-B/32 found 91% and 83%, at a third of CLIP's 606 MB. SigLIP base was trained on English;
 SigLIP 2, which reads other languages, is 378 MB as int8 and was left for later. Python reads its
-tokenizer.json with Hugging Face's `tokenizers` (Apache-2.0).
+tokenizer.json with Hugging Face's `tokenizers` (Apache-2.0), which since 1.0 reads a tokenizer,
+then compiles it for use (`siglip.py`, and `florence.py` for captions). 1.0 gives the very tokens
+and words 0.23 gave for both models' files: 32 searches in many scripts, and 3,500 tokens of each
+read back alone and in runs (2026-12-17).
 
 ## Reading the library
 

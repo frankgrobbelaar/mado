@@ -3137,15 +3137,7 @@ export type RenamePick =
 
 /** Why a picture keeps its name in a review. */
 export type RenameLeftWhy =
-  | "undated"
-  | "unread"
-  | "broken"
-  | "queued"
-  | "paired"
-  | "away"
-  | "outside"
-  | "long"
-  | "unlisted";
+  "undated" | "unread" | "broken" | "queued" | "paired" | "away" | "outside" | "long" | "unlisted";
 
 /** New names proposed for the review: nothing is renamed till the owner says. */
 export interface RenameProposal {

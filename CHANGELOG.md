@@ -8,6 +8,11 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+### Changed
+- Mado is built with the newest versions of the libraries it uses: FastAPI 0.168 and Uvicorn
+  0.58, which answer the window, tokenizers 1.0, which reads your searches and the words of
+  captions, and Vite 8.4.4, Lucide's icons 1.93 and React Router 8.5.4.
+
 ## 0.23.0 - 2026-12-09
 
 ### Added

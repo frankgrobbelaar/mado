@@ -172,6 +172,11 @@ check, skim the changelogs of anything that jumped a major version, and update t
 latest release and change the SHA and the version comment. pnpm refuses packages younger than a day
 (a supply-chain safeguard); if the newest release is that fresh, take the one before it.
 
+Held back on purpose (look again at each update): jsdom stays at 31.2.0, pinned exactly, since
+Vitest 5.1's jsdom environment can't read the Blobs jsdom 31.3 makes, so `URL.createObjectURL`
+fails in the tests and their pictures never show (2026-12-17). Take the newest jsdom once a
+stable Vitest reads them (5.2 was in beta then).
+
 ### AI models and downloads
 
 The programs Mado downloads, and the AI models its tools will use, are pinned (a release or
