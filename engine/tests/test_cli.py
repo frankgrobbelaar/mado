@@ -40,6 +40,15 @@ def _engine() -> list[str]:
     return [sys.executable, "-m", "mado"]
 
 
+def _logs(home: Path) -> str:
+    """What an engine that ended badly logged: its log, and where a crash left each thread."""
+    return "\n".join(
+        f"{log.name}:\n{log.read_text(encoding='utf-8')}"
+        for log in (home / "logs" / "engine.log", home / "logs" / "crash.log")
+        if log.is_file()
+    )
+
+
 def test_serve_announces_its_port_and_stops_when_the_app_goes_away(tmp_path: Path):
     """The handshake the app's shell relies on (see app/src-tauri/src/engine.rs). CI runs this
     against the bundled engine too, naming it in MADO_ENGINE_EXE."""
@@ -66,16 +75,13 @@ def test_serve_announces_its_port_and_stops_when_the_app_goes_away(tmp_path: Pat
             except subprocess.TimeoutExpired:
                 engine.kill()
                 ended = "still running"
-            said = "\n".join(
-                f"{log.name}:\n{log.read_text(encoding='utf-8')}"
-                for log in (home / "logs" / "engine.log", home / "logs" / "crash.log")
-                if log.is_file()
+            pytest.fail(
+                f"The engine didn't answer ({error!r}); it ended with {ended}.\n{_logs(home)}"
             )
-            pytest.fail(f"The engine didn't answer ({error!r}); it ended with {ended}.\n{said}")
         assert response.status_code == 200
 
         engine.stdin.close()
-        assert engine.wait(timeout=30) == 0
+        assert engine.wait(timeout=30) == 0, _logs(home)
 
     assert (home / "logs" / "engine.log").is_file()  # it logs in its data folder
 
