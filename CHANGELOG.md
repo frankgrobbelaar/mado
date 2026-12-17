@@ -8,6 +8,8 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+## 0.24.1 - 2026-12-17
+
 ### Fixed
 - Mado could close by itself a moment after it started, on some PCs: when it asked Windows which
   languages its own text reader knows at the very moment it was reading your wallpapers. It now
