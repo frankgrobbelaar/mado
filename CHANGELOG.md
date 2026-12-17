@@ -8,6 +8,8 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+## 0.24.0 - 2026-12-17
+
 ### Changed
 - Mado is built with the newest versions of the libraries it uses: FastAPI 0.168 and Uvicorn
   0.58, which answer the window, tokenizers 1.0, which reads your searches and the words of
