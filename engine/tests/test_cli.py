@@ -54,11 +54,21 @@ def test_serve_announces_its_port_and_stops_when_the_app_goes_away(tmp_path: Pat
         ready = json.loads(engine.stdout.readline())
         assert ready["event"] == "ready"
 
-        response = httpx2.get(
-            f"http://127.0.0.1:{ready['port']}/health",
-            headers={"Authorization": f"Bearer {TOKEN}"},
-            timeout=30,
-        )
+        try:
+            response = httpx2.get(
+                f"http://127.0.0.1:{ready['port']}/health",
+                headers={"Authorization": f"Bearer {TOKEN}"},
+                timeout=30,
+            )
+        except httpx2.TransportError as error:  # it went away: how it ended, and its log, say why
+            try:
+                ended = engine.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                engine.kill()
+                ended = "still running"
+            log = home / "logs" / "engine.log"
+            said = log.read_text(encoding="utf-8") if log.is_file() else "(no log)"
+            pytest.fail(f"The engine didn't answer ({error!r}); it ended with {ended}.\n{said}")
         assert response.status_code == 200
 
         engine.stdin.close()
