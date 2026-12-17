@@ -43,7 +43,11 @@ engine, where it is easy to test.
 5. On exit the shell closes the engine's stdin and the engine shuts down (the shell ends it after
    3 seconds if it hasn't). If Mado crashes, Windows closes the pipe anyway, so the engine never
    outlives the window. The engine puts itself in a Windows job that ends every program it starts
-   (ffmpeg) when it ends, however it ends.
+   (ffmpeg) when it ends, however it ends, and holds COM's shared apartment open for as long as it
+   runs (`keep_com_open` in `mado/system.py`): search asks the Windows Runtime for OCR's languages
+   from a thread that never opens COM, and the wallpaper's thread opens and closes COM around its
+   own use, which, were it the process's last, pulled COM from under search (an access violation,
+   2026-12-17, seen on GitHub's runners).
 6. With "Start with Windows" on (Settings › General), Windows starts Mado at sign-in in the tray.
    With "Keep Mado running when you close the window" on (beside it), closing the window keeps
    Mado there, so its work and the nightly backup carry on; Quit Mado in the tray's menu ends it.

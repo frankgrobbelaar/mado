@@ -34,7 +34,8 @@ SigLIP 2, which reads other languages, is 378 MB as int8 and was left for later.
 tokenizer.json with Hugging Face's `tokenizers` (Apache-2.0), which since 1.0 reads a tokenizer,
 then compiles it for use (`siglip.py`, and `florence.py` for captions). 1.0 gives the very tokens
 and words 0.23 gave for both models' files: 32 searches in many scripts, and 3,500 tokens of each
-read back alone and in runs (2026-12-17).
+read back alone and in runs (2026-12-17). Fast asks Windows.Media.Ocr from search's thread,
+which never opens COM: the engine holds COM's shared apartment open for it (`keep_com_open`).
 
 ## Reading the library
 

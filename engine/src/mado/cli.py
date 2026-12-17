@@ -20,7 +20,7 @@ from mado.config import DataPaths
 from mado.desktop import WindowsDesktop
 from mado.export import export_data
 from mado.pc_check import probe
-from mado.system import end_programs_with_engine
+from mado.system import end_programs_with_engine, keep_com_open
 
 app = typer.Typer(help="Mado's engine.", no_args_is_help=True, add_completion=False)
 
@@ -51,6 +51,7 @@ def serve(
     paths = DataPaths.default()
     _log_to_file(paths)
     end_programs_with_engine()  # no program it starts outlives it, however it ends
+    keep_com_open()  # no thread closing COM pulls it from under another
 
     sock = socket.socket()
     sock.bind(("127.0.0.1", port))

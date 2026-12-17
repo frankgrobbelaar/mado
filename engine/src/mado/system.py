@@ -1,6 +1,6 @@
-"""What the engine asks of Windows: that the programs it starts end with it; where the owner's
-Pictures folder is; and how it runs itself again, for work that's safer in a process of its own
-(the PC check)."""
+"""What the engine asks of Windows: that the programs it starts end with it; that COM stays open
+for it; where the owner's Pictures folder is; and how it runs itself again, for work that's safer
+in a process of its own (the PC check)."""
 
 import ctypes
 import sys
@@ -64,6 +64,18 @@ def end_programs_with_engine() -> bool:
         kernel.CloseHandle(job)
         return False
     return True  # the job stays open till the engine ends: Windows closes it, ending the rest
+
+
+def keep_com_open() -> bool:
+    """Keeps COM's shared (multithreaded) apartment open for as long as the engine runs. Search
+    asks the Windows Runtime for OCR's languages from a thread that never opens COM, which works
+    in that apartment; the wallpaper's thread opens COM and closes it again around its own use.
+    Were that close the process's last, COM would go from under search's call: an access violation
+    that ended the engine as it started. True once it's held."""
+    if sys.platform != "win32":
+        return False
+    cookie = ctypes.c_void_p()  # never given back: the engine ends first
+    return ctypes.windll.ole32.CoIncrementMTAUsage(ctypes.byref(cookie)) >= 0
 
 
 class _Guid(ctypes.Structure):

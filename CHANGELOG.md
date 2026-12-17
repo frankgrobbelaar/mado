@@ -8,6 +8,12 @@ shows these notes when it offers the update.
 
 ## Unreleased
 
+### Fixed
+- Mado could close by itself a moment after it started, on some PCs: when it asked Windows which
+  languages its own text reader knows at the very moment it was reading your wallpapers. It now
+  keeps Windows' part of that open for as long as it runs. Should Mado ever close like that again,
+  its logs folder has a crash.log saying where it was.
+
 ## 0.24.0 - 2026-12-17
 
 ### Changed
