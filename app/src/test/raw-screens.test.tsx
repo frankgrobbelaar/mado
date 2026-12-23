@@ -96,7 +96,7 @@ const DOWNLOADS: Tool[] = [
     version: "9.0.2",
     purpose: "Reads and writes picture formats.",
     comes: "Comes down when Mado first starts.",
-    licence: "LGPL-2.1-or-later",
+    licence: "LGPL-3.0-or-later",
     home: "https://ffmpeg.org",
     group: "tools",
     size: 76_972_461,

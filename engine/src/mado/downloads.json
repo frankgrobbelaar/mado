@@ -23,7 +23,7 @@
       "purpose": "Reads and writes the picture formats Windows can't show by itself, such as HEIC and AVIF, and makes short videos from pictures.",
       "comes": "Comes down when Mado first starts.",
       "group": "tools",
-      "licence": "LGPL-2.1-or-later",
+      "licence": "LGPL-3.0-or-later",
       "home": "https://ffmpeg.org",
       "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-09-30-13-08/ffmpeg-n9.0.2-17-g2a571b6068-win64-lgpl-shared-9.0.zip",
       "size": 76972461,

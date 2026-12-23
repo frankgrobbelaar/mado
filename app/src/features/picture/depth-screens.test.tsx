@@ -92,7 +92,7 @@ function model(id: string, name: string, size: number, state: Tool["state"] = "r
     version: id === "ffmpeg" ? "8.0" : "models-2",
     purpose: "",
     comes: "",
-    licence: id === "ffmpeg" ? "LGPL-2.1-or-later" : "Apache-2.0",
+    licence: id === "ffmpeg" ? "LGPL-3.0-or-later" : "Apache-2.0",
     home: "",
     group: id === "ffmpeg" ? "tools" : "styles",
     size,

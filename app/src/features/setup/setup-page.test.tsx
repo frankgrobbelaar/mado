@@ -23,7 +23,7 @@ const FFMPEG: Tool = {
   version: "9.0.2",
   purpose: "Reads and writes every kind of picture and video.",
   comes: "Comes down when Mado first starts.",
-  licence: "LGPL-2.1-or-later",
+  licence: "LGPL-3.0-or-later",
   home: "https://ffmpeg.org",
   group: "tools",
   size: 76_972_461,
@@ -123,7 +123,7 @@ describe("SetupPage", () => {
 
     expect(screen.getByRole("heading", { name: "Welcome to Mado" })).toBeInTheDocument();
     expect(await screen.findByText("ffmpeg")).toBeInTheDocument();
-    expect(screen.getByText("77 MB · LGPL-2.1-or-later")).toBeInTheDocument();
+    expect(screen.getByText("77 MB · LGPL-3.0-or-later")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next: your folders" })).toBeDisabled();
     const steps = screen.getByRole("list", { name: "Setup" });
     expect(within(steps).getByText("1 · Tools")).toHaveAttribute("aria-current", "step");
